@@ -2,7 +2,7 @@
   "suite": "Stage 21 Executable Ability Rules Regression v0.1",
   "sourceSuite": "Stage 20 Ability Rules Regression v0.1",
   "executionType": "node-executable-state-transition-tests",
-  "executedAt": "2026-12-02T05:23:38.816Z",
+  "executedAt": "2026-12-02T05:47:33.118Z",
   "total": 64,
   "passed": 64,
   "failed": 0,

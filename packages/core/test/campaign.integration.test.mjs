@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCampaignState } from "../src/campaign-state.mjs";
@@ -21,6 +21,35 @@ async function newCampaign(archetype="scout",overrides={}){
   assert.equal(created.allowed,true);
   return {campaignId,service,state};
 }
+
+test("all five starter archetypes exactly match the Stage 13 Early canonical sheets",async()=>{
+  const fixture = JSON.parse(await readFile(new URL("../fixtures/STAGE13_CANONICAL_EARLY_PROFILES.json", import.meta.url), "utf8"));
+  assert.equal(Object.keys(fixture.profiles).length, 5);
+  for (const [archetypeId, expected] of Object.entries(fixture.profiles)) {
+    const build = expected.label;
+    const state = createCampaignState({campaignId:`canonical-${archetypeId}`,campaignName:"Canonical test",characterName:"Test PC",archetype:archetypeId,seed:123});
+    const pc = state.activeCharacter;
+    assert.deepEqual(pc.attributes, expected.attributes, `${build}: all seven Attributes`);
+    assert.deepEqual(pc.skills, expected.skills, `${build}: all nineteen Skills`);
+    assert.deepEqual(pc.attributeFeatures, expected.attributeFeatures, `${build}: chosen Foundation feature`);
+    assert.deepEqual(pc.dormantAttributeFeatures, expected.dormantAttributeFeatures, `${build}: dormant Rank 4 feature gates`);
+    assert.deepEqual(pc.skillTechniques, expected.skillTechniques, `${build}: unlocked Rank 4 Skill Technique`);
+    assert.deepEqual(pc.specializations, expected.specializations, `${build}: free and purchased Specializations`);
+    assert.deepEqual(pc.ownedAbilities, expected.ownedAbilities, `${build}: purchased Tier I Ability`);
+    assert.deepEqual(pc.setupAPLedger, expected.setupAPLedger, `${build}: itemized Stage 6 Early AP ledger`);
+    assert.equal(pc.background, expected.background, `${build}: background`);
+    assert.equal(pc.checkpoint, "Early");
+    assert.equal(pc.characterSheetVersion, "stage13-early-v0.1");
+    assert.equal(pc.earnedAP, 12);
+    assert.equal(pc.setupAPSpent, 12);
+    assert.equal(pc.ap, 0);
+    assert.equal(pc.setupAPLedger.reduce((sum,item)=>sum+item.costAP,0),12);
+    assert.equal(state.abilityState.ownedAbilities.includes(pc.startingAbilityId),true);
+    assert.equal(state.party.length,0);
+    assert.equal(Object.keys(pc.attributes).length,7);
+    assert.equal(Object.keys(pc.skills).length,19);
+  }
+});
 
 test("campaign creation stores exactly one player character and a canonical event",async()=>{
   const {campaignId,service}=await newCampaign();
@@ -82,7 +111,14 @@ test("chapter refresh is tied to a real chapter boundary, not reload",async()=>{
 });
 
 test("skill advancement requires rank milestone technique and spends the existing AP cost",async()=>{
-  const {campaignId,service}=await newCampaign("vanguard");
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"Skill milestone fixture",characterName:"Vanguard",archetype:"vanguard",seed:12345});
+  // This focused rule test deliberately places Melee Weapons immediately below its Rank 4 unlock.
+  seed.activeCharacter.skills["Melee Weapons"]=3;
+  seed.activeCharacter.ranks.skills.MeleeWeapons=3;
+  delete seed.activeCharacter.skillTechniques["Melee Weapons"];
+  const service=buildService();
+  assert.equal((await service.createCampaign(seed)).allowed,true);
   await service.dispatch(campaignId,"awardAP",{amount:3,reason:"Test award"});
   await service.dispatch(campaignId,"awardAP",{amount:3,reason:"Test award 2"});
   let loaded=await service.load(campaignId);

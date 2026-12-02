@@ -1,37 +1,449 @@
 import { createEncounterState, createTravelState, createRitualState } from "../../abilities/src/ability-engine.mjs";
 import { normalizeSeed } from "./dice.mjs";
 
+// These five templates are the authoritative Stage 13 Early checkpoint sheets (12 AP),
+// not the earlier unpriced Stage 4 Advanced snapshots.
 export const ARCHETYPES = Object.freeze({
-  vanguard: {
-    label: "Vanguard", description: "Front-line resilience, weapon skill, and decisive action.",
-    attributes: { Might: 4, Agility: 2, Endurance: 3, Intellect: 2, Awareness: 2, Presence: 3, Resolve: 2 },
-    skills: { "Melee Weapons": 3, Defense: 2, Athletics: 2, "Ranged Weapons": 0, Survival: 1 },
-    startingAbility: "Combat Readiness", startingAbilityId: "combatReadiness",
+  "vanguard": {
+    "label": "Vanguard",
+    "background": "Soldier",
+    "description": "Front-line resilience, weapon skill, and decisive action.",
+    "checkpoint": "Early",
+    "cumulativeAP": 12,
+    "attributes": {
+      "Agility": 3,
+      "Awareness": 2,
+      "Endurance": 3,
+      "Intellect": 1,
+      "Might": 3,
+      "Presence": 1,
+      "Resolve": 2
+    },
+    "skills": {
+      "Animal Handling": 0,
+      "Arcane Lore": 0,
+      "Athletics": 2,
+      "Crafting": 0,
+      "Deception": 0,
+      "Defense": 2,
+      "History": 0,
+      "Insight": 0,
+      "Investigation": 0,
+      "Medicine": 0,
+      "Melee Weapons": 4,
+      "Navigation": 0,
+      "Persuasion": 0,
+      "Ranged Weapons": 0,
+      "Sleight of Hand": 0,
+      "Spellcasting": 0,
+      "Stealth": 0,
+      "Survival": 1,
+      "Tracking": 1
+    },
+    "attributeFeatures": {
+      "Might": {
+        "3": "Powerful Leverage"
+      }
+    },
+    "dormantAttributeFeatures": [
+      {
+        "attribute": "Agility",
+        "name": "Sure Footing",
+        "unlockRank": 4
+      },
+      {
+        "attribute": "Endurance",
+        "name": "Sustained Effort",
+        "unlockRank": 4
+      }
+    ],
+    "skillTechniques": {
+      "Melee Weapons": {
+        "4": "Exploit Opening"
+      }
+    },
+    "specializations": [
+      "Swordplay",
+      "Shield Defense"
+    ],
+    "startingAbility": "Combat Readiness",
+    "startingAbilityId": "combatReadiness",
+    "setupAPLedger": [
+      {
+        "type": "Skill",
+        "skill": "Melee Weapons",
+        "fromRank": 3,
+        "toRank": 4,
+        "costAP": 6
+      },
+      {
+        "type": "Ability",
+        "abilityId": "combatReadiness",
+        "ability": "Combat Readiness",
+        "tier": 1,
+        "costAP": 2
+      },
+      {
+        "type": "Specialization",
+        "specialization": "Shield Defense",
+        "costAP": 4
+      },
+      {
+        "type": "Specialization",
+        "specialization": "Swordplay",
+        "costAP": 0,
+        "reason": "Free starting specialization"
+      }
+    ]
   },
-  scout: {
-    label: "Scout", description: "Stealth, tracking, navigation, and expedition survival.",
-    attributes: { Might: 2, Agility: 4, Endurance: 3, Intellect: 2, Awareness: 4, Presence: 2, Resolve: 2 },
-    skills: { Stealth: 3, Tracking: 2, Survival: 2, Navigation: 2, "Ranged Weapons": 1 },
-    startingAbility: "Pack Protocol", startingAbilityId: "packProtocol",
+  "scout": {
+    "label": "Scout",
+    "background": "Outlander",
+    "description": "Stealth, tracking, navigation, and expedition survival.",
+    "checkpoint": "Early",
+    "cumulativeAP": 12,
+    "attributes": {
+      "Agility": 3,
+      "Awareness": 3,
+      "Endurance": 2,
+      "Intellect": 2,
+      "Might": 2,
+      "Presence": 1,
+      "Resolve": 2
+    },
+    "skills": {
+      "Animal Handling": 0,
+      "Arcane Lore": 0,
+      "Athletics": 0,
+      "Crafting": 0,
+      "Deception": 0,
+      "Defense": 0,
+      "History": 0,
+      "Insight": 0,
+      "Investigation": 0,
+      "Medicine": 0,
+      "Melee Weapons": 0,
+      "Navigation": 1,
+      "Persuasion": 0,
+      "Ranged Weapons": 1,
+      "Sleight of Hand": 0,
+      "Spellcasting": 0,
+      "Stealth": 4,
+      "Survival": 2,
+      "Tracking": 2
+    },
+    "attributeFeatures": {
+      "Agility": {
+        "3": "Sure Footing"
+      }
+    },
+    "dormantAttributeFeatures": [
+      {
+        "attribute": "Awareness",
+        "name": "Alert Senses",
+        "unlockRank": 4
+      }
+    ],
+    "skillTechniques": {
+      "Stealth": {
+        "4": "Silent Crossing"
+      }
+    },
+    "specializations": [
+      "Infiltration",
+      "Beast Tracking"
+    ],
+    "startingAbility": "Pack Protocol",
+    "startingAbilityId": "packProtocol",
+    "setupAPLedger": [
+      {
+        "type": "Skill",
+        "skill": "Stealth",
+        "fromRank": 3,
+        "toRank": 4,
+        "costAP": 6
+      },
+      {
+        "type": "Ability",
+        "abilityId": "packProtocol",
+        "ability": "Pack Protocol",
+        "tier": 1,
+        "costAP": 2
+      },
+      {
+        "type": "Specialization",
+        "specialization": "Beast Tracking",
+        "costAP": 4
+      },
+      {
+        "type": "Specialization",
+        "specialization": "Infiltration",
+        "costAP": 0,
+        "reason": "Free starting specialization"
+      }
+    ]
   },
-  scholarMage: {
-    label: "Scholar-Mage", description: "Spellcasting, arcane structure, research, and controlled magic.",
-    attributes: { Might: 1, Agility: 2, Endurance: 2, Intellect: 4, Awareness: 3, Presence: 2, Resolve: 3 },
-    skills: { Spellcasting: 3, "Arcane Lore": 3, Investigation: 2, History: 2, Medicine: 0 },
-    startingAbility: "Spell Shaping", startingAbilityId: "spellShaping",
+  "scholarMage": {
+    "label": "Scholar-Mage",
+    "background": "Scholar",
+    "description": "Spellcasting, arcane structure, research, and controlled magic.",
+    "checkpoint": "Early",
+    "cumulativeAP": 12,
+    "attributes": {
+      "Agility": 2,
+      "Awareness": 2,
+      "Endurance": 2,
+      "Intellect": 3,
+      "Might": 1,
+      "Presence": 2,
+      "Resolve": 3
+    },
+    "skills": {
+      "Animal Handling": 0,
+      "Arcane Lore": 2,
+      "Athletics": 0,
+      "Crafting": 0,
+      "Deception": 0,
+      "Defense": 0,
+      "History": 1,
+      "Insight": 1,
+      "Investigation": 2,
+      "Medicine": 0,
+      "Melee Weapons": 0,
+      "Navigation": 0,
+      "Persuasion": 0,
+      "Ranged Weapons": 0,
+      "Sleight of Hand": 0,
+      "Spellcasting": 4,
+      "Stealth": 0,
+      "Survival": 0,
+      "Tracking": 0
+    },
+    "attributeFeatures": {
+      "Intellect": {
+        "3": "Practical Recall"
+      }
+    },
+    "dormantAttributeFeatures": [
+      {
+        "attribute": "Resolve",
+        "name": "Steady Mind",
+        "unlockRank": 4
+      }
+    ],
+    "skillTechniques": {
+      "Spellcasting": {
+        "4": "Controlled Shaping"
+      }
+    },
+    "specializations": [
+      "Runic Scholarship",
+      "Elemental Shaping"
+    ],
+    "startingAbility": "Spell Shaping",
+    "startingAbilityId": "spellShaping",
+    "setupAPLedger": [
+      {
+        "type": "Skill",
+        "skill": "Spellcasting",
+        "fromRank": 3,
+        "toRank": 4,
+        "costAP": 6
+      },
+      {
+        "type": "Ability",
+        "abilityId": "spellShaping",
+        "ability": "Spell Shaping",
+        "tier": 1,
+        "costAP": 2
+      },
+      {
+        "type": "Specialization",
+        "specialization": "Elemental Shaping",
+        "costAP": 4
+      },
+      {
+        "type": "Specialization",
+        "specialization": "Runic Scholarship",
+        "costAP": 0,
+        "reason": "Free starting specialization"
+      }
+    ]
   },
-  envoy: {
-    label: "Envoy", description: "Negotiation, social reading, disguise, and faction relationships.",
-    attributes: { Might: 1, Agility: 2, Endurance: 2, Intellect: 3, Awareness: 3, Presence: 4, Resolve: 3 },
-    skills: { Persuasion: 3, Insight: 2, Deception: 2, History: 1, Investigation: 1 },
-    startingAbility: "Etiquette", startingAbilityId: "etiquette",
+  "envoy": {
+    "label": "Envoy",
+    "background": "Merchant",
+    "description": "Negotiation, social reading, disguise, and faction relationships.",
+    "checkpoint": "Early",
+    "cumulativeAP": 12,
+    "attributes": {
+      "Agility": 2,
+      "Awareness": 2,
+      "Endurance": 2,
+      "Intellect": 3,
+      "Might": 1,
+      "Presence": 3,
+      "Resolve": 2
+    },
+    "skills": {
+      "Animal Handling": 0,
+      "Arcane Lore": 0,
+      "Athletics": 0,
+      "Crafting": 0,
+      "Deception": 2,
+      "Defense": 0,
+      "History": 1,
+      "Insight": 2,
+      "Investigation": 0,
+      "Medicine": 0,
+      "Melee Weapons": 0,
+      "Navigation": 0,
+      "Persuasion": 4,
+      "Ranged Weapons": 0,
+      "Sleight of Hand": 1,
+      "Spellcasting": 0,
+      "Stealth": 0,
+      "Survival": 0,
+      "Tracking": 0
+    },
+    "attributeFeatures": {
+      "Presence": {
+        "3": "Commanding Bearing"
+      }
+    },
+    "dormantAttributeFeatures": [
+      {
+        "attribute": "Intellect",
+        "name": "Practical Recall",
+        "unlockRank": 4
+      }
+    ],
+    "skillTechniques": {
+      "Persuasion": {
+        "4": "Measured Appeal"
+      }
+    },
+    "specializations": [
+      "Bargaining",
+      "Empathic Reading"
+    ],
+    "startingAbility": "Etiquette",
+    "startingAbilityId": "etiquette",
+    "setupAPLedger": [
+      {
+        "type": "Skill",
+        "skill": "Persuasion",
+        "fromRank": 3,
+        "toRank": 4,
+        "costAP": 6
+      },
+      {
+        "type": "Ability",
+        "abilityId": "etiquette",
+        "ability": "Etiquette",
+        "tier": 1,
+        "costAP": 2
+      },
+      {
+        "type": "Specialization",
+        "specialization": "Empathic Reading",
+        "costAP": 4
+      },
+      {
+        "type": "Specialization",
+        "specialization": "Bargaining",
+        "costAP": 0,
+        "reason": "Free starting specialization"
+      }
+    ]
   },
-  fieldMedic: {
-    label: "Field Medic", description: "Medical diagnosis, practical repairs, and field support.",
-    attributes: { Might: 2, Agility: 2, Endurance: 3, Intellect: 4, Awareness: 3, Presence: 2, Resolve: 3 },
-    skills: { Medicine: 3, Crafting: 2, Survival: 2, Investigation: 1, "Arcane Lore": 0 },
-    startingAbility: "Improviser", startingAbilityId: "improviser",
-  },
+  "fieldMedic": {
+    "label": "Field Medic",
+    "background": "Acolyte / Healer",
+    "description": "Medical diagnosis, practical repairs, and field support.",
+    "checkpoint": "Early",
+    "cumulativeAP": 12,
+    "attributes": {
+      "Agility": 2,
+      "Awareness": 2,
+      "Endurance": 3,
+      "Intellect": 3,
+      "Might": 2,
+      "Presence": 1,
+      "Resolve": 2
+    },
+    "skills": {
+      "Animal Handling": 1,
+      "Arcane Lore": 0,
+      "Athletics": 0,
+      "Crafting": 2,
+      "Deception": 0,
+      "Defense": 0,
+      "History": 0,
+      "Insight": 0,
+      "Investigation": 1,
+      "Medicine": 4,
+      "Melee Weapons": 0,
+      "Navigation": 0,
+      "Persuasion": 0,
+      "Ranged Weapons": 0,
+      "Sleight of Hand": 0,
+      "Spellcasting": 0,
+      "Stealth": 0,
+      "Survival": 2,
+      "Tracking": 0
+    },
+    "attributeFeatures": {
+      "Intellect": {
+        "3": "Practical Recall"
+      }
+    },
+    "dormantAttributeFeatures": [
+      {
+        "attribute": "Endurance",
+        "name": "Sustained Effort",
+        "unlockRank": 4
+      }
+    ],
+    "skillTechniques": {
+      "Medicine": {
+        "4": "Stabilize"
+      }
+    },
+    "specializations": [
+      "Trauma Care",
+      "Herbal Medicine"
+    ],
+    "startingAbility": "Improviser",
+    "startingAbilityId": "improviser",
+    "setupAPLedger": [
+      {
+        "type": "Skill",
+        "skill": "Medicine",
+        "fromRank": 3,
+        "toRank": 4,
+        "costAP": 6
+      },
+      {
+        "type": "Ability",
+        "abilityId": "improviser",
+        "ability": "Improviser",
+        "tier": 1,
+        "costAP": 2
+      },
+      {
+        "type": "Specialization",
+        "specialization": "Herbal Medicine",
+        "costAP": 4
+      },
+      {
+        "type": "Specialization",
+        "specialization": "Trauma Care",
+        "costAP": 0,
+        "reason": "Free starting specialization"
+      }
+    ]
+  }
 });
 
 function randomSeed() {
@@ -47,18 +459,33 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
   if (!template) throw new RangeError(`Unknown archetype: ${archetype}`);
   const now = new Date().toISOString();
   const attributes = structuredClone(template.attributes);
-  const skillNames = ["Melee Weapons", "Defense", "Survival", "Tracking", "Investigation", "Spellcasting", "Arcane Lore", "Persuasion", "Insight", "Deception", "Athletics", "History", "Medicine", "Ranged Weapons", "Stealth", "Navigation", "Animal Handling", "Crafting", "Sleight of Hand"];
-  const skills = Object.fromEntries(skillNames.map(name => [name, template.skills[name] ?? 0]));
+  const skills = structuredClone(template.skills);
+  const setupAPLedger = structuredClone(template.setupAPLedger);
+  const setupAPSpent = setupAPLedger.reduce((sum, item) => sum + item.costAP, 0);
+  if (setupAPSpent !== template.cumulativeAP) {
+    throw new Error(`Canonical setup AP mismatch for ${template.label}: ledger ${setupAPSpent}, sheet ${template.cumulativeAP}.`);
+  }
   const activeCharacter = {
     id: `pc-${campaignId}`, name: characterName.trim(), role: "player-character", archetype,
+    background: template.background,
+    characterSheetVersion: "stage13-early-v0.1",
+    checkpoint: template.checkpoint,
     attributes, skills,
     ranks: {
       attributes: Object.fromEntries(Object.entries(attributes).map(([key, value]) => [key.replaceAll(" ", ""), value])),
       skills: Object.fromEntries(Object.entries(skills).map(([key, value]) => [key.replaceAll(" ", ""), value])),
     },
-    ap: 0, earnedAP: 12, setupAPSpent: 12, ownedAbilities: [template.startingAbilityId], purchaseDisclosuresShown: {},
+    ap: template.cumulativeAP - setupAPSpent,
+    earnedAP: template.cumulativeAP,
+    setupAPSpent,
+    setupAPLedger,
+    ownedAbilities: [template.startingAbilityId],
+    purchaseDisclosuresShown: {},
     majorCampaignMilestone: false, strain: 0, strainCapacity: 6, injuries: [],
-    specializations: [], skillTechniques: {}, attributeFeatures: {},
+    specializations: structuredClone(template.specializations),
+    skillTechniques: structuredClone(template.skillTechniques),
+    attributeFeatures: structuredClone(template.attributeFeatures),
+    dormantAttributeFeatures: structuredClone(template.dormantAttributeFeatures),
     startingAbility: template.startingAbility, startingAbilityId: template.startingAbilityId,
   };
   const abilityState = {
@@ -66,6 +493,7 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
     ...createTravelState({ travelLegId: null, travelLegStarted: false }),
     ...createRitualState(),
     encounterId: null, sessionId: null, actors: [],
+    ownedAbilities: [...activeCharacter.ownedAbilities],
     useLedger: { encounter: {}, travelLeg: {}, ritual: {}, session: {} },
     ritualInstances: {}, supplyUnits: [], soloContingency: null,
   };

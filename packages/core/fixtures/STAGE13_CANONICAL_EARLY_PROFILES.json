@@ -1,0 +1,466 @@
+{
+  "schemaVersion": 1,
+  "authority": "Stage 13 CANONICAL_CHARACTER_SHEETS.csv Early checkpoint; derived from Stage 4 starting profiles plus the Stage 6 itemized AP ledger.",
+  "profiles": {
+    "vanguard": {
+      "label": "Vanguard",
+      "background": "Soldier",
+      "checkpoint": "Early",
+      "cumulativeAP": 12,
+      "attributes": {
+        "Agility": 3,
+        "Awareness": 2,
+        "Endurance": 3,
+        "Intellect": 1,
+        "Might": 3,
+        "Presence": 1,
+        "Resolve": 2
+      },
+      "skills": {
+        "Animal Handling": 0,
+        "Arcane Lore": 0,
+        "Athletics": 2,
+        "Crafting": 0,
+        "Deception": 0,
+        "Defense": 2,
+        "History": 0,
+        "Insight": 0,
+        "Investigation": 0,
+        "Medicine": 0,
+        "Melee Weapons": 4,
+        "Navigation": 0,
+        "Persuasion": 0,
+        "Ranged Weapons": 0,
+        "Sleight of Hand": 0,
+        "Spellcasting": 0,
+        "Stealth": 0,
+        "Survival": 1,
+        "Tracking": 1
+      },
+      "attributeFeatures": {
+        "Might": {
+          "3": "Powerful Leverage"
+        }
+      },
+      "dormantAttributeFeatures": [
+        {
+          "attribute": "Agility",
+          "name": "Sure Footing",
+          "unlockRank": 4
+        },
+        {
+          "attribute": "Endurance",
+          "name": "Sustained Effort",
+          "unlockRank": 4
+        }
+      ],
+      "skillTechniques": {
+        "Melee Weapons": {
+          "4": "Exploit Opening"
+        }
+      },
+      "specializations": [
+        "Swordplay",
+        "Shield Defense"
+      ],
+      "startingAbility": "Combat Readiness",
+      "startingAbilityId": "combatReadiness",
+      "ownedAbilities": [
+        "combatReadiness"
+      ],
+      "setupAPLedger": [
+        {
+          "type": "Skill",
+          "skill": "Melee Weapons",
+          "fromRank": 3,
+          "toRank": 4,
+          "costAP": 6
+        },
+        {
+          "type": "Ability",
+          "abilityId": "combatReadiness",
+          "ability": "Combat Readiness",
+          "tier": 1,
+          "costAP": 2
+        },
+        {
+          "type": "Specialization",
+          "specialization": "Shield Defense",
+          "costAP": 4
+        },
+        {
+          "type": "Specialization",
+          "specialization": "Swordplay",
+          "costAP": 0,
+          "reason": "Free starting specialization"
+        }
+      ],
+      "setupAPSpent": 12,
+      "unspentAP": 0
+    },
+    "scout": {
+      "label": "Scout",
+      "background": "Outlander",
+      "checkpoint": "Early",
+      "cumulativeAP": 12,
+      "attributes": {
+        "Agility": 3,
+        "Awareness": 3,
+        "Endurance": 2,
+        "Intellect": 2,
+        "Might": 2,
+        "Presence": 1,
+        "Resolve": 2
+      },
+      "skills": {
+        "Animal Handling": 0,
+        "Arcane Lore": 0,
+        "Athletics": 0,
+        "Crafting": 0,
+        "Deception": 0,
+        "Defense": 0,
+        "History": 0,
+        "Insight": 0,
+        "Investigation": 0,
+        "Medicine": 0,
+        "Melee Weapons": 0,
+        "Navigation": 1,
+        "Persuasion": 0,
+        "Ranged Weapons": 1,
+        "Sleight of Hand": 0,
+        "Spellcasting": 0,
+        "Stealth": 4,
+        "Survival": 2,
+        "Tracking": 2
+      },
+      "attributeFeatures": {
+        "Agility": {
+          "3": "Sure Footing"
+        }
+      },
+      "dormantAttributeFeatures": [
+        {
+          "attribute": "Awareness",
+          "name": "Alert Senses",
+          "unlockRank": 4
+        }
+      ],
+      "skillTechniques": {
+        "Stealth": {
+          "4": "Silent Crossing"
+        }
+      },
+      "specializations": [
+        "Infiltration",
+        "Beast Tracking"
+      ],
+      "startingAbility": "Pack Protocol",
+      "startingAbilityId": "packProtocol",
+      "ownedAbilities": [
+        "packProtocol"
+      ],
+      "setupAPLedger": [
+        {
+          "type": "Skill",
+          "skill": "Stealth",
+          "fromRank": 3,
+          "toRank": 4,
+          "costAP": 6
+        },
+        {
+          "type": "Ability",
+          "abilityId": "packProtocol",
+          "ability": "Pack Protocol",
+          "tier": 1,
+          "costAP": 2
+        },
+        {
+          "type": "Specialization",
+          "specialization": "Beast Tracking",
+          "costAP": 4
+        },
+        {
+          "type": "Specialization",
+          "specialization": "Infiltration",
+          "costAP": 0,
+          "reason": "Free starting specialization"
+        }
+      ],
+      "setupAPSpent": 12,
+      "unspentAP": 0
+    },
+    "scholarMage": {
+      "label": "Scholar-Mage",
+      "background": "Scholar",
+      "checkpoint": "Early",
+      "cumulativeAP": 12,
+      "attributes": {
+        "Agility": 2,
+        "Awareness": 2,
+        "Endurance": 2,
+        "Intellect": 3,
+        "Might": 1,
+        "Presence": 2,
+        "Resolve": 3
+      },
+      "skills": {
+        "Animal Handling": 0,
+        "Arcane Lore": 2,
+        "Athletics": 0,
+        "Crafting": 0,
+        "Deception": 0,
+        "Defense": 0,
+        "History": 1,
+        "Insight": 1,
+        "Investigation": 2,
+        "Medicine": 0,
+        "Melee Weapons": 0,
+        "Navigation": 0,
+        "Persuasion": 0,
+        "Ranged Weapons": 0,
+        "Sleight of Hand": 0,
+        "Spellcasting": 4,
+        "Stealth": 0,
+        "Survival": 0,
+        "Tracking": 0
+      },
+      "attributeFeatures": {
+        "Intellect": {
+          "3": "Practical Recall"
+        }
+      },
+      "dormantAttributeFeatures": [
+        {
+          "attribute": "Resolve",
+          "name": "Steady Mind",
+          "unlockRank": 4
+        }
+      ],
+      "skillTechniques": {
+        "Spellcasting": {
+          "4": "Controlled Shaping"
+        }
+      },
+      "specializations": [
+        "Runic Scholarship",
+        "Elemental Shaping"
+      ],
+      "startingAbility": "Spell Shaping",
+      "startingAbilityId": "spellShaping",
+      "ownedAbilities": [
+        "spellShaping"
+      ],
+      "setupAPLedger": [
+        {
+          "type": "Skill",
+          "skill": "Spellcasting",
+          "fromRank": 3,
+          "toRank": 4,
+          "costAP": 6
+        },
+        {
+          "type": "Ability",
+          "abilityId": "spellShaping",
+          "ability": "Spell Shaping",
+          "tier": 1,
+          "costAP": 2
+        },
+        {
+          "type": "Specialization",
+          "specialization": "Elemental Shaping",
+          "costAP": 4
+        },
+        {
+          "type": "Specialization",
+          "specialization": "Runic Scholarship",
+          "costAP": 0,
+          "reason": "Free starting specialization"
+        }
+      ],
+      "setupAPSpent": 12,
+      "unspentAP": 0
+    },
+    "envoy": {
+      "label": "Envoy",
+      "background": "Merchant",
+      "checkpoint": "Early",
+      "cumulativeAP": 12,
+      "attributes": {
+        "Agility": 2,
+        "Awareness": 2,
+        "Endurance": 2,
+        "Intellect": 3,
+        "Might": 1,
+        "Presence": 3,
+        "Resolve": 2
+      },
+      "skills": {
+        "Animal Handling": 0,
+        "Arcane Lore": 0,
+        "Athletics": 0,
+        "Crafting": 0,
+        "Deception": 2,
+        "Defense": 0,
+        "History": 1,
+        "Insight": 2,
+        "Investigation": 0,
+        "Medicine": 0,
+        "Melee Weapons": 0,
+        "Navigation": 0,
+        "Persuasion": 4,
+        "Ranged Weapons": 0,
+        "Sleight of Hand": 1,
+        "Spellcasting": 0,
+        "Stealth": 0,
+        "Survival": 0,
+        "Tracking": 0
+      },
+      "attributeFeatures": {
+        "Presence": {
+          "3": "Commanding Bearing"
+        }
+      },
+      "dormantAttributeFeatures": [
+        {
+          "attribute": "Intellect",
+          "name": "Practical Recall",
+          "unlockRank": 4
+        }
+      ],
+      "skillTechniques": {
+        "Persuasion": {
+          "4": "Measured Appeal"
+        }
+      },
+      "specializations": [
+        "Bargaining",
+        "Empathic Reading"
+      ],
+      "startingAbility": "Etiquette",
+      "startingAbilityId": "etiquette",
+      "ownedAbilities": [
+        "etiquette"
+      ],
+      "setupAPLedger": [
+        {
+          "type": "Skill",
+          "skill": "Persuasion",
+          "fromRank": 3,
+          "toRank": 4,
+          "costAP": 6
+        },
+        {
+          "type": "Ability",
+          "abilityId": "etiquette",
+          "ability": "Etiquette",
+          "tier": 1,
+          "costAP": 2
+        },
+        {
+          "type": "Specialization",
+          "specialization": "Empathic Reading",
+          "costAP": 4
+        },
+        {
+          "type": "Specialization",
+          "specialization": "Bargaining",
+          "costAP": 0,
+          "reason": "Free starting specialization"
+        }
+      ],
+      "setupAPSpent": 12,
+      "unspentAP": 0
+    },
+    "fieldMedic": {
+      "label": "Field Medic",
+      "background": "Acolyte / Healer",
+      "checkpoint": "Early",
+      "cumulativeAP": 12,
+      "attributes": {
+        "Agility": 2,
+        "Awareness": 2,
+        "Endurance": 3,
+        "Intellect": 3,
+        "Might": 2,
+        "Presence": 1,
+        "Resolve": 2
+      },
+      "skills": {
+        "Animal Handling": 1,
+        "Arcane Lore": 0,
+        "Athletics": 0,
+        "Crafting": 2,
+        "Deception": 0,
+        "Defense": 0,
+        "History": 0,
+        "Insight": 0,
+        "Investigation": 1,
+        "Medicine": 4,
+        "Melee Weapons": 0,
+        "Navigation": 0,
+        "Persuasion": 0,
+        "Ranged Weapons": 0,
+        "Sleight of Hand": 0,
+        "Spellcasting": 0,
+        "Stealth": 0,
+        "Survival": 2,
+        "Tracking": 0
+      },
+      "attributeFeatures": {
+        "Intellect": {
+          "3": "Practical Recall"
+        }
+      },
+      "dormantAttributeFeatures": [
+        {
+          "attribute": "Endurance",
+          "name": "Sustained Effort",
+          "unlockRank": 4
+        }
+      ],
+      "skillTechniques": {
+        "Medicine": {
+          "4": "Stabilize"
+        }
+      },
+      "specializations": [
+        "Trauma Care",
+        "Herbal Medicine"
+      ],
+      "startingAbility": "Improviser",
+      "startingAbilityId": "improviser",
+      "ownedAbilities": [
+        "improviser"
+      ],
+      "setupAPLedger": [
+        {
+          "type": "Skill",
+          "skill": "Medicine",
+          "fromRank": 3,
+          "toRank": 4,
+          "costAP": 6
+        },
+        {
+          "type": "Ability",
+          "abilityId": "improviser",
+          "ability": "Improviser",
+          "tier": 1,
+          "costAP": 2
+        },
+        {
+          "type": "Specialization",
+          "specialization": "Herbal Medicine",
+          "costAP": 4
+        },
+        {
+          "type": "Specialization",
+          "specialization": "Trauma Care",
+          "costAP": 0,
+          "reason": "Free starting specialization"
+        }
+      ],
+      "setupAPSpent": 12,
+      "unspentAP": 0
+    }
+  }
+}
