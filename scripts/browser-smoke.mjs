@@ -294,33 +294,27 @@ async function main() {
     await devtools.waitFor(`!!document.querySelector('#end-session')`, "campaign restore after hard reload");
     assert(await devtools.evaluate(`document.querySelector('.character-card h2')?.innerText === 'Browser Scout'`), "Hard reload restores the saved character");
 
-    await devtools.waitFor(`!!navigator.serviceWorker?.controller`, "service worker control", 20000).catch(async firstError => {
-      await devtools.send("Page.reload", { ignoreCache: true });
-      await devtools.waitFor(`!!navigator.serviceWorker?.controller`, "service worker control after first reload", 20000).catch(async secondError => {
+    const swRegistration = await devtools.evaluate(`(async()=>{
+      const reg=await navigator.serviceWorker.ready;
+      return {controlled:!!navigator.serviceWorker.controller,active:reg.active?.state??null};
+    })()`);
+    assert(swRegistration.active === "activated", "PWA service worker installs and activates");
+    if (!swRegistration.controlled) {
+      // The preceding IndexedDB persistence check intentionally used a hard reload.
+      // Use ordinary navigation here so Chrome allows the activated worker to control the page.
+      await devtools.send("Page.reload");
+      await devtools.waitFor(`!!navigator.serviceWorker?.controller`, "service worker control after normal navigation", 20000).catch(async error => {
         const diagnostic = await devtools.evaluate(`(async()=>{
-          const regs = await navigator.serviceWorker?.getRegistrations?.().catch(error=>[]);
-          const cacheNames = await caches.keys().catch(error=>["ERROR: " + error.message]);
-          return {
-            secureContext: isSecureContext,
-            serviceWorkerSupported: "serviceWorker" in navigator,
-            controller: navigator.serviceWorker?.controller?.scriptURL ?? null,
-            registrations: (regs ?? []).map(reg=>({
-              scope: reg.scope,
-              installing: reg.installing?.state ?? null,
-              waiting: reg.waiting?.state ?? null,
-              active: reg.active?.state ?? null,
-              scriptURL: reg.active?.scriptURL ?? reg.installing?.scriptURL ?? reg.waiting?.scriptURL ?? null
-            })),
-            cacheNames
-          };
+          const regs=await navigator.serviceWorker.getRegistrations();
+          return {controller:navigator.serviceWorker.controller?.scriptURL??null,registrations:regs.map(reg=>({scope:reg.scope,active:reg.active?.state??null,installing:reg.installing?.state??null,waiting:reg.waiting?.state??null})),cacheNames:await caches.keys()};
         })()`);
-        throw new Error(`Service worker control failed. First wait: ${firstError.message}. Second wait: ${secondError.message}. Diagnostics: ${JSON.stringify(diagnostic)}`);
+        throw new Error("Service worker did not control the page after normal navigation: " + error.message + ". Diagnostics: " + JSON.stringify(diagnostic));
       });
-    });
+    }
     const swReady = await devtools.evaluate(`(async()=>{const reg=await navigator.serviceWorker.ready;return {controlled:!!navigator.serviceWorker.controller,active:reg.active?.state??null}})()`);
-    assert(swReady.controlled && swReady.active === "activated", "PWA service worker installs, activates, and controls the page");
+    assert(swReady.controlled && swReady.active === "activated", "PWA service worker controls the page");
     await devtools.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
-    await devtools.send("Page.reload", { ignoreCache: true });
+    await devtools.send("Page.reload");
     await devtools.waitFor(`!!document.querySelector('[data-campaign]')`, "offline cached application shell", 15000);
     assert(await devtools.evaluate(`document.querySelector('[data-campaign]')?.innerText.includes('Stage 23 Browser Verification')`), "Offline reload restores the PWA shell and saved campaign list");
     await devtools.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
