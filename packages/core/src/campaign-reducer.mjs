@@ -10,6 +10,7 @@ import {
 import { SKILL_DICE_BY_RANK } from "./dice.mjs";
 import { reduceMagicCommand, activeMagicGuardBonus, advanceMagicRound, advanceMagicScene, endMagicEncounter, addNpcMagicFields } from "./magic-engine.mjs";
 import { initializeResourceState, reduceResourceCommand, resourceCheckModifier, advanceResourceHours, addRestRecoveryAfterTime } from "./resource-engine.mjs";
+import { reduceCraftingCommand } from "./crafting-engine.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -729,6 +730,9 @@ export function reduceCampaignCommand(state, command) {
     case "addInventoryItem": case "consumeInventoryItem": case "setInventoryItemEquipped": case "adjustCurrency": case "adjustExpeditionSupply":
       return reduceResourceCommand(state,command.type,payload);
     case "takeRest": return takeRest(state,payload);
+    case "learnCraftingRecipe": case "recordCraftingWorkspace": case "createCraftingProject": case "startCraftingProject":
+    case "craftingWorkSession": case "pauseCraftingProject": case "resumeCraftingProject": case "abandonCraftingProject": case "damageInventoryItem":
+      return reduceCraftingCommand(state,command.type,payload);
     case "markMilestone":
       if (payload.confirmed !== true) return no("milestone-confirmation-required", "A major milestone must be explicitly confirmed in the fiction.");
       state.activeCharacter.majorCampaignMilestone = true;

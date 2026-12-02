@@ -22,7 +22,7 @@ export function initializeResourceState(state){
  for(const npc of state.npcRoster??[])r.fatigueByOwner[npc.id]??=structuredClone(npc.fatigue??{level:"none",cause:null,updatedAt:null});
  r.inventories[state.activeCharacter.id]??={ownerId:state.activeCharacter.id,ownerName:state.activeCharacter.name,items:[],currency:0};
  for(const npc of state.npcRoster??[])r.inventories[npc.id]??={ownerId:npc.id,ownerName:npc.name,items:[],currency:0};
- for(const [id,inv] of Object.entries(r.inventories)){inv.ownerId??=id;inv.ownerName??=id===state.activeCharacter.id?state.activeCharacter.name:(state.npcRoster??[]).find(n=>n.id===id)?.name??id;inv.items??=[];inv.currency??=0;}
+ for(const [id,inv] of Object.entries(r.inventories)){inv.ownerId??=id;inv.ownerName??=id===state.activeCharacter.id?state.activeCharacter.name:(state.npcRoster??[]).find(n=>n.id===id)?.name??id;inv.items??=[];inv.currency??=0;for(const item of inv.items){item.reservedQuantity??=0;item.condition??="intact";item.tags=Array.isArray(item.tags)?item.tags:[];}}
  return r;
 }
 export function inventorySummary(state,ownerId=state.activeCharacter.id){
@@ -64,7 +64,12 @@ function addInventoryItem(state,p){
  if(!ITEM_CATEGORIES.includes(p.category??"gear"))return no("invalid-item-category","Choose a supported equipment or resource category.");
  if(!Number.isInteger(p.bulk)||p.bulk<0||p.bulk>20||!Number.isInteger(p.quantity)||p.quantity<1||p.quantity>999)return no("invalid-item-quantity-or-bulk","Bulk must be 0–20 and quantity 1–999.");
  const inv=r.inventories[ownerId];if(inv.items.some(x=>x.id===p.itemId))return no("inventory-item-id-exists","That item ID already exists; use a new ID for a distinct item.");
- const item={id:p.itemId.trim(),name:p.name.trim(),category:p.category??"gear",bulk:p.bulk,quantity:p.quantity,equipped:p.equipped===true,quality:safeText(p.quality,60)?p.quality.trim():"Basic",description:safeText(p.description,300)?p.description.trim():"",createdAt:new Date().toISOString()};
+ const materialGrade=["Common","Fine","Rare","Exotic"].includes(p.materialGrade)?p.materialGrade:"Common";
+ if((p.category??"gear")==="material"&&!safeText(p.materialType,80))return no("material-type-required","Material stock needs a material type such as wood, metal, leather or repair-stock.");
+ if(p.toolKind!==undefined&&!safeText(p.toolKind,80))return no("invalid-tool-kind","Tool kind must be a short descriptive identifier.");
+ if(p.tags!==undefined&&(!Array.isArray(p.tags)||p.tags.length>12||p.tags.some(tag=>!safeText(tag,40))))return no("invalid-inventory-tags","Inventory tags must be up to twelve short text values.");
+ const condition=["intact","damaged","broken"].includes(p.condition)?p.condition:"intact";
+ const item={id:p.itemId.trim(),name:p.name.trim(),category:p.category??"gear",bulk:p.bulk,quantity:p.quantity,reservedQuantity:0,equipped:p.equipped===true,quality:safeText(p.quality,60)?p.quality.trim():"Basic",description:safeText(p.description,300)?p.description.trim():"",materialType:(p.category??"gear")==="material"?p.materialType.trim():null,materialGrade:(p.category??"gear")==="material"?materialGrade:null,toolKind:(p.category??"gear")==="tool"&&safeText(p.toolKind,80)?p.toolKind.trim():null,tags:Array.isArray(p.tags)?p.tags.map(x=>x.trim()):[],condition,createdAt:new Date().toISOString()};
  inv.items.push(item);const summary=inventorySummary(state,ownerId);
  event(state,"InventoryItemAdded",item.name+" added to "+owner.name+"'s inventory.",{ownerId,item,bulk:summary.bulk,capacity:summary.capacity,encumbrance:summary.encumbrance});
  journal(state,"system",item.quantity+" × "+item.name+" added ("+item.bulk+" Bulk each).",{ownerId,itemId:item.id});
@@ -88,7 +93,7 @@ function consumeInventoryItem(state,p){
  if(!owner)return no("inventory-owner-not-found","The inventory owner is not present.");
  if(!safeText(p.itemId,120)||!Number.isInteger(p.quantity)||p.quantity<1)return no("invalid-consumption","Choose an item and a positive whole quantity.");
  const inv=r.inventories[ownerId],item=inv.items.find(x=>x.id===p.itemId);
- if(!item||item.quantity<p.quantity)return no("insufficient-inventory-quantity","The inventory does not contain that many units.");
+ if(!item||item.quantity-(item.reservedQuantity??0)<p.quantity)return no("insufficient-inventory-quantity","The inventory does not contain that many unreserved units.");
  item.quantity-=p.quantity;item.lastConsumedAt=new Date().toISOString();
  recordOperation(r,p.operationId,"consumeInventoryItem",{ownerId,itemId:item.id,quantity:p.quantity});
  event(state,"InventoryItemConsumed",p.quantity+" × "+item.name+" consumed.",{ownerId,itemId:item.id,quantity:p.quantity,remaining:item.quantity,operationId:p.operationId});
