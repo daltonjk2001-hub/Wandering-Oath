@@ -8,7 +8,7 @@ import { RpgCommandService } from "../src/command-service.mjs";
 import { JsonFileCampaignStore } from "../../persistence/test-support/json-file-campaign-store.mjs";
 import { resolvePoolCheck, normalizeSeed } from "../src/dice.mjs";
 import { createInitiative, makeCombatant, normalizeNpcCombatProfile } from "../src/combat-injury.mjs";
-import { normalizeSpellDefinition, validateSpellDefinition, strainCapacityForResolve, overextendedThreshold, MAGIC_TRADITIONS, MAGIC_SETTING_PROFILES, DEFAULT_MAGIC_SETTING_PROFILE, spellLearningCostAP, magicTraditionPurchaseCost, checkMagicSettingAccess, evaluateMagicRisk, magicTraditionByName } from "../src/magic.mjs";
+import { normalizeSpellDefinition, validateSpellDefinition, strainCapacityForResolve, overextendedThreshold, MAGIC_TRADITIONS, MAGIC_SETTING_PROFILES, DEFAULT_MAGIC_SETTING_PROFILE, spellLearningCostAP, magicTraditionPurchaseCost, checkMagicSettingAccess, evaluateMagicRisk, magicTraditionByName, CORE_SPELL_LIBRARY, SPELLCASTING_RANK_BY_GRADE, MAGIC_UTILITY_SKILLS } from "../src/magic.mjs";
 import { createInjuryRecord } from "../src/combat-injury.mjs";
 
 let dir;
@@ -49,6 +49,26 @@ async function newMagicCampaign(options={}) {
   await service.dispatch(campaignId,"startSession");
   return {campaignId,service,pcId:state.activeCharacter.id};
 }
+
+async function newCanonicalBuildCampaign(archetype,options={}) {
+  const campaignId="stage28-"+archetype+"-"+(++serial);
+  const state=createCampaignState({campaignId,campaignName:"Stage 28 Build Trial",characterName:"Trial Character",archetype,seed:options.seed??12345});
+  state.activeCharacter.ap=100;
+  if(options.injury)state.activeCharacter.injuries.push(structuredClone(options.injury));
+  const service=buildService();
+  const created=await service.createCampaign(state);
+  assert.equal(created.allowed,true);
+  await service.dispatch(campaignId,"startSession");
+  await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
+  const current=state.activeCharacter.skills.Spellcasting;
+  const required=options.requiredRank??1;
+  for(let next=current+1;next<=required;next++) {
+    const advanced=await service.dispatch(campaignId,"advanceSkill",{skill:"Spellcasting",techniqueChoice:next===4?"Precise Incantation":next===6?"Mastered Focus":undefined});
+    assert.equal(advanced.code,"skill-advanced",advanced.message);
+  }
+  return {campaignId,service,pcId:state.activeCharacter.id,initialSpellcasting:current};
+}
+
 async function load(service,id){return (await service.load(id)).state;}
 function successSeed(attributeRank=5,skillRank=6,target=1) {
   for(let seed=1;seed<200000;seed++) {
