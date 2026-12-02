@@ -585,7 +585,7 @@ function interruptSpellRitual(state,payload) {
   let interruption=null;
   if(!resisted) {
     const tag=payload.tag;
-    if(typeof tag!=="string"||!record.ritual.qualifyingInterruptionTags.includes(tag))return no("ritual-interruption-tag-required","A failed Resolve check requires an explicitly listed ritual interruption tag; the ritual remains active.");
+    if(typeof tag!=="string"||!safeText(tag,80))return no("ritual-interruption-tag-required","A failed Resolve check requires an explicit interruption tag.");
     interruption=applyRitualInterruption(state.abilityState,record.ritual,{tag});
     const instance=state.abilityState.ritualInstances[ritualId];
     if(interruption.code!=="interruption-not-qualifying") {
