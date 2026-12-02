@@ -1,7 +1,7 @@
 # Stage 25 — Combat and Injury Resolution
 
 **Date:** December 2, 2026  
-**Status:** Executable core and UI implemented; browser validation queued in GitHub Actions  
+**Status:** Complete — executable core and UI implemented; integrated and real-browser validation passed  
 **Scope:** Solo PC versus independently acting NPCs; campaign-persistent combat and injury state
 
 ## Purpose
@@ -42,7 +42,7 @@ The command layer now prevents a number of invalid or exploitable transitions: p
 - **128/128 integrated Node tests passed.** The full suite includes 18 combat/injury scenarios covering turn order, PC/NPC separation, active/passive defense, action-slot spending, range, impact/armor, injury penalties, incapacitation, treatment, deterioration, recovery, impossible checks, and persisted state.
 - **64/64 Stage 20/21 ability regression fixtures passed.**
 - **Production static build passed.**
-- Browser script expanded to **28 real-Chrome assertions**, including creating a capable NPC through the UI, starting a two-combatant encounter, submitting a PC or NPC attack through the screen, verifying the committed combat log, ending combat, then continuing the Stage 23 reload/offline checks. The local managed Chromium policy blocks localhost, so this revised browser run must be confirmed by the repository's GitHub Actions Chrome runner before calling browser validation complete.
+- **28/28 real-Chrome assertions passed** in GitHub Actions using Chrome 158.0.8127.107. This exercised campaign creation, mixed-dice checks, persistent RNG and world time, PC/NPC separation, encounter initiative, a combat action submitted through the UI, combat-log persistence, encounter closure, campaign reopen, hard reload, service-worker install/activation/control, and offline PWA reload. The browser reported **zero uncaught runtime errors**.
 
 ## Boundaries that remain open
 
@@ -52,4 +52,4 @@ The existing dice probabilities, die-face rules, pool structure, Surge rules, an
 
 ## Repository import verification — December 2, 2026
 
-The Stage 25 archive was uploaded, checksum-verified, expanded into the repository, and committed to main. The GitHub importer ran npm run verify against the expanded Stage 25 source and reported **128/128 integrated Node tests passed, 64/64 ability regression cases passed, and the production build passed**. The separate real-Chrome browser run against the imported commit remains the outstanding validation gate.
+The Stage 25 archive was uploaded, checksum-verified, expanded into the repository, and committed to main. The GitHub importer ran npm run verify against the expanded Stage 25 source and reported **128/128 integrated Node tests passed, 64/64 ability regression cases passed, and the production build passed**. The subsequent repository verification run completed successfully with all **28/28 real-Chrome browser assertions passing** and zero uncaught runtime errors. GitHub Actions run: [46905630390](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46905630390).
