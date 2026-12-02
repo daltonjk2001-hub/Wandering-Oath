@@ -212,7 +212,7 @@ function advanceEncounterTurn(state) {
 }
 
 function startEncounter(state, payload) {
-  if(state.magicState?.pendingRitualId)return no("pending-spell-ritual","Complete or abandon the staged solo ritual before entering structured combat.");
+  if(state.magicState?.pendingCast||state.magicState?.pendingRitualId)return no("pending-spell-ritual","Resolve or abandon the pending magical working before entering structured combat.");
   if (state.encounter?.active) return no("encounter-already-active", "An encounter is already active.");
   if (!state.chapter.active) return no("session-not-active", "Start a chapter before entering structured combat.");
   const encounterId = payload.encounterId || `${state.campaignId}:encounter:${(state.eventSequence ?? 0) + 1}`;
@@ -309,7 +309,7 @@ function resolveCombatAttack(state,payload) {
   const attackerInjury=injuryModifierForSkill(attacker.injuries,skill);
   if(attackerInjury.blocked&&!safeText(payload.workaround,400)) return no("injury-action-restricted",attackerInjury.reason);
   const defenseMode=payload.defenseMode==="active"?"active":"passive";
-  let defenseValue=defender.passiveGuard+(damageType==="physical"&&payload.targetInShieldFacing===true?defender.shieldGuardBonus:0);
+  let defenseValue=defender.passiveGuard+(defender.magicalGuardBonus??0)+(damageType==="physical"&&payload.targetInShieldFacing===true?defender.shieldGuardBonus:0);
   let defenseRoll=null;
   if(defenseMode==="active"){
     if(!defender.actions.reactionAvailable) return no("reaction-unavailable","This target has already used its Reaction in this Reaction window.");
@@ -324,7 +324,7 @@ function resolveCombatAttack(state,payload) {
     if(defenseRoll.possible&&defenseRoll.outcome!=="automatic"){
       state.rng.state=defenseRoll.rngState; state.rng.drawCount+=defenseRoll.rolls.length;
     }
-    defenseValue=defenseRoll.successes;
+    defenseValue=defenseRoll.successes+(defender.magicalGuardBonus??0);
   }
   const targetSuccesses=defenseValue+1;
   const skillDice=attackerInjury.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[skillRank]):undefined;
