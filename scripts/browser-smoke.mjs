@@ -194,7 +194,7 @@ async function main() {
     await devtools.evaluate(`
       document.querySelector('[name=campaignName]').value='Stage 23 Browser Verification';
       document.querySelector('[name=characterName]').value='Browser Scout';
-      document.querySelector('[name=archetype]').value='scout';
+      document.querySelector('[name=archetype]').value='scholarMage';
       document.querySelector('[name=setting]').value='Lantern Quay Test Coast';
       document.querySelector('#create-form').requestSubmit();
     `);
@@ -222,10 +222,37 @@ async function main() {
     const roll = await devtools.evaluate(`({text:document.querySelector('.journal-list').innerText, dice:document.querySelectorAll('.journal-list .die').length})`);
     assert(roll.text.includes("wet footprints") && roll.text.includes("Survival (Awareness)"), "Freeform action resolves through a mixed-dice check and records the journal result");
     assert(roll.dice >= 2, "Mixed-dice result displays the Attribute and Skill dice");
+    // Award enough earned AP for two tradition unlocks and two Grade I spell purchases.
+    for (let count=0; count<3; count++) {
+      await devtools.evaluate(`(()=>{
+        const form=document.querySelector('#award-ap-form');
+        form.elements.amount.value='3';
+        form.elements.reason.value='Stage 27 browser test progression award.';
+        form.requestSubmit();
+      })()`);
+      const expectedAp=(count+1)*3;
+      await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.ap===${expectedAp}})()`, "Stage 27 AP award");
+    }
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#magic-setting-form');
+      form.elements.profileId.value='open';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.settingProfile?.id==='open'})()`, "campaign magic profile persistence");
+    assert((await readCampaignRecords(devtools))[0].state.magicState.settingProfile.id==='open', "Magic setting profile is configurable and persisted through the campaign command pipeline");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#unlock-magic-tradition-form');
+      form.elements.traditionId.value='warding';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.magicTraditions?.includes('warding')===true&&rows[0]?.state?.activeCharacter?.ap===6})()`, "Warding tradition purchase");
+    assert((await readCampaignRecords(devtools))[0].state.activeCharacter.magicTraditions.includes('warding'), "First magical tradition costs 3 AP and is recorded on the player character");
     await devtools.evaluate(`(()=>{
       const form=document.querySelector('#learn-spell-form');
       form.elements.spellId.value='aegis_ward';
       form.elements.acquisition.value='The harbor keeper taught the protective ward.';
+      form.elements.sourceType.value='mentor';
+      form.elements.sourceQuality.value='rare';
       form.requestSubmit();
     })()`);
     await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.knownSpells?.includes('aegis_ward')===true})()`, "spell learned in browser");
@@ -269,7 +296,15 @@ async function main() {
     await devtools.evaluate(`(()=>{
       const form=document.querySelector('#learn-spell-form');
       form.elements.spellId.value='browser_sanctuary_rite';
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#unlock-magic-tradition-form');
+      form.elements.traditionId.value='unaligned';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.magicTraditions?.includes('unaligned')===true&&rows[0]?.state?.activeCharacter?.ap===3})()`, "Unaligned tradition purchase");
       form.elements.acquisition.value='The browser test character copied the rite from a test folio.';
+      form.elements.sourceType.value='manuscript';
+      form.elements.sourceQuality.value='rare';
       form.requestSubmit();
     })()`);
     await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.knownSpells?.includes('browser_sanctuary_rite')===true})()`, "ritual spell learned");
