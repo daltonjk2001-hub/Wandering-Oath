@@ -8,7 +8,7 @@ import { RpgCommandService } from "../src/command-service.mjs";
 import { JsonFileCampaignStore } from "../../persistence/test-support/json-file-campaign-store.mjs";
 import { resolvePoolCheck, normalizeSeed } from "../src/dice.mjs";
 import { createInitiative, makeCombatant, normalizeNpcCombatProfile } from "../src/combat-injury.mjs";
-import { normalizeSpellDefinition, validateSpellDefinition, strainCapacityForResolve, overextendedThreshold } from "../src/magic.mjs";
+import { normalizeSpellDefinition, validateSpellDefinition, strainCapacityForResolve, overextendedThreshold, MAGIC_TRADITIONS, MAGIC_SETTING_PROFILES, DEFAULT_MAGIC_SETTING_PROFILE, spellLearningCostAP, magicTraditionPurchaseCost, checkMagicSettingAccess, evaluateMagicRisk, magicTraditionByName } from "../src/magic.mjs";
 import { createInjuryRecord } from "../src/combat-injury.mjs";
 
 let dir;
@@ -24,11 +24,25 @@ async function newMagicCampaign(options={}) {
   state.activeCharacter.attributes.Resolve=options.resolve??2;
   state.activeCharacter.skills.Spellcasting=options.spellcasting??6;
   if(options.defense!=null)state.activeCharacter.skills.Defense=options.defense;
-  if(options.ap!=null)state.activeCharacter.ap=options.ap;
+  state.activeCharacter.ap=options.ap??100;
   state.activeCharacter.strain=options.strain??0;
   state.activeCharacter.strainCapacity=3+state.activeCharacter.attributes.Resolve;
   if(options.injuries)state.activeCharacter.injuries=structuredClone(options.injuries);
   const service=buildService();
+  const rawDispatch=service.dispatch.bind(service);
+  service.dispatch=async(id,type,payload={})=>{
+    if(type==="learnSpell"){
+      const current=(await service.load(id)).state;
+      const spell=current.magicState.spellLibrary.find(row=>row.id===payload.spellId);
+      const tradition=spell?magicTraditionByName(spell.tradition):null;
+      if(tradition&&!current.activeCharacter.magicTraditions?.includes(tradition.id)){
+        const opened=await rawDispatch(id,"unlockMagicTradition",{traditionId:tradition.id});
+        if(!opened.allowed)return opened;
+      }
+      payload={...payload,sourceType:payload.sourceType??"mentor",sourceQuality:payload.sourceQuality??"rare"};
+    }
+    return rawDispatch(id,type,payload);
+  };
   const created=await service.createCampaign(state);
   assert.equal(created.allowed,true);
   await service.dispatch(campaignId,"startSession");
