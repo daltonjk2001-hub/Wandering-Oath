@@ -188,17 +188,25 @@ async function main() {
     }))()`);
     console.log("Service worker before explicit registration:", JSON.stringify(swBefore));
     assert(swBefore.supported && swBefore.secure, "Browser supports service workers on this test origin");
-    const swRegistration = await cdp.eval(`navigator.serviceWorker.register('/sw.js').then(r=>({
+    if (!swBefore.registrations.length) {
+      await cdp.eval(`(()=>{navigator.serviceWorker.register('/sw.js').then(r=>{window.__stage23SwRegistration={scope:r.scope}},e=>{window.__stage23SwError=e.message});return true})()`);
+    }
+    await cdp.wait("(async()=>{const regs=await navigator.serviceWorker.getRegistrations();return regs.length>0})()", "service worker registration record", 15000);
+    const registrationState = await cdp.eval(`(async()=>{const r=(await navigator.serviceWorker.getRegistrations())[0];return {
       scope:r.scope, active:r.active?.state??null, waiting:r.waiting?.state??null,
-      installing:r.installing?.state??null
-    }),e=>({error:e.message}))`);
-    console.log("Service worker registration result:", JSON.stringify(swRegistration));
-    assert(!swRegistration.error, "Service worker registration request succeeds");
-    await cdp.wait("!!navigator.serviceWorker?.controller", "service worker controller", 20000).catch(async () => {
+      installing:r.installing?.state??null, controller:!!navigator.serviceWorker.controller,
+      error:window.__stage23SwError??null
+    }})()`);
+    console.log("Service worker registration state:", JSON.stringify(registrationState));
+    assert(!registrationState.error, "Service worker registration has no script error");
+    await cdp.wait("(async()=>{const r=(await navigator.serviceWorker.getRegistrations())[0];return r?.active?.state==='activated'})()", "service worker activation", 20000);
+    if (!await cdp.eval("!!navigator.serviceWorker.controller")) {
       await cdp.send("Page.reload", { ignoreCache: true });
-      await cdp.wait("!!navigator.serviceWorker?.controller", "service worker controller after reload", 20000);
-    });
-    const sw = await cdp.eval("(async()=>{const reg=await navigator.serviceWorker.ready;return {controller:!!navigator.serviceWorker.controller,state:reg.active?.state,scope:reg.scope}})()");
+    }
+    await cdp.wait("!!navigator.serviceWorker?.controller", "service worker page control", 15000);
+    const sw = await cdp.eval(`(async()=>{const r=(await navigator.serviceWorker.getRegistrations())[0];return {
+      controller:!!navigator.serviceWorker.controller,state:r?.active?.state??null,scope:r?.scope??null
+    }})()`);
     console.log("Service worker active state:", JSON.stringify(sw));
     assert(sw.controller && sw.state === "activated", "PWA service worker installs, activates, and controls the page");
     await cdp.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
