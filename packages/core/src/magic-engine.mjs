@@ -1,0 +1,397 @@
+import { resolvePoolCheck, buildPool, SKILL_DICE_BY_RANK } from "./dice.mjs";
+import {
+  findCombatant, createInjuryRecord, injuryModifierForSkill,
+  skillDiceAfterSeriousInjury, impactBonusForMargin, addRecoveryPoint,
+} from "./combat-injury.mjs";
+import {
+  CORE_SPELL_LIBRARY, normalizeSpellDefinition,
+  strainCapacityForResolve, overextendedThreshold,
+} from "./magic.mjs";
+
+const ok=(code,message,extra={})=>({allowed:true,code,message,...extra});
+const no=(code,message,extra={})=>({allowed:false,code,message,...extra});
+const safeText=(value,max=2000)=>typeof value==="string"&&value.trim().length>0&&value.length<=max;
+
+export function initializeMagicState(state) {
+  state.magicState??={spellLibrary:structuredClone(CORE_SPELL_LIBRARY),pendingCast:null,castSequence:0};
+  state.magicState.spellLibrary??=structuredClone(CORE_SPELL_LIBRARY);
+  state.magicState.castSequence??=0;
+  if(!Object.hasOwn(state.magicState,"pendingCast")) state.magicState.pendingCast=null;
+  return state.magicState;
+}
+
+export function activeMagicGuardBonus(entity) {
+  return (entity?.magicEffects??[]).filter(effect=>effect.active!==false&&effect.type==="ward"&&(effect.remainingRounds===null||effect.remainingRounds>0))
+    .reduce((sum,effect)=>sum+(effect.guardBonus??0),0);
+}
+
+export function addNpcMagicFields(state,npc,knownSpells=[]) {
+  const library=initializeMagicState(state).spellLibrary;
+  npc.attributes??={Might:2,Agility:2,Endurance:2,Intellect:1,Awareness:2,Presence:1,Resolve:2};
+  npc.skills??={Spellcasting:0,Defense:0};
+  npc.strain??=0;
+  npc.strainCapacity=strainCapacityForResolve(npc.attributes.Resolve??2);
+  npc.knownSpells=[...(Array.isArray(knownSpells)?knownSpells:[])].filter(id=>library.some(spell=>spell.id===id)).slice(0,30);
+  npc.magicEffects??=[];
+  npc.sustainedSpell??=null;
+  return npc;
+}
+
+export function advanceMagicRound(state) {
+  const entities=[state.activeCharacter,...(state.npcRoster??[])];
+  for(const entity of entities) {
+    entity.magicEffects??=[];
+    const expired=[];
+    for(const effect of entity.magicEffects) {
+      if(Number.isInteger(effect.remainingRounds)) {
+        effect.remainingRounds=Math.max(0,effect.remainingRounds-1);
+        if(effect.remainingRounds===0) expired.push(effect.id);
+      }
+    }
+    if(expired.length) {
+      entity.magicEffects=entity.magicEffects.filter(effect=>!expired.includes(effect.id));
+      for(const caster of entities) if(caster.sustainedSpell&&expired.includes(caster.sustainedSpell.effectId)) caster.sustainedSpell=null;
+      event(state,"MagicEffectsExpired","One or more timed magical effects expire.",{targetId:entity.id,effectIds:expired});
+    }
+  }
+  for(const actor of state.encounter?.participants??[]) syncActor(state,actor.id);
+}
+
+function event(state,type,summary,data={}) {
+  state.eventSequence=(state.eventSequence??0)+1;
+  const row={id:state.campaignId+":event:"+state.eventSequence,sequence:state.eventSequence,type,summary,data:structuredClone(data),at:new Date().toISOString()};
+  state.domainEvents??=[];state.domainEvents.push(row);state.meta.updatedAt=row.at;return row;
+}
+function journal(state,kind,text,details={}) {
+  state.journal??=[];
+  const row={id:state.campaignId+":journal:"+(state.journal.length+1),kind,text,details:structuredClone(details),at:new Date().toISOString(),sceneId:state.scene?.id??null,chapterId:state.chapter?.id??null};
+  state.journal.push(row);if(state.journal.length>1000)state.journal.splice(0,state.journal.length-1000);return row;
+}
+function casterRecord(state,id) {
+  if(id===state.activeCharacter.id)return state.activeCharacter;
+  return state.npcRoster.find(row=>row.id===id&&row.present!==false)??null;
+}
+function syncActor(state,id) {
+  const entity=casterRecord(state,id),actor=findCombatant(state.encounter,id);
+  if(!entity||!actor)return;
+  actor.strain=entity.strain??0;
+  actor.strainCapacity=strainCapacityForResolve(entity.attributes?.Resolve??actor.attributes?.Resolve??2);
+  actor.knownSpells=structuredClone(entity.knownSpells??[]);
+  actor.magicEffects=structuredClone(entity.magicEffects??[]);
+  actor.sustainedSpell=structuredClone(entity.sustainedSpell??null);
+  actor.magicalGuardBonus=activeMagicGuardBonus(entity);
+}
+function spellById(state,id) {
+  return initializeMagicState(state).spellLibrary.find(spell=>spell.id===id)??null;
+}
+function knows(caster,id){return (caster?.knownSpells??[]).includes(id);}
+function permissionFor(caster,spell) {
+  if(spell.grade<4)return {allowed:true};
+  const p=spell.permission;
+  if(!p||!safeText(p.details,300))return {allowed:false,code:"high-grade-permission-required",message:"Grade IV–V magic requires explicit permission recorded in the spell definition."};
+  if(p.kind==="ability"&&!(caster.ownedAbilities??[]).includes(p.abilityId))return {allowed:false,code:"spell-ability-gate-missing",message:"The caster does not own the ability required by this spell."};
+  return {allowed:true};
+}
+function missingComponents(spell,available) {
+  const have=new Set(Array.isArray(available)?available:[]);
+  return spell.components.filter(x=>!have.has(x));
+}
+function allyTarget(state,caster,target) {
+  if(caster.id===target.id)return true;
+  const targetNpc=state.npcRoster.find(row=>row.id===target.id);
+  const casterNpc=state.npcRoster.find(row=>row.id===caster.id);
+  if(!casterNpc)return targetNpc?.willing===true;
+  return casterNpc.willing===true&&(target.id===state.activeCharacter.id||targetNpc?.willing===true);
+}
+function validateTarget(state,caster,spell,payload) {
+  const targetId=payload.targetId??(spell.targetRule==="enemy"?null:caster.id);
+  const target=targetId?casterRecord(state,targetId):null;
+  if(!target)return {allowed:false,code:"spell-target-required",message:"Choose a present, valid target for this spell."};
+  if(spell.targetRule==="self"&&target.id!==caster.id)return {allowed:false,code:"spell-self-target-only",message:"This spell can target only its caster."};
+  if(["ally","selfOrAlly","injury"].includes(spell.targetRule)&&!allyTarget(state,caster,target))return {allowed:false,code:"spell-ally-consent-required",message:"This spell requires the caster or a willing ally as its target."};
+  if(spell.targetRule==="enemy") {
+    if(!state.encounter?.active)return {allowed:false,code:"hostile-spell-requires-encounter",message:"A hostile magical attack requires a structured encounter."};
+    const from=findCombatant(state.encounter,caster.id),to=findCombatant(state.encounter,target.id);
+    if(!from||!to||from.kind===to.kind||to.incapacitated)return {allowed:false,code:"invalid-hostile-spell-target",message:"Choose a present, conscious opposing combatant."};
+  }
+  if(spell.targetRule==="injury") {
+    const wound=(target.injuries??[]).find(row=>row.id===payload.injuryId&&row.status==="active");
+    if(!wound)return {allowed:false,code:"spell-injury-target-required",message:"Choose an active injury for this healing spell."};
+    if(wound.severity==="Life-Threatening")return {allowed:false,code:"healing-grade-insufficient",message:"This spell grants Recovery Points; it cannot stabilize a Life-Threatening injury."};
+  }
+  if(state.encounter?.active) {
+    const to=findCombatant(state.encounter,target.id),from=findCombatant(state.encounter,caster.id);
+    if(!to||!from)return {allowed:false,code:"spell-target-not-in-encounter",message:"The target must be present in the current encounter."};
+    if(target.id!==caster.id&&spell.targetRule!=="enemy"&&!allyTarget(state,caster,target))return {allowed:false,code:"spell-target-not-ally",message:"This spell cannot affect that combatant."};
+    const band=caster.id===state.activeCharacter.id?to.rangeFromPc:from.rangeFromPc;
+    if(target.id!==caster.id&&!spell.rangeBands.includes(band))return {allowed:false,code:"spell-target-out-of-range",message:"The target is at "+band+" range; this spell requires "+spell.rangeBands.join(", ")+ "."};
+  } else if(target.id!==caster.id&&spell.targetRule!=="injury"&&!allyTarget(state,caster,target)) {
+    return {allowed:false,code:"spell-target-not-ally",message:"Outside combat, this spell can affect only the caster or a willing ally."};
+  }
+  return {allowed:true,targetId,target};
+}
+function casterPool(state,caster,spell) {
+  const attributeRank=caster.attributes?.[spell.attribute??"Intellect"],skillRank=caster.skills?.Spellcasting,resolveRank=caster.attributes?.Resolve;
+  if(!Number.isInteger(attributeRank)||!Number.isInteger(skillRank)||!Number.isInteger(resolveRank))return {allowed:false,code:"spellcasting-traits-missing",message:"Valid Attribute, Resolve, and Spellcasting ranks are required."};
+  const injury=injuryModifierForSkill(caster.injuries,"Spellcasting");
+  if(injury.blocked)return {allowed:false,code:"spellcasting-injury-restricted",message:injury.reason};
+  let dice=[...SKILL_DICE_BY_RANK[skillRank]];
+  if(injury.downgradeOneDie)dice=skillDiceAfterSeriousInjury(dice);
+  const capacity=strainCapacityForResolve(resolveRank),threshold=overextendedThreshold(resolveRank),strain=caster.strain??0;
+  const overextended=strain>threshold&&strain<capacity;
+  if(overextended) {
+    if(!dice.length)return {allowed:false,code:"overextended-without-skill-die",message:"Strain is above the Overextended threshold, but no Spellcasting Skill Die can be downgraded. Recover Strain or wait before casting."};
+    dice=skillDiceAfterSeriousInjury(dice);
+  }
+  return {allowed:true,attributeRank,skillRank,skillDice:dice,capacity,threshold,overextended};
+}
+function payStrain(state,caster,spell) {
+  caster.strain=(caster.strain??0)+spell.strainCost;
+  caster.strainCapacity=strainCapacityForResolve(caster.attributes.Resolve);
+  syncActor(state,caster.id);
+}
+function removeSustained(state,caster,reason) {
+  if(!caster?.sustainedSpell)return null;
+  const prior=caster.sustainedSpell,target=casterRecord(state,prior.targetId);
+  if(target)target.magicEffects=(target.magicEffects??[]).filter(effect=>effect.id!==prior.effectId);
+  caster.sustainedSpell=null;syncActor(state,prior.targetId);
+  event(state,"SustainedSpellEnded",prior.spellName+" ends: "+reason+".",{casterId:caster.id,effectId:prior.effectId,targetId:prior.targetId,reason});
+  return prior;
+}
+
+function defineSpell(state,payload) {
+  const magic=initializeMagicState(state);let spell;
+  try{spell=normalizeSpellDefinition(payload.spell);}catch(error){return no("invalid-spell-definition",error.message);}
+  if(magic.spellLibrary.some(row=>row.id===spell.id))return no("spell-id-already-defined","A spell with this ID already exists in the campaign library.");
+  magic.spellLibrary.push(spell);
+  event(state,"SpellDefined",spell.name+" is added to the campaign spell library.",{spellId:spell.id,grade:spell.grade,effectType:spell.effect.type});
+  journal(state,"system","Spell defined: "+spell.name+" (Grade "+spell.grade+", "+spell.requiredSuccesses+" successes, "+spell.strainCost+" Strain).");
+  return ok("spell-defined",spell.name+" added to the spell library.",{spell});
+}
+function learnSpell(state,payload) {
+  initializeMagicState(state);
+  const caster=casterRecord(state,payload.casterId??state.activeCharacter.id);
+  if(!caster)return no("spell-learner-not-found","The named learner is not present.");
+  const spell=spellById(state,payload.spellId);
+  if(!spell)return no("spell-not-in-library","The selected spell is not in the campaign spell library.");
+  if(!safeText(payload.acquisition,300))return no("spell-acquisition-required","Record how the character learned, discovered, or acquired this defined spell.");
+  caster.knownSpells??=[];
+  if(caster.knownSpells.includes(spell.id))return no("spell-already-known","This character has already learned that spell.");
+  caster.knownSpells.push(spell.id);syncActor(state,caster.id);
+  event(state,"SpellLearned",caster.name+" learns "+spell.name+".",{casterId:caster.id,spellId:spell.id,acquisition:payload.acquisition.trim()});
+  journal(state,"system",caster.name+" learns "+spell.name+": "+payload.acquisition.trim()+".");
+  return ok("spell-learned",spell.name+" is now in "+caster.name+"'s spellbook.",{knownSpells:[...caster.knownSpells]});
+}
+
+function beginSpellCast(state,payload) {
+  const magic=initializeMagicState(state);
+  if(magic.pendingCast)return no("spell-cast-already-pending","Resolve, counter, or interrupt the pending spell before beginning another cast.");
+  if(!state.chapter.active||!state.scene||state.scene.status!=="active")return no("scene-not-active","Spellcasting requires an active chapter and scene.");
+  const casterId=payload.casterId??state.activeCharacter.id,caster=casterRecord(state,casterId);
+  if(!caster)return no("spell-caster-not-found","The named caster is not present in this campaign.");
+  if(caster.incapacitated===true||(caster.injuries??[]).some(row=>row.status==="active"&&row.severity==="Life-Threatening"))return no("spell-caster-incapacitated","An incapacitated character cannot begin a spell.");
+  const combat=state.encounter?.active?state.encounter:null,actor=combat?findCombatant(combat,casterId):null;
+  if(combat&&(!actor||combat.activeActorId!==casterId))return no("not-caster-turn","Only the active combatant may begin a Main Action spell.");
+  if(!combat&&casterId!==state.activeCharacter.id)return no("npc-spellcasting-outside-turn","NPC spellcasting resolves during that NPC's structured encounter turn.");
+  if(actor&&!actor.actions.mainActionAvailable)return no("main-action-spent","The caster has already spent the Main Action this turn.");
+  const spell=spellById(state,payload.spellId);
+  if(!spell||!knows(caster,spell.id))return no("spell-not-known","The caster has not learned this spell.");
+  if(spell.actionTime!=="main")return no("spell-action-type-mismatch","Reaction and ritual spells cannot be started as ordinary Main Action casts.");
+  const permission=permissionFor(caster,spell);if(!permission.allowed)return no(permission.code,permission.message);
+  const missing=missingComponents(spell,payload.availableComponents);
+  if(missing.length)return no("spell-components-missing","Required components are unavailable: "+missing.join(", ")+".",{missingComponents:missing});
+  const pool=casterPool(state,caster,spell);if(!pool.allowed)return no(pool.code,pool.message);
+  caster.strain??=0;caster.strainCapacity=pool.capacity;
+  if(caster.strain>=pool.capacity)return no("caster-overloaded","The caster is Overloaded and must reduce Strain below Capacity before starting another spell.",{strain:caster.strain,capacity:pool.capacity});
+  if(caster.strain+spell.strainCost>pool.capacity)return no("strain-capacity-exceeded","This spell would exceed the caster's Strain Capacity.",{strain:caster.strain,strainCost:spell.strainCost,capacity:pool.capacity});
+  const checkedTarget=validateTarget(state,caster,spell,payload);
+  if(!checkedTarget.allowed)return no(checkedTarget.code,checkedTarget.message,checkedTarget);
+  const target=checkedTarget.target,targetId=checkedTarget.targetId;
+  if(spell.effect.type==="damage"&&!combat)return no("hostile-spell-requires-encounter","Magical attacks require structured combat for defense and damage resolution.");
+  if(spell.effect.type==="healing") {
+    const wound=(target.injuries??[]).find(row=>row.id===payload.injuryId&&row.status==="active");
+    if(!wound||wound.severity==="Life-Threatening")return no("healing-target-no-longer-eligible","Choose an eligible active injury; this spell cannot treat Life-Threatening harm.");
+  }
+  const targetActor=combat?findCombatant(combat,targetId):null;
+  let defenseValue=0,defenseRoll=null,nextRng=state.rng.state,drawCount=0;
+  if(spell.effect.type==="damage") {
+    if(!targetActor)return no("spell-target-not-in-encounter","A hostile target must be an active combatant.");
+    defenseValue=(targetActor.passiveGuard??0)+(targetActor.magicalGuardBonus??0);
+    if(payload.defenseMode==="active") {
+      if(!targetActor.actions.reactionAvailable)return no("reaction-unavailable","The target has already spent its Reaction.");
+      const defenseAttribute=payload.defenseAttribute==="Might"?"Might":"Agility";
+      const defenseRank=targetActor.attributes?.[defenseAttribute],defenseSkill=targetActor.skills?.Defense??0;
+      if(!Number.isInteger(defenseRank))return no("defense-attribute-missing","The target has no valid Defense Attribute.");
+      defenseRoll=resolvePoolCheck({attributeRank:defenseRank,skillRank:defenseSkill,targetSuccesses:1,rngState:nextRng});
+      nextRng=defenseRoll.rngState;drawCount+=defenseRoll.rolls.length;defenseValue=defenseRoll.successes;
+    }
+  }
+  const required=Math.max(spell.requiredSuccesses,spell.effect.type==="damage"?defenseValue+1:0);
+  const dice=buildPool(pool.attributeRank,pool.skillRank,{skillDiceOverride:pool.skillDice});
+  if(dice.length*2<required)return no("spell-mathematically-impossible","The target exceeds the caster's maximum possible pool result; no Strain, action slot, Reaction, or RNG is spent.",{maximumPossibleSuccesses:dice.length*2,targetSuccesses:required});
+  const roll=resolvePoolCheck({attributeRank:pool.attributeRank,skillRank:pool.skillRank,targetSuccesses:required,partialAllowed:false,rngState:nextRng,skillDiceOverride:pool.skillDice});
+  if(!roll.possible)return no("spell-mathematically-impossible","This spell cannot be resolved by the declared pool; no resources are spent.",{maximumPossibleSuccesses:roll.maximumPossibleSuccesses,targetSuccesses:required});
+  if(roll.outcome!=="automatic"){nextRng=roll.rngState;drawCount+=roll.rolls.length;}
+  state.rng.state=nextRng;state.rng.drawCount+=drawCount;
+  payStrain(state,caster,spell);
+  if(actor){actor.actions.mainActionAvailable=false;if(payload.defenseMode==="active"&&targetActor)targetActor.actions.reactionAvailable=false;if(actor.kind==="pc")state.abilityState.mainActionSpent=true;}
+  if(spell.concentration)removeSustained(state,caster,"replaced by a new sustained spell cast");
+  magic.castSequence+=1;
+  const castId=state.campaignId+":spell-cast:"+magic.castSequence;
+  magic.pendingCast={id:castId,casterId,casterName:caster.name,casterKind:casterId===state.activeCharacter.id?"pc":"npc",spell:structuredClone(spell),targetId,injuryId:payload.injuryId??null,stakes:String(payload.stakes??"").trim(),roll:{outcome:roll.outcome,successes:roll.successes,targetSuccesses:roll.targetSuccesses,rolls:roll.rolls,dice:roll.dice,surgePoints:roll.surgePoints},defenseValue,defenseMode:payload.defenseMode==="active"?"active":"passive",defenseRoll:defenseRoll?{successes:defenseRoll.successes,rolls:defenseRoll.rolls}:null,status:"pending",createdRound:combat?.round??null,createdAt:new Date().toISOString(),strainPaid:spell.strainCost};
+  event(state,"SpellCastBegun",caster.name+" begins casting "+spell.name+".",{castId,casterId,targetId,spellId:spell.id,grade:spell.grade,strainPaid:spell.strainCost,strain:caster.strain,capacity:pool.capacity,roll:magic.pendingCast.roll,defenseValue});
+  journal(state,"roll",caster.name+" begins "+spell.name+": "+roll.outcome.toUpperCase()+" ("+roll.successes+"/"+roll.targetSuccesses+" successes); "+spell.strainCost+" Strain paid.",{castId,spellId:spell.id,roll:magic.pendingCast.roll,strain:caster.strain,strainCapacity:pool.capacity});
+  return ok("spell-cast-pending",spell.name+" is pending resolution. Strain and the Main Action are already committed.",{castId,roll:magic.pendingCast.roll,strain:caster.strain,strainCapacity:pool.capacity});
+}
+
+function resolveSpellCast(state,payload) {
+  const magic=initializeMagicState(state),pending=magic.pendingCast;
+  if(!pending)return no("no-pending-spell","There is no spell waiting to resolve.");
+  if(payload.castId&&payload.castId!==pending.id)return no("pending-cast-mismatch","The requested cast is not the pending spell.");
+  const caster=casterRecord(state,pending.casterId);
+  if(!caster)return no("spell-caster-not-found","The caster no longer exists.");
+  const spell=pending.spell,roll=pending.roll,success=roll.outcome==="success"||roll.outcome==="automatic";
+  if(!success) {
+    magic.pendingCast=null;
+    event(state,"SpellCastFailed",caster.name+"'s "+spell.name+" fails; its Strain cost remains paid.",{castId:pending.id,spellId:spell.id,casterId:caster.id,targetId:pending.targetId,roll,strainPaid:pending.strainPaid});
+    journal(state,"director",spell.name+" fails. Its "+pending.strainPaid+" Strain remains spent; no magical effect occurs.");
+    return ok("spell-cast-failed","The spell fails. Its Strain and Main Action are not refunded.",{strain:caster.strain});
+  }
+  let impactSurge=0,durationBonus=0,surgeUsed=null;
+  if(payload.surgeOption) {
+    if((roll.surgePoints??0)<1||!spell.surgeOptions.includes(payload.surgeOption))return no("invalid-spell-surge-option","That Surge option is not available for this spell or no Surge Point was rolled.");
+    surgeUsed=payload.surgeOption;
+    if(surgeUsed==="increaseImpact"&&spell.effect.type==="damage")impactSurge=1;
+    else if(surgeUsed==="extendDuration"&&spell.effect.type==="ward")durationBonus=1;
+    else return no("spell-surge-effect-mismatch","The selected Surge option does not match this spell's effect.");
+  }
+  const target=casterRecord(state,pending.targetId);
+  if(!target)return no("spell-target-disappeared","The spell target is no longer present; the pending cast remains unresolved.");
+  let effectResult={type:spell.effect.type};
+  if(spell.effect.type==="damage") {
+    const defender=findCombatant(state.encounter,pending.targetId);
+    if(!defender||defender.incapacitated)return no("spell-target-incapacitated","The target is no longer a valid combatant; the cast remains pending.");
+    const hit=roll.successes>pending.defenseValue,margin=hit?roll.successes-pending.defenseValue:0;
+    const impactBonus=hit?impactBonusForMargin(margin):0,harm=hit?Math.max(0,spell.effect.impact+impactBonus+impactSurge):0;
+    let injury=null;
+    if(harm>0) {
+      const injuryId=state.campaignId+":injury:"+(state.eventSequence+1);
+      injury=createInjuryRecord({id:injuryId,harm,bodyArea:"magical",tags:["magical"],affectedSkills:[],cause:spell.name,day:state.worldTime.day,sceneId:state.scene?.id??null});
+      if(injury){target.injuries??=[];target.injuries.push(injury);defender.injuries=target.injuries;if(injury.severity==="Life-Threatening"){defender.incapacitated=true;defender.conscious=false;if(defender.kind==="pc")target.incapacitated=true;}}
+    }
+    effectResult={type:"damage",hit,margin,impact:spell.effect.impact+impactSurge,impactBonus,harm,injuryId:injury?.id??null,injurySeverity:injury?.severity??null,armorProtectionIgnored:true};
+    state.encounter.combatLog.push({type:"spell",castId:pending.id,casterId:caster.id,casterName:caster.name,targetId:target.id,targetName:target.name,spellId:spell.id,spellName:spell.name,damageType:"magical",defenseValue:pending.defenseValue,defenseMode:pending.defenseMode,roll,hit,margin,harm,injuryId:injury?.id??null,surgeUsed,armorProtectionIgnored:true});
+    if(injury?.severity==="Life-Threatening")journal(state,"system",target.name+" is incapacitated by a Life-Threatening magical injury.");
+  } else if(spell.effect.type==="ward") {
+    const prior=spell.concentration?caster.sustainedSpell:null;
+    if(prior)removeSustained(state,caster,"recast");
+    const effectId=pending.id+":effect";
+    target.magicEffects??=[];
+    target.magicEffects.push({id:effectId,type:"ward",sourceCasterId:caster.id,spellId:spell.id,spellName:spell.name,targetId:target.id,guardBonus:spell.effect.guardBonus,remainingRounds:spell.duration.rounds+durationBonus,active:true,concentration:spell.concentration});
+    if(spell.concentration)caster.sustainedSpell={effectId,spellId:spell.id,spellName:spell.name,targetId:target.id,startedRound:state.encounter?.round??null};
+    syncActor(state,target.id);syncActor(state,caster.id);
+    effectResult={type:"ward",effectId,targetId:target.id,guardBonus:spell.effect.guardBonus,remainingRounds:spell.duration.rounds+durationBonus,concentration:spell.concentration};
+  } else if(spell.effect.type==="healing") {
+    const wound=(target.injuries??[]).find(row=>row.id===pending.injuryId&&row.status==="active");
+    if(!wound||wound.severity==="Life-Threatening")return no("healing-target-no-longer-eligible","The selected injury cannot receive this recovery effect; the cast remains pending.");
+    effectResult={type:"healing",targetId:target.id,injuryId:wound.id,...addRecoveryPoint(wound,spell.effect.recoveryPoints,state.worldTime.day)};
+  } else if(spell.effect.type==="utility") {
+    effectResult={type:"utility",description:spell.effect.description,targetId:target.id};
+  } else return no("spell-effect-requires-special-resolution","Counter-magic must use the counter command.");
+  magic.pendingCast=null;
+  let resultText;
+  if(effectResult.type==="damage")resultText=spell.name+(effectResult.hit?" hits for "+effectResult.harm+" Harm.":" does not overcome the target's defense.");
+  else if(effectResult.type==="ward")resultText=spell.name+" raises Guard by "+effectResult.guardBonus+" for "+effectResult.remainingRounds+" rounds.";
+  else if(effectResult.type==="healing")resultText=spell.name+" advances injury recovery to "+effectResult.recoveryPoints+"/"+effectResult.requiredRecoveryPoints+".";
+  else resultText=spell.name+" resolves: "+(effectResult.description??"its defined effect occurs")+".";
+  event(state,"SpellCastResolved",resultText,{castId:pending.id,casterId:caster.id,targetId:target.id,spellId:spell.id,roll,effect:effectResult,surgeUsed,surgePointsExpired:Math.max(0,(roll.surgePoints??0)-(surgeUsed?1:0))});
+  journal(state,"director",resultText,{castId:pending.id,spellId:spell.id,effect:effectResult,surgeUsed});
+  return ok("spell-cast-resolved",resultText,{effect:effectResult});
+}
+
+function interruptSpellCast(state,payload) {
+  const pending=initializeMagicState(state).pendingCast;
+  if(!pending)return no("no-pending-spell","There is no spell in the process of being cast.");
+  if(!safeText(payload.cause,300))return no("interruption-cause-required","Describe the concrete event disrupting the cast.");
+  const caster=casterRecord(state,pending.casterId);if(!caster)return no("spell-caster-not-found","The caster no longer exists.");
+  const target={minor:1,serious:2,severe:3}[payload.severity];
+  if(!target)return no("invalid-interruption-severity","Choose a minor, serious, or severe interruption.");
+  const result=resolvePoolCheck({attributeRank:caster.attributes.Resolve,skillRank:0,targetSuccesses:target,rngState:state.rng.state});
+  if(result.possible&&result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
+  const maintained=result.outcome==="success"||result.outcome==="automatic";
+  if(!maintained)initializeMagicState(state).pendingCast=null;
+  event(state,maintained?"SpellCastInterruptionResisted":"SpellCastInterrupted",maintained?caster.name+" maintains focus despite "+payload.cause.trim()+".":pending.spell.name+" is interrupted by "+payload.cause.trim()+".",{castId:pending.id,cause:payload.cause.trim(),severity:payload.severity,roll:result,strainPaid:pending.strainPaid});
+  journal(state,"roll","Resolve "+(maintained?"resists":"fails to resist")+" the interruption ("+result.successes+"/"+target+"). "+(maintained?"The spell remains pending.":"The spell is lost; Strain is not refunded."),{rolls:result.rolls,successes:result.successes,targetSuccesses:target});
+  return ok(maintained?"spell-interruption-resisted":"spell-cast-interrupted",maintained?"The caster maintains focus; resolve the pending spell when ready.":"The pending spell is lost; Strain and the spent Main Action are not refunded.",{roll:result,strain:caster.strain});
+}
+function interruptSustainedSpell(state,payload) {
+  const caster=casterRecord(state,payload.casterId??state.activeCharacter.id);
+  if(!caster?.sustainedSpell)return no("no-sustained-spell","This caster is not maintaining a sustained spell.");
+  if(!safeText(payload.cause,300))return no("interruption-cause-required","Describe the concrete distraction or interference.");
+  const target={minor:1,serious:2,severe:3}[payload.severity];
+  if(!target)return no("invalid-interruption-severity","Choose a minor, serious, or severe interruption.");
+  const result=resolvePoolCheck({attributeRank:caster.attributes.Resolve,skillRank:0,targetSuccesses:target,rngState:state.rng.state});
+  if(result.possible&&result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
+  const maintained=result.outcome==="success"||result.outcome==="automatic";
+  if(!maintained)removeSustained(state,caster,"failed concentration check: "+payload.cause.trim());
+  event(state,maintained?"SustainedSpellMaintained":"SustainedSpellBroken",maintained?caster.name+" maintains concentration.":caster.name+" loses concentration after "+payload.cause.trim()+".",{casterId:caster.id,cause:payload.cause.trim(),severity:payload.severity,roll:result});
+  journal(state,"roll","Concentration "+(maintained?"holds":"breaks")+" ("+result.successes+"/"+target+" successes).",{rolls:result.rolls,successes:result.successes,targetSuccesses:target});
+  return ok(maintained?"sustained-spell-maintained":"sustained-spell-ended",maintained?"The sustained spell remains active.":"The sustained spell ends.",{maintained,roll:result});
+}
+function counterSpell(state,payload) {
+  const pending=initializeMagicState(state).pendingCast;
+  if(!pending)return no("no-pending-spell","There is no spell available to counter.");
+  if(pending.roll.outcome!=="success")return no("failed-cast-needs-no-counter","The pending spell has not succeeded; there is no successful effect to counter.");
+  if(!state.encounter?.active)return no("counter-magic-requires-encounter","Counter-magic requires an active structured encounter.");
+  const countererId=payload.countererId??state.activeCharacter.id,counterer=casterRecord(state,countererId),actor=findCombatant(state.encounter,countererId);
+  if(!counterer||!actor||!actor.actions.reactionAvailable)return no("counter-reaction-unavailable","The counterer must be a present combatant with an available Reaction.");
+  if(countererId===pending.casterId||(actor.kind===pending.casterKind))return no("cannot-counter-ally","Counter-magic cannot target an allied caster in this solo encounter.");
+  const spell=spellById(state,payload.spellId);
+  if(!spell||spell.effect.type!=="counter"||spell.actionTime!=="reaction"||!knows(counterer,spell.id))return no("counter-spell-not-known","The counterer must know a defined counter-magic spell.");
+  const missing=missingComponents(spell,payload.availableComponents);
+  if(missing.length)return no("spell-components-missing","Required counter components are unavailable: "+missing.join(", ")+".",{missingComponents:missing});
+  const pool=casterPool(state,counterer,spell);if(!pool.allowed)return no(pool.code,pool.message);
+  counterer.strain??=0;counterer.strainCapacity=pool.capacity;
+  if(counterer.strain>=pool.capacity||counterer.strain+spell.strainCost>pool.capacity)return no("counter-strain-capacity-exceeded","The counterer lacks enough Strain Capacity.");
+  const result=resolvePoolCheck({attributeRank:pool.attributeRank,skillRank:pool.skillRank,targetSuccesses:pending.roll.successes,rngState:state.rng.state,skillDiceOverride:pool.skillDice});
+  if(!result.possible)return no("counter-magic-impossible","The counterer cannot match the spell's successes; no Reaction, Strain, or RNG is spent.");
+  if(result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
+  counterer.strain+=spell.strainCost;actor.actions.reactionAvailable=false;syncActor(state,countererId);
+  const cancelled=result.successes>=pending.roll.successes;
+  if(cancelled)initializeMagicState(state).pendingCast=null;
+  event(state,cancelled?"SpellCountered":"SpellCounterFailed",counterer.name+(cancelled?" counters ":" fails to counter ")+pending.spell.name+".",{countererId,targetCasterId:pending.casterId,spellId:spell.id,targetSpellId:pending.spell.id,roll:result,strainPaid:spell.strainCost,cancelled});
+  journal(state,"roll","Counter-magic "+(cancelled?"succeeds":"fails")+" ("+result.successes+"/"+pending.roll.successes+"); "+spell.strainCost+" Strain is spent.",{rolls:result.rolls,successes:result.successes,targetSuccesses:pending.roll.successes});
+  return ok(cancelled?"spell-countered":"spell-counter-failed",cancelled?"The pending spell is cancelled.":"The counter fails; the pending spell remains available to resolve.",{cancelled,roll:result,strain:counterer.strain});
+}
+function recoverStrain(state,payload) {
+  if(state.encounter?.active)return no("strain-recovery-during-combat","Strain recovery requires time outside structured combat.");
+  const caster=casterRecord(state,payload.casterId??state.activeCharacter.id);
+  if(!caster)return no("strain-caster-not-found","Choose a present character whose Strain can recover.");
+  const hours=payload.hours??1;
+  if(!Number.isInteger(hours)||hours<1||hours>8)return no("invalid-strain-rest-duration","Strain recovery accepts one to eight uninterrupted hours.");
+  if(payload.quiet!==true||payload.uninterrupted!==true)return no("quiet-rest-required","Strain recovery requires quiet, uninterrupted rest or meditation.");
+  if(caster.incapacitated===true)return no("incapacitated-caster-rest","An incapacitated caster must first receive appropriate care.");
+  const before=caster.strain??0,cleared=hours>=8&&payload.safeLongRest===true;
+  caster.strain=cleared?0:Math.max(0,before-hours);caster.strainCapacity=strainCapacityForResolve(caster.attributes.Resolve);
+  const from=structuredClone(state.worldTime);
+  state.worldTime.elapsedHours+=hours;state.worldTime.hour+=hours;
+  while(state.worldTime.hour>=24){state.worldTime.hour-=24;state.worldTime.day+=1;}
+  state.worldTime.watch=Math.floor(state.worldTime.hour/4)+1;syncActor(state,caster.id);
+  event(state,"StrainRecovered",caster.name+" recovers "+(before-caster.strain)+" Strain over "+hours+" quiet hour(s).",{casterId:caster.id,before,after:caster.strain,hours,cleared,from,to:state.worldTime});
+  journal(state,"system",cleared?caster.name+" completes a safe long rest; Strain is fully cleared.":caster.name+" recovers "+(before-caster.strain)+" Strain after "+hours+" quiet hour(s).");
+  return ok("strain-recovered",cleared?"Safe long rest clears all Strain.":(before-caster.strain)+" Strain recovered.",{strain:caster.strain,strainCapacity:caster.strainCapacity,worldTime:state.worldTime});
+}
+
+export function reduceMagicCommand(state,type,payload={}) {
+  switch(type) {
+    case "defineSpell":return defineSpell(state,payload);
+    case "learnSpell":return learnSpell(state,payload);
+    case "beginSpellCast":return beginSpellCast(state,payload);
+    case "resolveSpellCast":return resolveSpellCast(state,payload);
+    case "interruptSpellCast":return interruptSpellCast(state,payload);
+    case "interruptSustainedSpell":return interruptSustainedSpell(state,payload);
+    case "counterSpell":return counterSpell(state,payload);
+    case "recoverStrain":return recoverStrain(state,payload);
+    default:return no("unknown-magic-command","Unsupported magic command: "+String(type));
+  }
+}
