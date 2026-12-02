@@ -216,6 +216,12 @@ function settingAccess(state,spell,payload={},sourceQuality=null,caster=null) {
  let exceptionConfirmed=payload.exceptionConfirmed===true;
  let authorityRecord=payload.authorityRecord??"";
  let profile=magic.settingProfile;
+ if(sourceQuality===null&&caster&&caster.id!==state.activeCharacter.id){
+  const authority=caster.magicAuthorization??{};
+  authorizationConfirmed=authorizationConfirmed||authority.authorizationConfirmed===true;
+  exceptionConfirmed=exceptionConfirmed||authority.exceptionConfirmed===true;
+  if(!authorityRecord&&authority.authorityRecord)authorityRecord=authority.authorityRecord;
+ }
  if(sourceQuality===null&&caster?.id===state.activeCharacter.id){
   const acquisition=caster.spellAcquisitions?.[spell.id];
   if(acquisition?.authorization==="confirmed")authorizationConfirmed=true;
