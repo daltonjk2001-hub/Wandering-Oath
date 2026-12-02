@@ -1,4 +1,5 @@
 import { RANGE_BANDS } from "./combat-injury.mjs";
+import { STAGE28_SPELL_LIBRARY } from "./stage28-spell-catalogue.mjs";
 
 export const SPELL_GRADES = Object.freeze({
   1: Object.freeze({ label:"Minor", successes:1, strain:1 }),
@@ -11,6 +12,8 @@ export const SPELL_GRADES = Object.freeze({
 export const SPELL_COMPONENTS = Object.freeze(["verbal","somatic","material","focus","environmental"]);
 export const SPELL_PERMISSION_KINDS = Object.freeze(["ability","ritual","special-opportunity","setting-rule"]);
 export const SPELL_SURGE_OPTIONS = Object.freeze(["increaseImpact","extendDuration"]);
+export const MAGIC_UTILITY_SKILLS = Object.freeze(["Animal Handling","Arcane Lore","Athletics","Crafting","Deception","Defense","History","Insight","Investigation","Medicine","Melee Weapons","Navigation","Persuasion","Ranged Weapons","Sleight of Hand","Spellcasting","Stealth","Survival","Tracking"]);
+export const MAGIC_UTILITY_BONUS_DICE = Object.freeze(["d4","d6"]);
 export const MAGIC_TRADITIONS = Object.freeze([
  Object.freeze({id:"unaligned",name:"Unaligned",scope:"Independent or uncategorized workings.",effectTypes:["damage","ward","healing","counter","utility"]}),
  Object.freeze({id:"elemental",name:"Elemental",scope:"Fire, ice, wind, stone, water, and other natural forces.",effectTypes:["damage","utility"]}),
@@ -98,6 +101,7 @@ export const CORE_SPELL_LIBRARY = Object.freeze([
     duration:{type:"instant"}, strainCost:3, components:["verbal","somatic"], concentration:false,
     counterable:true, surgeOptions:["increaseImpact"], permission:null,
   },
+  ...STAGE28_SPELL_LIBRARY,
 ]);
 
 const textOk = (value, max=240) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
@@ -121,7 +125,7 @@ export function normalizeSpellDefinition(input) {
     ward:["type","guardBonus","description"],
     healing:["type","mode","recoveryPoints","description"],
     counter:["type","description"],
-    utility:["type","description"],
+    utility:["type","description","bonusSkill","bonusDie"],
   };
   if(allowedEffectKeys[effectType] && Object.keys(effect).some(key=>!allowedEffectKeys[effectType].includes(key)))throw new RangeError("The spell effect contains fields that are not implemented for its effect type.");
   if (!["damage","ward","healing","counter","utility"].includes(effectType)) throw new RangeError("Spell effect type must be damage, ward, healing, counter, or utility.");
@@ -132,6 +136,7 @@ export function normalizeSpellDefinition(input) {
   if (effectType === "damage" && (!Number.isInteger(effect.impact) || effect.impact < 1 || effect.impact > 3 || (effect.damageType??"magical") !== "magical")) throw new RangeError("Magical damage must define Impact 1–3 and damageType magical.");
   if (effectType === "ward" && (!Number.isInteger(effect.guardBonus) || effect.guardBonus < 1 || effect.guardBonus > 2)) throw new RangeError("Ward Guard bonus must be 1–2.");
   if (effectType === "healing" && (effect.mode !== "recovery" || !Number.isInteger(effect.recoveryPoints) || effect.recoveryPoints < 1 || effect.recoveryPoints > 2)) throw new RangeError("Healing currently supports only a defined 1–2 point recovery effect.");
+  if(effectType==="utility"&&((effect.bonusSkill!==undefined&&!MAGIC_UTILITY_SKILLS.includes(effect.bonusSkill))||(effect.bonusDie!==undefined&&!MAGIC_UTILITY_BONUS_DICE.includes(effect.bonusDie))||(effect.bonusSkill===undefined)!==(effect.bonusDie===undefined)))throw new RangeError("A mechanical utility effect must pair a valid bonusSkill with a d4 or d6 bonusDie.");
   if (effectType === "counter" && actionTime !== "reaction") throw new RangeError("Counter-magic must use a Reaction.");
   if (effectType !== "counter" && actionTime === "reaction") throw new RangeError("Only counter-magic may currently be authored as a Reaction spell.");
   if (effectType === "counter" && targetRule !== "enemy") throw new RangeError("Counter-magic must target a hostile caster.");
@@ -178,7 +183,7 @@ export function normalizeSpellDefinition(input) {
     if (effectType === "damage" && (partialEffect.type !== "damage" || !Number.isInteger(partialEffect.impact) || partialEffect.impact < 1 || partialEffect.impact >= effect.impact)) throw new RangeError("A partial damage result must define lower Impact than the full spell.");
     else if (effectType === "ward" && (partialEffect.type !== "ward" || !Number.isInteger(partialEffect.guardBonus) || partialEffect.guardBonus < 1 || partialEffect.guardBonus > effect.guardBonus)) throw new RangeError("A partial ward result must define a bounded Guard bonus no greater than the full effect.");
     else if (effectType === "healing" && (partialEffect.type !== "healing" || partialEffect.mode !== "recovery" || !Number.isInteger(partialEffect.recoveryPoints) || partialEffect.recoveryPoints < 1 || partialEffect.recoveryPoints > effect.recoveryPoints)) throw new RangeError("A partial healing result must define fewer or equal Recovery Points.");
-    else if (effectType === "utility" && (partialEffect.type !== "utility" || !textOk(partialEffect.description,500))) throw new RangeError("A partial utility result must define its limited effect.");
+    else if (effectType === "utility" && (partialEffect.type !== "utility" || !textOk(partialEffect.description,500) || !MAGIC_UTILITY_SKILLS.includes(partialEffect.bonusSkill) || partialEffect.bonusSkill!==effect.bonusSkill || partialEffect.bonusDie!=="d4")) throw new RangeError("A partial utility result must grant a bounded d4 benefit to the same defined Skill.");
     else if (effectType === "counter") throw new RangeError("Counter-magic cannot define a partial cancellation unless a dedicated counter ability is authored.");
   }
   let ritualPlan = null;
