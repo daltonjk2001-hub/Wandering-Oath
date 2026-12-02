@@ -362,7 +362,7 @@ async function main() {
       const form=document.querySelector('#begin-spell-form');
       form.elements.spellId.value='measured_insight';
       form.elements.targetId.value='${created.state.activeCharacter.id}';
-      form.elements.stakes.value='The measured reading may fail to reveal the keeper's intent.';
+      form.elements.stakes.value="The measured reading may fail to reveal the keeper's intent.";
       form.requestSubmit();
     })()`);
     await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingCast?.spell?.id==='measured_insight'&&rows[0]?.state?.magicState?.pendingCast?.roll?.outcome==='success'})()`, "Stage 28 utility spell pending cast");
