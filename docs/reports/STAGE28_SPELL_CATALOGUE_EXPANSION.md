@@ -2,8 +2,9 @@
 
 **Implementation branch:** `stage-28-spell-catalogue`  
 **Pull request:** [#4 — Stage 28 — Spell Catalogue Expansion](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/4)  
-**Current branch head at report creation:** `0e03871ea68b2cf6881a6944aad661e0b32766d0`  
-**Status:** Implementation and regression coverage are present on the feature branch. Final verification of the current head is **pending**; this report does not mark the stage complete or merged.
+**Verified implementation commit:** `1b2c667c7c1f0709e61a2874463b3bc78e277c43`  
+**Verification run:** [GitHub Actions #46963311791](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46963311791)  
+**Status:** Full Stage 28 verification passed on the verified implementation commit. PR #4 is the merge vehicle; merge status is tracked separately until GitHub confirms it.
 
 ## 1. Catalogue coverage
 
@@ -87,13 +88,20 @@ Stage 28 does not add unsupported area or multi-target spell effects, permanent 
 
 ## 7. Verification record
 
-The latest pre-fix GitHub Actions run on commit `70a7fe683025cf693933a413b473f3660e6bf177` was [run 46935353037](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46935353037). Its integrated Node suite reported 173 passing tests and one failing Stage 28 combination test. The failure was traced to the fixture attempting four successful casts at six total Strain while using Resolve 2 (Capacity 5), and to the test's seed search validating only the first two casts.
+The corrected implementation commit `1b2c667c7c1f0709e61a2874463b3bc78e277c43` completed [GitHub Actions run 46963311791](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46963311791) with a successful conclusion. The job ran the integrated Node suite, Stage 21 regression script, production build, and Chrome browser smoke test.
 
-The feature branch subsequently:
-1. Searches deterministically for a seed that produces success for all four sequential casts (target sequence 1, 2, 1, 2).
-2. Uses Resolve 5 (Capacity 8) for that combination test, allowing the six-Strain sequence without changing the Strain rules.
-3. Asserts each cast actually resolves successfully.
-4. Expands the rank-prerequisite regression to use real catalogue spells at Grades I–V.
-5. Asserts every normalized catalogue record exposes its explicit partial-effect policy.
+Verified results:
 
-**Verification of the current branch head has not yet been returned by GitHub Actions.** At the time of this report, Actions had not created a run for the corrected commits and the current head had no check-run result. The previous 173/174 result is therefore historical and must not be presented as a passing result for this revision. The stage should be marked complete only after the current head passes the repository workflow (`npm run verify`, including integrated tests, Stage 21 regression, and production build) and the Chrome browser smoke workflow. No human playtest is inferred.
+- **Integrated Node tests:** 174/174 passed; 0 failed.
+- **Stage 21 ability regressions:** 64/64 passed.
+- **Production build:** passed; generated `dist/`.
+- **Browser smoke:** 43/43 passed in Chrome 158.0.8127.107.
+- **Browser runtime:** 0 uncaught errors.
+
+The expanded Stage 28 browser checks exercised the real spell-learning UI and catalogue: it verified the visible spell's AP/rank disclosure, confirmed Grade IV–V entries are filtered above the character's current Spellcasting rank, learned and cast Measured Insight, observed the prepared d6 Insight benefit in the campaign panel, verified that an unrelated Investigation check did not consume it, verified that the next matching Insight check consumed it exactly once, and confirmed the learned spell and consumed benefit remained correct after campaign reload. Ritual state and committed Strain, campaign persistence, combat boundaries, PWA service-worker control, and offline reload were also verified.
+
+The earlier browser-test failures were test-fixture issues found while expanding coverage (a quoted apostrophe, a catalogue ID mismatch, and a now-outdated expected Strain total after adding the extra utility cast). They were corrected; the successful run above is on the resulting implementation commit. No spell rules or Strain limits were weakened to make the tests pass.
+
+The canonical-build and catalogue-level Node tests remain deterministic automated scenarios, not human playtesting. No claim of human playtesting is made. The implementation retains the scope boundaries listed above.
+
+**Completion rule:** Stage 28 is complete only after PR #4 is merged into `main` and the merge is confirmed. No Stage 29 work is included in this change.
