@@ -1,7 +1,7 @@
 # Stage 26 — Spellcasting and Strain Integration
 
 **Date:** December 2, 2026  
-**Status:** Implementation snapshot prepared; final automated verification pending  
+**Status:** Complete — implementation and automated verification passed  
 **Scope:** Solo player character and independently acting NPCs, using the existing mixed-dice, command, combat, and persistence systems
 
 ## Purpose
@@ -18,7 +18,7 @@ Integrate bounded spellcasting and Strain into the authoritative campaign state 
 - Magical attacks and wards integrate with the Stage 25 PC-versus-NPC encounter participants, Guard, Reactions, injuries, combat log, and saved campaign state. Magical damage does not use physical armor protection.
 - Counter-magic requires a known Reaction spell, its listed components, sufficient Strain Capacity, a present opposing combatant, range, and an available Reaction. It cannot undo completed events.
 - Concentration and pending-cast interruption use Resolve targets of 1, 2, or 3 for minor, serious, or severe disruptions. Failure ends the pending/sustained effect without refunding Strain.
-- A partial casting result is available only when the spell has an explicitly bounded partial-effect record. Declared spell Surge options require a rolled Surge Point.
+- A partial casting result is available only when the spell has an explicitly bounded partial-effect record. Declared spell Surge options require a rolled Surge Point. A spell may also list separate strong-success (+1–2 above target) and exceptional-success (+3 or more) enhancements; these are validated against the effect type and applied only when the recorded margin qualifies.
 - Scene- and round-duration wards expire at their defined boundaries. Sustained magic is synchronized to the combat snapshot and ends on failed concentration or replacement.
 - Single-caster rituals use the existing Ritual Continuity stage tracker: Research (Arcane Lore), Preparation (site/material declaration), Invocation (Spellcasting), and Resolution. Stage hours, Strain, interruption tags, checkpoint protection, lost-stage retries, and failure/abandonment are persisted.
 
