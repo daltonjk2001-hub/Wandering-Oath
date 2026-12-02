@@ -5,6 +5,7 @@ on:
       - "ai-dungeon-master-rpg-source-v0.1.0.zip"
       - "stage24-canonical-reconciliation-v0.1.zip"
       - "stage25-combat-injury-v0.1.zip"
+      - ".stage25-import"
 permissions:
   contents: write
 jobs:
@@ -23,7 +24,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f stage25-combat-injury-v0.1.zip ]; then
+          if [ -f .stage25-import ]; then
+            cat .stage25-upload/part-*.b64 | base64 --decode > /tmp/stage25-combat-injury-v0.1.zip
+            echo "b0aa915b27e4b55585067ea0e810e844a39c9c2c6ee51d3189b47aa45c404bb4  /tmp/stage25-combat-injury-v0.1.zip" | sha256sum --check
+            mkdir -p /tmp/stage25-patch
+            unzip -q /tmp/stage25-combat-injury-v0.1.zip -d /tmp/stage25-patch
+            test -f /tmp/stage25-patch/packages/core/src/combat-injury.mjs
+            test -f /tmp/stage25-patch/docs/reports/STAGE25_COMBAT_INJURY_IMPLEMENTATION.md
+            cp -a /tmp/stage25-patch/. .
+            rm -rf .stage25-upload .stage25-import
+          elif [ -f stage25-combat-injury-v0.1.zip ]; then
             echo "b0aa915b27e4b55585067ea0e810e844a39c9c2c6ee51d3189b47aa45c404bb4  stage25-combat-injury-v0.1.zip" | sha256sum --check
             mkdir -p /tmp/stage25-patch
             unzip -q stage25-combat-injury-v0.1.zip -d /tmp/stage25-patch
