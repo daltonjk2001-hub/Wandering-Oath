@@ -308,8 +308,8 @@ function resolveSpellCast(state,payload) {
   if(payload.surgeOption) {
     if(!fullSuccess||(roll.surgePoints??0)<1||!spell.surgeOptions.includes(payload.surgeOption))return no("invalid-spell-surge-option","That Surge option is unavailable for this outcome or no Surge Point was rolled.");
     surgeUsed=payload.surgeOption;
-    if(surgeUsed==="increaseImpact"&&effect.type==="damage")impactSurge=1;
-    else if(surgeUsed==="extendDuration"&&effect.type==="ward")durationBonus=1;
+    if(surgeUsed==="increaseImpact"&&effect.type==="damage")impactSurge+=1;
+    else if(surgeUsed==="extendDuration"&&effect.type==="ward")durationBonus+=1;
     else return no("spell-surge-effect-mismatch","The selected Surge option does not match this spell's effect.");
   }
   const target=casterRecord(state,pending.targetId);
@@ -327,7 +327,7 @@ function resolveSpellCast(state,payload) {
       if(injury){target.injuries??=[];target.injuries.push(injury);defender.injuries=target.injuries;if(injury.severity==="Life-Threatening"){defender.incapacitated=true;defender.conscious=false;if(defender.kind==="pc")target.incapacitated=true;}}
     }
     effectResult={type:"damage",partial,hit,margin,impact:effect.impact+impactSurge,impactBonus,harm,marginEnhancementsUsed:[...marginEnhancementsUsed],injuryId:injury?.id??null,injurySeverity:injury?.severity??null,armorProtectionIgnored:true};
-    state.encounter.combatLog.push({type:"spell",castId:pending.id,casterId:caster.id,casterName:caster.name,targetId:target.id,targetName:target.name,spellId:spell.id,spellName:spell.name,damageType:"magical",defenseValue:pending.defenseValue,defenseMode:pending.defenseMode,roll,hit,margin,harm,injuryId:injury?.id??null,surgeUsed,partial,armorProtectionIgnored:true});
+    state.encounter.combatLog.push({type:"spell",castId:pending.id,casterId:caster.id,casterName:caster.name,targetId:target.id,targetName:target.name,spellId:spell.id,spellName:spell.name,damageType:"magical",defenseValue:pending.defenseValue,defenseMode:pending.defenseMode,roll,hit,margin,harm,injuryId:injury?.id??null,surgeUsed,marginEnhancementsUsed:[...marginEnhancementsUsed],partial,armorProtectionIgnored:true});
     if(injury?.severity==="Life-Threatening")journal(state,"system",target.name+" is incapacitated by a Life-Threatening magical injury.");
   } else if(effect.type==="ward") {
     const prior=spell.concentration?caster.sustainedSpell:null;
