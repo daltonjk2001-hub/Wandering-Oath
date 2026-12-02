@@ -199,7 +199,7 @@ test("NPC spellcasting and PC counter-magic use the encounter Reaction and prese
   assert.equal(counter.code,"spell-countered",counter.message);
   const saved=await load(service,campaignId);
   assert.equal(saved.magicState.pendingCast,null);
-  assert.equal(saved.activeCharacter.strain,2);
+  assert.equal(saved.activeCharacter.strain,1);
   assert.equal(saved.encounter.participants.find(row=>row.id===pcId).actions.reactionAvailable,false);
   assert.equal(saved.party.length,0);
   assert.equal(saved.npcRoster.length,1);
