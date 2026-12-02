@@ -389,7 +389,7 @@ function beginSpellCast(state,payload) {
       nextRng=defenseRoll.rngState;drawCount+=defenseRoll.rolls.length;defenseValue=defenseRoll.successes+(targetActor.magicalGuardBonus??0)-wardPierceApplied;
     }
   }
-  const required=Math.max(spell.requiredSuccesses,spell.effect.type==="damage"?defenseValue+1:0);
+  const required=Math.max(1,spell.requiredSuccesses-wardPierceApplied,spell.effect.type==="damage"?defenseValue+1:0);
   const dice=buildPool(pool.attributeRank,pool.skillRank,{skillDiceOverride:pool.skillDice});
   if(dice.length*2<required)return no("spell-mathematically-impossible","The target exceeds the caster's maximum possible pool result; no Strain, action slot, Reaction, or RNG is spent.",{maximumPossibleSuccesses:dice.length*2,targetSuccesses:required});
   const roll=resolvePoolCheck({attributeRank:pool.attributeRank,skillRank:pool.skillRank,targetSuccesses:required,partialAllowed:Boolean(spell.partialEffect),rngState:nextRng,skillDiceOverride:pool.skillDice});
