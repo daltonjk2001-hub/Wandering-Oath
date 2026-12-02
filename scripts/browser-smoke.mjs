@@ -294,9 +294,28 @@ async function main() {
     await devtools.waitFor(`!!document.querySelector('#end-session')`, "campaign restore after hard reload");
     assert(await devtools.evaluate(`document.querySelector('.character-card h2')?.innerText === 'Browser Scout'`), "Hard reload restores the saved character");
 
-    await devtools.waitFor(`!!navigator.serviceWorker?.controller`, "service worker control", 20000).catch(async () => {
+    await devtools.waitFor(`!!navigator.serviceWorker?.controller`, "service worker control", 20000).catch(async firstError => {
       await devtools.send("Page.reload", { ignoreCache: true });
-      await devtools.waitFor(`!!navigator.serviceWorker?.controller`, "service worker control after first reload", 20000);
+      await devtools.waitFor(`!!navigator.serviceWorker?.controller`, "service worker control after first reload", 20000).catch(async secondError => {
+        const diagnostic = await devtools.evaluate(`(async()=>{
+          const regs = await navigator.serviceWorker?.getRegistrations?.().catch(error=>[]);
+          const cacheNames = await caches.keys().catch(error=>[`ERROR: ${error.message}`]);
+          return {
+            secureContext: isSecureContext,
+            serviceWorkerSupported: "serviceWorker" in navigator,
+            controller: navigator.serviceWorker?.controller?.scriptURL ?? null,
+            registrations: (regs ?? []).map(reg=>({
+              scope: reg.scope,
+              installing: reg.installing?.state ?? null,
+              waiting: reg.waiting?.state ?? null,
+              active: reg.active?.state ?? null,
+              scriptURL: reg.active?.scriptURL ?? reg.installing?.scriptURL ?? reg.waiting?.scriptURL ?? null
+            })),
+            cacheNames
+          };
+        })()`);
+        throw new Error(`Service worker control failed. First wait: ${firstError.message}. Second wait: ${secondError.message}. Diagnostics: ${JSON.stringify(diagnostic)}`);
+      });
     });
     const swReady = await devtools.evaluate(`(async()=>{const reg=await navigator.serviceWorker.ready;return {controlled:!!navigator.serviceWorker.controller,active:reg.active?.state??null}})()`);
     assert(swReady.controlled && swReady.active === "activated", "PWA service worker installs, activates, and controls the page");
