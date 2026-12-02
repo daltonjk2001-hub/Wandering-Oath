@@ -222,16 +222,16 @@ async function main() {
     assert(await devtools.evaluate(`document.querySelector('.scene-state')?.innerText.includes('In play')`), "Chapter lifecycle starts and updates the rendered scene state");
 
     await devtools.evaluate(`
-      document.querySelector('[name=action]').value='I follow the wet footprints toward the harbor bell.';
-      document.querySelector('[name=stakes]').value='The rising tide may erase the trail.';
-      document.querySelector('[name=attribute]').value='Awareness';
-      document.querySelector('[name=skill]').value='Survival';
+      document.querySelector('[name=action]').value='I compare the harbor glyphs with my field notes.';
+      document.querySelector('[name=stakes]').value='The old symbol may conceal a false passage.';
+      document.querySelector('[name=attribute]').value='Intellect';
+      document.querySelector('[name=skill]').value='Investigation';
       document.querySelector('[name=difficulty]').value='easy';
       document.querySelector('#action-form').requestSubmit();
     `);
     await devtools.waitFor(`document.querySelector('.journal-list')?.innerText.includes('RULES ENGINE')`, "mixed-dice journal result");
     const roll = await devtools.evaluate(`({text:document.querySelector('.journal-list').innerText, dice:document.querySelectorAll('.journal-list .die').length})`);
-    assert(roll.text.includes("wet footprints") && roll.text.includes("Survival (Awareness)"), "Freeform action resolves through a mixed-dice check and records the journal result");
+    assert(roll.text.includes("field notes") && roll.text.includes("Investigation (Intellect)"), "Freeform action resolves through a mixed-dice check and records the journal result");
     assert(roll.dice >= 2, "Mixed-dice result displays the Attribute and Skill dice");
     // Award enough earned AP for two tradition unlocks and two Grade I spell purchases.
     for (let count=0; count<3; count++) {
