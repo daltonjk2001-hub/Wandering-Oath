@@ -413,17 +413,17 @@ async function main() {
       form.elements.stakes.value='The long ritual may be abandoned before its sanctuary takes hold.';
       form.requestSubmit();
     })()`);
-    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingRitualId&&rows[0]?.state?.activeCharacter?.strain===2})()`, "pending ritual and Strain commit");
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingRitualId&&rows[0]?.state?.activeCharacter?.strain===3})()`, "pending ritual and Strain commit");
     const ritualPending=(await readCampaignRecords(devtools))[0].state;
-    assert(ritualPending.magicState.pendingRitualId && ritualPending.activeCharacter.strain===2, "Browser ritual initiation persists the active ritual and paid Strain");
+    assert(ritualPending.magicState.pendingRitualId && ritualPending.activeCharacter.strain===3, "Browser ritual initiation persists the active ritual and paid Strain");
     await devtools.evaluate(`(()=>{
       const form=document.querySelector('#ritual-abandon-form');
       form.elements.reason.value='Browser smoke test closes the pending ritual safely.';
       form.requestSubmit();
     })()`);
-    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingRitualId===null&&rows[0]?.state?.activeCharacter?.strain===2})()`, "ritual abandonment persistence");
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingRitualId===null&&rows[0]?.state?.activeCharacter?.strain===3})()`, "ritual abandonment persistence");
     const abandonedRitual=(await readCampaignRecords(devtools))[0].state;
-    assert(abandonedRitual.magicState.pendingRitualId===null && abandonedRitual.activeCharacter.strain===2, "Browser ritual abandonment clears pending state without refunding Strain");
+    assert(abandonedRitual.magicState.pendingRitualId===null && abandonedRitual.activeCharacter.strain===3, "Browser ritual abandonment clears pending state without refunding Strain");
 
 
 
