@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCampaignState } from "../src/campaign-state.mjs";
@@ -112,8 +112,8 @@ function successSequenceSeed(attributeRank,skillRank,targetSuccessesList) {
   }
   throw new Error("Could not find a deterministic successful seed for target sequence "+targetSuccessesList.join(",")+".");
 }
-function counterSeedForBuild(archetype,requiredMargin=1) {
-  const probe=createCampaignState({campaignId:"stage29-counter-probe-"+archetype+"-"+requiredMargin,campaignName:"Probe",characterName:"Probe",archetype,seed:1});
+function counterSeedForBuild(archetype) {
+  const probe=createCampaignState({campaignId:"stage29-counter-probe-"+archetype,campaignName:"Probe",characterName:"Probe",archetype,seed:1});
   const pc=makeCombatant({
     id:"pc",name:"Probe PC",kind:"pc",attributes:probe.activeCharacter.attributes,
     skills:{...probe.activeCharacter.skills,Spellcasting:6,Defense:0},
@@ -132,14 +132,16 @@ function counterSeedForBuild(archetype,requiredMargin=1) {
   for(let seed=1;seed<200000;seed++) {
     const initiative=createInitiative([pc,npc],normalizeSeed(seed));
     const incoming=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:2,rngState:initiative.rngState});
-    if(incoming.outcome!=="success")continue;
-    const counter=resolvePoolCheck({
-      attributeRank:probe.activeCharacter.attributes.Intellect,skillRank:6,
-      targetSuccesses:incoming.successes,rngState:incoming.rngState,
-    });
-    if(incoming.successes-counter.successes===requiredMargin)return seed;
+    if(incoming.outcome==="success"&&incoming.successes>=4)return seed;
   }
-  throw new Error("Could not find a deterministic magical-counter contest with a "+requiredMargin+"-success gap for "+archetype+".");
+  throw new Error("Could not find a deterministic hostile cast with four or more successes for "+archetype+".");
+}
+function counterResultSeed(attributeRank,targetSuccesses,successes) {
+  for(let seed=1;seed<200000;seed++) {
+    const roll=resolvePoolCheck({attributeRank,skillRank:6,targetSuccesses,rngState:normalizeSeed(seed)});
+    if(roll.successes===successes&&roll.outcome!=="impossible")return seed;
+  }
+  throw new Error("Could not find a deterministic counter roll at "+successes+"/"+targetSuccesses+" successes.");
 }
 
 test("Stage 29 compares low, medium, and high damage progression across all five canonical builds",async()=>{
@@ -289,8 +291,8 @@ test("Grade I–V counter-magic has distinct thresholds against magical opponent
   ];
   for(const archetype of BUILDS) {
     const comparisons=[];
+    const seed=counterSeedForBuild(archetype);
     for(const gap of [1,2,3]) {
-      const seed=counterSeedForBuild(archetype,gap);
       for(const entry of cases) {
         const {campaignId,service,pcId}=await newCampaign(archetype,seed,6);
         const counterSpell=await unlockAndLearn(service,campaignId,"counter-magic",entry.spellId);
@@ -308,6 +310,12 @@ test("Grade I–V counter-magic has distinct thresholds against magical opponent
         });
         assert.equal(hostile.allowed,true,hostile.message);
         assert.equal(hostile.roll.outcome,"success");
+        assert.ok(hostile.roll.successes>=gap,"The hostile spell must have enough successes for the tested counter gap.");
+        const current=(await service.load(campaignId)).state;
+        const counterSeed=counterResultSeed(current.activeCharacter.attributes.Intellect,hostile.roll.successes,hostile.roll.successes-gap);
+        const stored=await service.store.readRecord(campaignId);
+        stored.state.rng.state=normalizeSeed(counterSeed);
+        await writeFile(service.store.pathFor(campaignId),JSON.stringify(stored,null,2),"utf8");
         const counter=await service.dispatch(campaignId,"counterSpell",{
           countererId:pcId,spellId:counterSpell.id,availableComponents:counterSpell.components,
         });
