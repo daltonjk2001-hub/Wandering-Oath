@@ -27,6 +27,7 @@ jobs:
         with:
           chrome-version: stable
       - name: Run Stage 23 browser verification
+        timeout-minutes: 4
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
         run: npm run test:browser
