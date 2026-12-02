@@ -222,6 +222,28 @@ async function main() {
     const roll = await devtools.evaluate(`({text:document.querySelector('.journal-list').innerText, dice:document.querySelectorAll('.journal-list .die').length})`);
     assert(roll.text.includes("wet footprints") && roll.text.includes("Survival (Awareness)"), "Freeform action resolves through a mixed-dice check and records the journal result");
     assert(roll.dice >= 2, "Mixed-dice result displays the Attribute and Skill dice");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#learn-spell-form');
+      form.elements.spellId.value='aegis_ward';
+      form.elements.acquisition.value='The harbor keeper taught the protective ward.';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.knownSpells?.includes('aegis_ward')===true})()`, "spell learned in browser");
+    assert((await readCampaignRecords(devtools))[0].state.activeCharacter.knownSpells.includes('aegis_ward'), "Spellbook records a learned spell through the campaign command pipeline");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#begin-spell-form');
+      form.elements.spellId.value='aegis_ward';
+      form.elements.targetId.value='${created.state.activeCharacter.id}';
+      form.elements.stakes.value='The ward may fail before the next attack.';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingCast?.spell?.id==='aegis_ward'&&rows[0]?.state?.activeCharacter?.strain===1})()`, "pending cast and Strain commit");
+    assert((await readCampaignRecords(devtools))[0].state.magicState.pendingCast?.spell?.id==='aegis_ward', "Browser cast begins with a persisted pending spell");
+    await devtools.evaluate(`document.querySelector('#resolve-spell-form').requestSubmit()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingCast===null&&rows[0]?.state?.activeCharacter?.strain===1})()`, "spell resolution and Strain persistence");
+    const magicState=(await readCampaignRecords(devtools))[0].state;
+    assert(magicState.activeCharacter.strain===1 && magicState.magicState.pendingCast===null, "Browser spell resolution commits spent Strain and clears the pending cast");
+
 
     let state = await devtools.evaluate(`(async()=>{
       const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)});
