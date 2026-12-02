@@ -401,7 +401,7 @@ function beginSpellCast(state,payload) {
   if(spell.concentration)removeSustained(state,caster,"replaced by a new sustained spell cast");
   magic.castSequence+=1;
   const castId=state.campaignId+":spell-cast:"+magic.castSequence;
-  magic.pendingCast={id:castId,casterId,casterName:caster.name,casterKind:casterId===state.activeCharacter.id?"pc":"npc",spell:structuredClone(spell),targetId,injuryId:payload.injuryId??null,stakes:String(payload.stakes??"").trim(),roll:{outcome:roll.outcome,successes:roll.successes,targetSuccesses:roll.targetSuccesses,rolls:roll.rolls,dice:roll.dice,surgePoints:roll.surgePoints},defenseValue,defenseMode:payload.defenseMode==="active"?"active":"passive",defenseRoll:defenseRoll?{successes:defenseRoll.successes,rolls:defenseRoll.rolls}:null,status:"pending",createdRound:combat?.round??null,createdAt:new Date().toISOString(),strainPaid:spell.strainCost};
+  magic.pendingCast={id:castId,casterId,casterName:caster.name,casterKind:casterId===state.activeCharacter.id?"pc":"npc",spell:structuredClone(spell),targetId,injuryId:payload.injuryId??null,stakes:String(payload.stakes??"").trim(),roll:{outcome:roll.outcome,successes:roll.successes,targetSuccesses:roll.targetSuccesses,rolls:roll.rolls,dice:roll.dice,surgePoints:roll.surgePoints},defenseValue,wardPierceApplied,defenseMode:payload.defenseMode==="active"?"active":"passive",defenseRoll:defenseRoll?{successes:defenseRoll.successes,rolls:defenseRoll.rolls}:null,status:"pending",createdRound:combat?.round??null,createdAt:new Date().toISOString(),strainPaid:spell.strainCost};
   event(state,"SpellCastBegun",caster.name+" begins casting "+spell.name+".",{castId,casterId,targetId,spellId:spell.id,grade:spell.grade,strainPaid:spell.strainCost,strain:caster.strain,capacity:pool.capacity,roll:magic.pendingCast.roll,defenseValue});
   journal(state,"roll",caster.name+" begins "+spell.name+": "+roll.outcome.toUpperCase()+" ("+roll.successes+"/"+roll.targetSuccesses+" successes); "+spell.strainCost+" Strain paid.",{castId,spellId:spell.id,roll:magic.pendingCast.roll,strain:caster.strain,strainCapacity:pool.capacity});
   return ok("spell-cast-pending",spell.name+" is pending resolution. Strain and the Main Action are already committed.",{castId,roll:magic.pendingCast.roll,strain:caster.strain,strainCapacity:pool.capacity});
@@ -414,6 +414,7 @@ function resolveSpellCast(state,payload) {
   const caster=casterRecord(state,pending.casterId);
   if(!caster)return no("spell-caster-not-found","The caster no longer exists.");
   const spell=pending.spell,roll=pending.roll;
+  const wardPierceApplied=pending.wardPierceApplied??0;
   const fullSuccess=roll.outcome==="success"||roll.outcome==="automatic";
   const partial=roll.outcome==="partial"&&Boolean(spell.partialEffect);
   if(!fullSuccess&&!partial) {
