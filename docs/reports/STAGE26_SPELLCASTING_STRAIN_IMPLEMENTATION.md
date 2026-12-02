@@ -18,7 +18,7 @@ Integrate bounded spellcasting and Strain into the authoritative campaign state 
 - Magical attacks and wards integrate with the Stage 25 PC-versus-NPC encounter participants, Guard, Reactions, injuries, combat log, and saved campaign state. Magical damage does not use physical armor protection.
 - Counter-magic requires a known Reaction spell, its listed components, sufficient Strain Capacity, a present opposing combatant, range, and an available Reaction. It cannot undo completed events.
 - Concentration and pending-cast interruption use Resolve targets of 1, 2, or 3 for minor, serious, or severe disruptions. Failure ends the pending/sustained effect without refunding Strain.
-- A partial casting result is available only when the spell has an explicitly bounded partial-effect record. Declared spell Surge options require a rolled Surge Point.
+- A partial casting result is available only when the spell has an explicitly bounded partial-effect record. Declared spell Surge options require a rolled Surge Point. A spell may also list separate strong-success (+1–2 above target) and exceptional-success (+3 or more) enhancements; each is validated against its effect type and applied only when its recorded margin qualifies.
 - Scene- and round-duration wards expire at their defined boundaries. Sustained magic is synchronized to the combat snapshot and ends on failed concentration or replacement.
 - Single-caster rituals use the existing Ritual Continuity stage tracker: Research (Arcane Lore), Preparation (site/material declaration), Invocation (Spellcasting), and Resolution. Stage hours, Strain, interruption tags, checkpoint protection, lost-stage retries, and failure/abandonment are persisted.
 
@@ -32,7 +32,7 @@ The PWA service worker precaches both magic engine modules so the new subsystem 
 
 The current regression suite includes rule-schema validation, access and component gates, success/failure/partial spell outcomes, capacity and recovery boundaries, impossible-pool rejection, PC/NPC magical attacks, counter-magic in both directions, injury-modified magical Defense, timed effect expiry, persisted state across service reload, and complete/failing/interrupted solo ritual paths.
 
-The final counts for the integrated Node tests, Stage 21 ability regressions, production build, and real-Chrome browser assertions are to be filled from the verification run against this exact commit. No manual human playtest is claimed by automated test results.
+The latest verification run against this branch is being initiated now; final counts for integrated Node tests, Stage 21 ability regressions, production build, and real-Chrome browser assertions will be filled from its result. No manual human playtest is claimed by automated test results.
 
 ## Explicit boundaries
 
