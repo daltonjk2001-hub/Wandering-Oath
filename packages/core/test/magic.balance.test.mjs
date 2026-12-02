@@ -151,7 +151,7 @@ test("Stage 29 compares low, medium, and high damage progression across all five
     {grade:3,spellId:"arcane_lance",target:3,impact:2},
     {grade:5,spellId:"worldbreaker_beam",target:5,impact:3},
   ];
-  const seeds=Array.from({length:12},(_,i)=>1019+i*7919);
+  const seeds=Array.from({length:60},(_,i)=>1019+i*7919);
   const rows=[];
   for(const archetype of BUILDS)for(const entry of progression) {
     const counts={full:0,partial:0,failed:0,harm:0,attempts:0,strain:0};
