@@ -113,14 +113,12 @@ export function normalizeSpellDefinition(input) {
     }
     if (permission.kind === "ability" && !textOk(permission.abilityId,80)) throw new TypeError("An ability-gated spell must name its required abilityId.");
   }
-  const surgeOptions = [...new Set(Array.isArray(input.surgeOptions) ? input.surgeOptions : [])];
-  if (surgeOptions.some(value => !SPELL_SURGE_OPTIONS.includes(value))) throw new RangeError("Spell contains an unsupported Surge option.");
   return {
     id, name:input.name.trim(), tradition:textOk(input.tradition,80)?input.tradition.trim():"Unaligned",
     grade, requiredSuccesses, actionTime, rangeBands, targetRule,
     area:textOk(input.area,200)?input.area.trim():null,
     effect:{...effect,description:textOk(effect.description,500)?effect.description.trim():"A defined magical effect."},
-    duration, strainCost, components, concentration, counterable:input.counterable!==false,
+    duration, strainCost, components, concentration, counterable:input.counterable,
     surgeOptions, partialEffect, permission,
     attribute:["Intellect","Presence","Resolve","Awareness"].includes(input.attribute)?input.attribute:"Intellect",
     partialResult:Boolean(partialEffect),
