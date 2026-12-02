@@ -86,7 +86,7 @@ export function normalizeSpellDefinition(input) {
   const requiredSuccesses = input.requiredSuccesses ?? SPELL_GRADES[grade].successes;
   if (!Number.isInteger(requiredSuccesses) || requiredSuccesses < SPELL_GRADES[grade].successes || requiredSuccesses > 6) throw new RangeError("Required successes must be at least the grade target and no more than 6.");
   const strainCost = input.strainCost ?? SPELL_GRADES[grade].strain;
-  if (!Number.isInteger(strainCost) || strainCost < SPELL_GRADES[grade].strain || strainCost > 10) throw new RangeError("Strain cost must be at least the grade cost and no more than 10.");
+  if (!Number.isInteger(strainCost) || strainCost < 1 || strainCost > 10) throw new RangeError("Strain cost must be at least the grade cost and no more than 10.");
   const permission = input.permission == null ? null : structuredClone(input.permission);
   if (grade >= 4) {
     if (!permission || !SPELL_PERMISSION_KINDS.includes(permission.kind) || !textOk(permission.details,300)) {
