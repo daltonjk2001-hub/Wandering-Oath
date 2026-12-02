@@ -324,7 +324,7 @@ async function main() {
       const options=[...select.options];
       return {
         measured:options.find(option=>option.value==='measured_insight')?.textContent??null,
-        gradeFourVisible:options.some(option=>option.value==='concordance_pattern'),
+        gradeFourVisible:options.some(option=>option.value==='concordance_rite'),
         gradeFiveVisible:options.some(option=>option.value==='primal_synthesis')
       };
     })()`);
