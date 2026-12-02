@@ -4,6 +4,7 @@ on:
     paths:
       - "ai-dungeon-master-rpg-source-v0.1.0.zip"
       - "stage24-canonical-reconciliation-v0.1.zip"
+      - "stage25-combat-injury-v0.1.zip"
 permissions:
   contents: write
 jobs:
@@ -22,7 +23,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f stage24-canonical-reconciliation-v0.1.zip ]; then
+          if [ -f stage25-combat-injury-v0.1.zip ]; then
+            echo "b0aa915b27e4b55585067ea0e810e844a39c9c2c6ee51d3189b47aa45c404bb4  stage25-combat-injury-v0.1.zip" | sha256sum --check
+            mkdir -p /tmp/stage25-patch
+            unzip -q stage25-combat-injury-v0.1.zip -d /tmp/stage25-patch
+            test -f /tmp/stage25-patch/packages/core/src/combat-injury.mjs
+            test -f /tmp/stage25-patch/docs/reports/STAGE25_COMBAT_INJURY_IMPLEMENTATION.md
+            cp -a /tmp/stage25-patch/. .
+            rm -f stage25-combat-injury-v0.1.zip
+          elif [ -f stage24-canonical-reconciliation-v0.1.zip ]; then
             echo "eee027f29d2c9d288d19a9542385f57296c6f3990ba07601fb4b150c80665a5a  stage24-canonical-reconciliation-v0.1.zip" | sha256sum --check
             mkdir -p /tmp/stage24-patch
             unzip -q stage24-canonical-reconciliation-v0.1.zip -d /tmp/stage24-patch
@@ -54,5 +63,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+daltonjk2001-hub@users.noreply.github.com"
           git add -A
-          git commit -m "Apply Stage 24 canonical archetype reconciliation"
+          git commit -m "Apply RPG application source patch"
           git push origin HEAD:main
