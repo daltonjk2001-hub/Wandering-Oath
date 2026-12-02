@@ -297,6 +297,14 @@ function resolveSpellCast(state,payload) {
   }
   const effect=partial?spell.partialEffect:spell.effect;
   let impactSurge=0,durationBonus=0,surgeUsed=null;
+  const marginEnhancementsUsed=[];
+  const marginAboveTarget=roll.successes-roll.targetSuccesses;
+  const applyMarginEnhancement=option=>{
+    if(option==="increaseImpact"&&effect.type==="damage"){impactSurge+=1;marginEnhancementsUsed.push(option);}
+    else if(option==="extendDuration"&&effect.type==="ward"){durationBonus+=1;marginEnhancementsUsed.push(option);}
+  };
+  if(fullSuccess&&marginAboveTarget>=1&&spell.marginEnhancements?.strong)applyMarginEnhancement(spell.marginEnhancements.strong);
+  if(fullSuccess&&marginAboveTarget>=3&&spell.marginEnhancements?.exceptional)applyMarginEnhancement(spell.marginEnhancements.exceptional);
   if(payload.surgeOption) {
     if(!fullSuccess||(roll.surgePoints??0)<1||!spell.surgeOptions.includes(payload.surgeOption))return no("invalid-spell-surge-option","That Surge option is unavailable for this outcome or no Surge Point was rolled.");
     surgeUsed=payload.surgeOption;
@@ -318,7 +326,7 @@ function resolveSpellCast(state,payload) {
       injury=createInjuryRecord({id:injuryId,harm,bodyArea:"magical",tags:["magical"],affectedSkills:[],cause:spell.name,day:state.worldTime.day,sceneId:state.scene?.id??null});
       if(injury){target.injuries??=[];target.injuries.push(injury);defender.injuries=target.injuries;if(injury.severity==="Life-Threatening"){defender.incapacitated=true;defender.conscious=false;if(defender.kind==="pc")target.incapacitated=true;}}
     }
-    effectResult={type:"damage",partial,hit,margin,impact:effect.impact+impactSurge,impactBonus,harm,injuryId:injury?.id??null,injurySeverity:injury?.severity??null,armorProtectionIgnored:true};
+    effectResult={type:"damage",partial,hit,margin,impact:effect.impact+impactSurge,impactBonus,harm,marginEnhancementsUsed:[...marginEnhancementsUsed],injuryId:injury?.id??null,injurySeverity:injury?.severity??null,armorProtectionIgnored:true};
     state.encounter.combatLog.push({type:"spell",castId:pending.id,casterId:caster.id,casterName:caster.name,targetId:target.id,targetName:target.name,spellId:spell.id,spellName:spell.name,damageType:"magical",defenseValue:pending.defenseValue,defenseMode:pending.defenseMode,roll,hit,margin,harm,injuryId:injury?.id??null,surgeUsed,partial,armorProtectionIgnored:true});
     if(injury?.severity==="Life-Threatening")journal(state,"system",target.name+" is incapacitated by a Life-Threatening magical injury.");
   } else if(effect.type==="ward") {
@@ -331,7 +339,7 @@ function resolveSpellCast(state,payload) {
     target.magicEffects.push({id:effectId,type:"ward",sourceCasterId:caster.id,spellId:spell.id,spellName:spell.name,targetId:target.id,guardBonus:effect.guardBonus,remainingRounds,durationType:duration.type,active:true,concentration:spell.concentration});
     if(spell.concentration)caster.sustainedSpell={effectId,spellId:spell.id,spellName:spell.name,targetId:target.id,startedRound:state.encounter?.round??null};
     syncActor(state,target.id);syncActor(state,caster.id);
-    effectResult={type:"ward",partial,effectId,targetId:target.id,guardBonus:effect.guardBonus,remainingRounds,durationType:duration.type,concentration:spell.concentration};
+    effectResult={type:"ward",partial,effectId,targetId:target.id,guardBonus:effect.guardBonus,remainingRounds,durationType:duration.type,concentration:spell.concentration,marginEnhancementsUsed:[...marginEnhancementsUsed]};
   } else if(effect.type==="healing") {
     const wound=(target.injuries??[]).find(row=>row.id===pending.injuryId&&row.status==="active");
     if(!wound||wound.severity==="Life-Threatening")return no("healing-target-no-longer-eligible","The selected injury cannot receive this recovery effect; the cast remains pending.");
@@ -346,7 +354,7 @@ function resolveSpellCast(state,payload) {
   else if(effectResult.type==="ward")resultText=partialPrefix+spell.name+" raises Guard by "+effectResult.guardBonus+(effectResult.durationType==="scene"?" until the scene ends.":" for "+effectResult.remainingRounds+" rounds.");
   else if(effectResult.type==="healing")resultText=partialPrefix+spell.name+" advances injury recovery to "+effectResult.recoveryPoints+"/"+effectResult.requiredRecoveryPoints+".";
   else resultText=partialPrefix+spell.name+" resolves: "+(effectResult.description??"its defined effect occurs")+".";
-  event(state,"SpellCastResolved",resultText,{castId:pending.id,casterId:caster.id,targetId:target.id,spellId:spell.id,roll,effect:effectResult,surgeUsed,surgePointsExpired:Math.max(0,(roll.surgePoints??0)-(surgeUsed?1:0))});
+  event(state,"SpellCastResolved",resultText,{castId:pending.id,casterId:caster.id,targetId:target.id,spellId:spell.id,roll,effect:effectResult,surgeUsed,marginEnhancementsUsed,surgePointsExpired:Math.max(0,(roll.surgePoints??0)-(surgeUsed?1:0))});
   journal(state,"director",resultText,{castId:pending.id,spellId:spell.id,effect:effectResult,surgeUsed});
   return ok(partial?"spell-cast-partial":"spell-cast-resolved",resultText,{effect:effectResult});
 }
@@ -515,6 +523,7 @@ function completeSpellRitualStage(state,payload) {
     journal(state,"director","The "+record.spell.name+" ritual fails during "+stage+". "+record.spell.ritualPlan.failureConsequences+" Strain and spent time are not refunded.");
     return ok("spell-ritual-failed","The ritual fails during "+stage+". Strain, consumed materials, and spent time are not refunded.",{stage,roll,strain:caster.strain,progressHours:record.progressHours});
   }
+  if(stage==="invocation"&&roll)record.invocationRoll=structuredClone(roll);
   const progress=recordCompletedRitualStage(state.abilityState,ritualId,stage);
   if(!progress.allowed)return no(progress.code,progress.message,progress);
   if(stage==="preparation"&&record.ritual.materialCosts>0)record.materialCostsSpent+=record.ritual.materialCosts;
@@ -526,14 +535,19 @@ function completeSpellRitualStage(state,payload) {
   if(!target)return no("spell-target-disappeared","The ritual target is no longer present.");
   const spell=record.spell,effect=spell.effect;
   let effectResult;
+  const invocationMargin=(record.invocationRoll?.successes??0)-(record.invocationRoll?.targetSuccesses??spell.requiredSuccesses);
+  let ritualDurationBonus=0;
+  const ritualMarginEnhancements=[];
+  if(invocationMargin>=1&&spell.marginEnhancements?.strong==="extendDuration"){ritualDurationBonus+=1;ritualMarginEnhancements.push("extendDuration");}
+  if(invocationMargin>=3&&spell.marginEnhancements?.exceptional==="extendDuration"){ritualDurationBonus+=1;ritualMarginEnhancements.push("extendDuration");}
   if(effect.type==="ward") {
     if(spell.concentration)removeSustained(state,caster,"new ritual ward");
-    const effectId=ritualId+":effect",remainingRounds=spell.duration.type==="rounds"?spell.duration.rounds:null;
+    const effectId=ritualId+":effect",remainingRounds=spell.duration.type==="rounds"?spell.duration.rounds+ritualDurationBonus:null;
     target.magicEffects??=[];
     target.magicEffects.push({id:effectId,type:"ward",sourceCasterId:caster.id,spellId:spell.id,spellName:spell.name,targetId:target.id,guardBonus:effect.guardBonus,remainingRounds,durationType:spell.duration.type,active:true,concentration:spell.concentration});
     if(spell.concentration)caster.sustainedSpell={effectId,spellId:spell.id,spellName:spell.name,targetId:target.id,startedRound:null};
     syncActor(state,target.id);syncActor(state,caster.id);
-    effectResult={type:"ward",guardBonus:effect.guardBonus,durationType:spell.duration.type,remainingRounds};
+    effectResult={type:"ward",guardBonus:effect.guardBonus,durationType:spell.duration.type,remainingRounds,marginEnhancementsUsed:ritualMarginEnhancements};
   } else if(effect.type==="healing") {
     const wound=(target.injuries??[]).find(row=>row.id===record.injuryId&&row.status==="active");
     if(!wound||wound.severity==="Life-Threatening")return no("healing-target-no-longer-eligible","The injury changed during the ritual and cannot receive this recovery effect.");
