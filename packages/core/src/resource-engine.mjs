@@ -110,7 +110,10 @@ function prepareTravelLeg(state,p){
  if(!travelerIds.includes(state.activeCharacter.id)||travelerIds.length>10)return no("invalid-travel-party","The sole PC must travel; up to nine accompanying NPCs may be included.");
  for(const npcId of travelerIds){if(npcId===state.activeCharacter.id)continue;const npc=(state.npcRoster??[]).find(x=>x.id===npcId&&x.present!==false);if(!npc||npc.willing!==true)return no("travel-ally-not-willing","Only present, willing NPCs may accompany the PC.");}
  const leg={id,origin:p.origin.trim(),destination:p.destination.trim(),estimatedWatches:p.estimatedWatches,watchesCompleted:0,progress:0,terrain:safeText(p.terrain,100)?p.terrain.trim():"Mixed terrain",weather:safeText(p.weather,100)?p.weather.trim():"Fair",pace:["cautious","normal","fast"].includes(p.pace)?p.pace:"normal",dailySupplyMultiplier:multiplier,travelerIds,travelerCount:travelerIds.length,status:"prepared",started:false,preparedAt:new Date().toISOString(),startedAt:null,completedAt:null,pausedReason:null,watchLog:[],checks:[],hazards:[],complications:[]};
- state.travel.activeLeg=leg;state.abilityState??={};state.abilityState.travelLegId=id;state.abilityState.travelLegStarted=false;state.abilityState.supplyUnits??=[];
+ state.travel.activeLeg=leg;state.abilityState??={};state.abilityState.travelLegId=id;state.abilityState.travelLegStarted=false;state.abilityState.pcId=state.activeCharacter.id;
+ // Preserve Stage 21 discrete supply-unit records for Expedition Logistics. They remain
+ // metadata for the existing ability engine; the Stage 30 aggregate stock ledger stays authoritative.
+ if(Array.isArray(p.supplyUnits))state.abilityState.supplyUnits=structuredClone(p.supplyUnits);else state.abilityState.supplyUnits??=[];
  state.abilityState.useLedger??={encounter:{},travelLeg:{},ritual:{},session:{}};state.abilityState.useLedger.travelLeg??={};state.abilityState.useLedger.travelLeg[id]={};
  state.abilityState.actors=(state.npcRoster??[]).filter(x=>x.present!==false).map(x=>({id:x.id,willing:x.willing===true}));
  event(state,"TravelLegPrepared","Route prepared from "+leg.origin+" to "+leg.destination+".",{leg});
