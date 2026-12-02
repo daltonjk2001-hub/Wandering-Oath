@@ -112,8 +112,8 @@ function successSequenceSeed(attributeRank,skillRank,targetSuccessesList) {
   }
   throw new Error("Could not find a deterministic successful seed for target sequence "+targetSuccessesList.join(",")+".");
 }
-function counterSeedForBuild(archetype) {
-  const probe=createCampaignState({campaignId:"stage29-counter-probe-"+archetype,campaignName:"Probe",characterName:"Probe",archetype,seed:1});
+function counterSeedForBuild(archetype,requiredMargin=1) {
+  const probe=createCampaignState({campaignId:"stage29-counter-probe-"+archetype+"-"+requiredMargin,campaignName:"Probe",characterName:"Probe",archetype,seed:1});
   const pc=makeCombatant({
     id:"pc",name:"Probe PC",kind:"pc",attributes:probe.activeCharacter.attributes,
     skills:{...probe.activeCharacter.skills,Spellcasting:6,Defense:0},
@@ -131,18 +131,15 @@ function counterSeedForBuild(archetype) {
   });
   for(let seed=1;seed<200000;seed++) {
     const initiative=createInitiative([pc,npc],normalizeSeed(seed));
-    // A PC's default passive Guard is 1, so the hostile Grade I spell needs two successes.
     const incoming=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:2,rngState:initiative.rngState});
     if(incoming.outcome!=="success")continue;
     const counter=resolvePoolCheck({
       attributeRank:probe.activeCharacter.attributes.Intellect,skillRank:6,
       targetSuccesses:incoming.successes,rngState:incoming.rngState,
     });
-    // Select a roll that Grade I misses by exactly one; Grade III's +1 counter
-    // margin should turn the same reaction roll into a successful cancellation.
-    if(counter.successes<incoming.successes&&counter.successes+1>=incoming.successes)return seed;
+    if(incoming.successes-counter.successes===requiredMargin)return seed;
   }
-  throw new Error("Could not find paired Grade I / Grade III counter seed for "+archetype+".");
+  throw new Error("Could not find a deterministic magical-counter contest with a "+requiredMargin+"-success gap for "+archetype+".");
 }
 
 test("Stage 29 compares low, medium, and high damage progression across all five canonical builds",async()=>{
@@ -282,54 +279,61 @@ test("A new ward replaces a prior concentration ward after an out-of-combat rest
   assert.ok(seed>0);
 });
 
-test("Grade I–V counter-magic scales its reliability against the same magical opponent",async()=>{
+test("Grade I–V counter-magic has distinct thresholds against magical opponents",async()=>{
   const rows=[];
+  const cases=[
+    {spellId:"sever_thread",grade:1,bonus:0},
+    {spellId:"null_weave",grade:3,bonus:1},
+    {spellId:"grand_counterseal",grade:4,bonus:2},
+    {spellId:"absolute_censure",grade:5,bonus:3},
+  ];
   for(const archetype of BUILDS) {
-    const seed=counterSeedForBuild(archetype);
-    const outcomes=[];
-    for(const spellId of ["sever_thread","null_weave","grand_counterseal","absolute_censure"]) {
-      const {campaignId,service,pcId}=await newCampaign(archetype,seed,6);
-      const counterSpell=await unlockAndLearn(service,campaignId,"counter-magic",spellId);
-      const npcId=await addOpponent(service,campaignId,{
-        name:"Ash Adept",willing:false,knownSpells:["ember_bolt"],rangeFromPc:"Near",
-        passiveGuard:0,armorProtection:0,
-        attributes:{Might:2,Agility:2,Endurance:2,Intellect:5,Awareness:1,Presence:1,Resolve:2},
-        skills:{Spellcasting:6,Defense:0},
-      });
-      await startEncounterWithTurn(service,campaignId,npcId);
-      const incoming=spellById("ember_bolt");
-      const hostile=await service.dispatch(campaignId,"beginSpellCast",{
-        casterId:npcId,spellId:incoming.id,targetId:pcId,availableComponents:incoming.components,
-        stakes:"The hostile spell threatens the sole player character.",
-      });
-      assert.equal(hostile.allowed,true,hostile.message);
-      assert.equal(hostile.roll.outcome,"success");
-      const counter=await service.dispatch(campaignId,"counterSpell",{
-        countererId:pcId,spellId:counterSpell.id,availableComponents:counterSpell.components,
-      });
-      const saved=await load(service,campaignId);
-      outcomes.push({spellId,code:counter.code,strain:saved.activeCharacter.strain,bonus:counter.counterBonus??0});
-      assert.equal(saved.activeCharacter.strain,counterSpell.grade,"Counter reaction commits the spell Grade Strain cost.");
-      assert.equal(counter.counterBonus,counterSpell.effect.counterBonus,"Counter bonus is defined by the Grade-specific catalogue entry.");
-      if(spellId==="sever_thread") {
-        assert.equal(counter.code,"spell-counter-failed",archetype+" Grade I should miss this seeded contest by one.");
-        assert.ok(saved.magicState.pendingCast,"A failed counter leaves the successful hostile spell pending.");
-        const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:hostile.castId});
-        assert.equal(resolved.code,"spell-cast-resolved");
-        assert.ok((await load(service,campaignId)).activeCharacter.injuries.length>0,"The non-countered hostile magical attack has an actual consequence.");
-      } else {
-        assert.equal(counter.code,"spell-countered",archetype+" "+counterSpell.name+" Grade "+counterSpell.grade+" should close the same one-success gap.");
-        assert.equal(saved.magicState.pendingCast,null);
-        assert.equal(saved.activeCharacter.injuries.length,0);
+    const comparisons=[];
+    for(const gap of [1,2,3]) {
+      const seed=counterSeedForBuild(archetype,gap);
+      for(const entry of cases) {
+        const {campaignId,service,pcId}=await newCampaign(archetype,seed,6);
+        const counterSpell=await unlockAndLearn(service,campaignId,"counter-magic",entry.spellId);
+        const npcId=await addOpponent(service,campaignId,{
+          name:"Ash Adept",willing:false,knownSpells:["ember_bolt"],rangeFromPc:"Near",
+          passiveGuard:0,armorProtection:0,
+          attributes:{Might:2,Agility:2,Endurance:2,Intellect:5,Awareness:1,Presence:1,Resolve:2},
+          skills:{Spellcasting:6,Defense:0},
+        });
+        await startEncounterWithTurn(service,campaignId,npcId);
+        const incoming=spellById("ember_bolt");
+        const hostile=await service.dispatch(campaignId,"beginSpellCast",{
+          casterId:npcId,spellId:incoming.id,targetId:pcId,availableComponents:incoming.components,
+          stakes:"The hostile spell threatens the sole player character.",
+        });
+        assert.equal(hostile.allowed,true,hostile.message);
+        assert.equal(hostile.roll.outcome,"success");
+        const counter=await service.dispatch(campaignId,"counterSpell",{
+          countererId:pcId,spellId:counterSpell.id,availableComponents:counterSpell.components,
+        });
+        const saved=await load(service,campaignId);
+        const expectedCounter=entry.bonus>=gap;
+        assert.equal(counter.counterBonus,entry.bonus);
+        assert.equal(saved.activeCharacter.strain,entry.grade,"Counter reaction commits the spell Grade Strain cost.");
+        assert.equal(counter.code,expectedCounter?"spell-countered":"spell-counter-failed",archetype+" Grade "+entry.grade+" should "+(expectedCounter?"cover":"miss")+" a "+gap+"-success counter gap.");
+        comparisons.push({gap,spellId:entry.spellId,code:counter.code,strain:saved.activeCharacter.strain,bonus:counter.counterBonus});
+        if(expectedCounter) {
+          assert.equal(saved.magicState.pendingCast,null);
+          assert.equal(saved.activeCharacter.injuries.length,0);
+        } else {
+          assert.ok(saved.magicState.pendingCast,"A failed counter leaves the successful hostile spell pending.");
+          const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:hostile.castId});
+          assert.equal(resolved.code,"spell-cast-resolved");
+          assert.ok((await load(service,campaignId)).activeCharacter.injuries.length>0,"An uncountered hostile magical attack has an actual consequence.");
+        }
       }
     }
-    rows.push({build:archetype,seed,outcomes});
+    rows.push({build:archetype,comparisons});
   }
-  console.log("STAGE29 MAGICAL OPPONENT / COUNTER-GRADE COMPARISON");
+  console.log("STAGE29 MAGICAL OPPONENT / COUNTER THRESHOLDS — Grade I/III/IV/V bonuses 0/1/2/3");
   for(const row of rows)console.log(JSON.stringify(row));
   assert.equal(rows.length,5);
 });
-
 test("Worldbreaker Beam reduces its success threshold against a high-grade magical ward",async()=>{
   const probe=createCampaignState({campaignId:"stage29-pierce-probe",campaignName:"Probe",characterName:"Probe",archetype:"scholarMage",seed:1});
   const pcAttributes=probe.activeCharacter.attributes;
