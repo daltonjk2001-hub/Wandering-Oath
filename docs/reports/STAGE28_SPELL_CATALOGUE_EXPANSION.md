@@ -4,7 +4,8 @@
 **Pull request:** [#4 — Stage 28 — Spell Catalogue Expansion](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/4)  
 **Verified implementation commit:** `1b2c667c7c1f0709e61a2874463b3bc78e277c43`  
 **Verification run:** [GitHub Actions #46963311791](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46963311791)  
-**Status:** Full Stage 28 verification passed on the verified implementation commit. PR #4 is the merge vehicle; merge status is tracked separately until GitHub confirms it.
+**Status:** COMPLETE — PR #4 was merged into `main` on 2026-12-02.  
+**Merge commit:** `5670abf3309904dee6357a7261a36a9fa70e8ad1`.
 
 ## 1. Catalogue coverage
 
@@ -104,4 +105,4 @@ The earlier browser-test failures were test-fixture issues found while expanding
 
 The canonical-build and catalogue-level Node tests remain deterministic automated scenarios, not human playtesting. No claim of human playtesting is made. The implementation retains the scope boundaries listed above.
 
-**Completion rule:** Stage 28 is complete only after PR #4 is merged into `main` and the merge is confirmed. No Stage 29 work is included in this change.
+**Stage 28 complete:** GitHub confirms PR #4 was merged into `main` on 2026-12-02 as commit `5670abf3309904dee6357a7261a36a9fa70e8ad1`. The verified changes and this report are now on the default branch. No Stage 29 work is included in this change.
