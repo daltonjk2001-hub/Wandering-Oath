@@ -37,6 +37,19 @@ export function addNpcMagicFields(state,npc,knownSpells=[]) {
   return npc;
 }
 
+export function advanceMagicScene(state) {
+  const entities=[state.activeCharacter,...(state.npcRoster??[])];
+  for(const entity of entities) {
+    const expired=(entity.magicEffects??[]).filter(effect=>effect.durationType==="scene");
+    if(!expired.length)continue;
+    const ids=new Set(expired.map(effect=>effect.id));
+    entity.magicEffects=entity.magicEffects.filter(effect=>!ids.has(effect.id));
+    for(const caster of entities)if(caster.sustainedSpell&&ids.has(caster.sustainedSpell.effectId))caster.sustainedSpell=null;
+    event(state,"MagicSceneEffectsExpired","Scene-limited magical effects expire at the scene transition.",{targetId:entity.id,effectIds:[...ids]});
+  }
+  for(const actor of state.encounter?.participants??[])syncActor(state,actor.id);
+}
+
 export function advanceMagicRound(state) {
   const entities=[state.activeCharacter,...(state.npcRoster??[])];
   for(const entity of entities) {
@@ -288,10 +301,11 @@ function resolveSpellCast(state,payload) {
     if(prior)removeSustained(state,caster,"recast");
     const effectId=pending.id+":effect";
     target.magicEffects??=[];
-    target.magicEffects.push({id:effectId,type:"ward",sourceCasterId:caster.id,spellId:spell.id,spellName:spell.name,targetId:target.id,guardBonus:spell.effect.guardBonus,remainingRounds:spell.duration.rounds+durationBonus,active:true,concentration:spell.concentration});
+    const remainingRounds=spell.duration.type==="rounds"?spell.duration.rounds+durationBonus:null;
+    target.magicEffects.push({id:effectId,type:"ward",sourceCasterId:caster.id,spellId:spell.id,spellName:spell.name,targetId:target.id,guardBonus:spell.effect.guardBonus,remainingRounds,durationType:spell.duration.type,active:true,concentration:spell.concentration});
     if(spell.concentration)caster.sustainedSpell={effectId,spellId:spell.id,spellName:spell.name,targetId:target.id,startedRound:state.encounter?.round??null};
     syncActor(state,target.id);syncActor(state,caster.id);
-    effectResult={type:"ward",effectId,targetId:target.id,guardBonus:spell.effect.guardBonus,remainingRounds:spell.duration.rounds+durationBonus,concentration:spell.concentration};
+    effectResult={type:"ward",effectId,targetId:target.id,guardBonus:spell.effect.guardBonus,remainingRounds,durationType:spell.duration.type,concentration:spell.concentration};
   } else if(spell.effect.type==="healing") {
     const wound=(target.injuries??[]).find(row=>row.id===pending.injuryId&&row.status==="active");
     if(!wound||wound.severity==="Life-Threatening")return no("healing-target-no-longer-eligible","The selected injury cannot receive this recovery effect; the cast remains pending.");
@@ -302,7 +316,7 @@ function resolveSpellCast(state,payload) {
   magic.pendingCast=null;
   let resultText;
   if(effectResult.type==="damage")resultText=spell.name+(effectResult.hit?" hits for "+effectResult.harm+" Harm.":" does not overcome the target's defense.");
-  else if(effectResult.type==="ward")resultText=spell.name+" raises Guard by "+effectResult.guardBonus+" for "+effectResult.remainingRounds+" rounds.";
+  else if(effectResult.type==="ward")resultText=spell.name+" raises Guard by "+effectResult.guardBonus+(effectResult.durationType==="scene"?" until the scene ends.":" for "+effectResult.remainingRounds+" rounds.");
   else if(effectResult.type==="healing")resultText=spell.name+" advances injury recovery to "+effectResult.recoveryPoints+"/"+effectResult.requiredRecoveryPoints+".";
   else resultText=spell.name+" resolves: "+(effectResult.description??"its defined effect occurs")+".";
   event(state,"SpellCastResolved",resultText,{castId:pending.id,casterId:caster.id,targetId:target.id,spellId:spell.id,roll,effect:effectResult,surgeUsed,surgePointsExpired:Math.max(0,(roll.surgePoints??0)-(surgeUsed?1:0))});
@@ -346,6 +360,7 @@ function counterSpell(state,payload) {
   if(!pending)return no("no-pending-spell","There is no spell available to counter.");
   if(pending.roll.outcome!=="success")return no("failed-cast-needs-no-counter","The pending spell has not succeeded; there is no successful effect to counter.");
   if(!state.encounter?.active)return no("counter-magic-requires-encounter","Counter-magic requires an active structured encounter.");
+  if(pending.spell.counterable===false)return no("spell-cannot-be-countered","The pending spell is explicitly protected from counter-magic.");
   const countererId=payload.countererId??state.activeCharacter.id,counterer=casterRecord(state,countererId),actor=findCombatant(state.encounter,countererId);
   if(!counterer||!actor||!actor.actions.reactionAvailable)return no("counter-reaction-unavailable","The counterer must be a present combatant with an available Reaction.");
   if(countererId===pending.casterId||(actor.kind===pending.casterKind))return no("cannot-counter-ally","Counter-magic cannot target an allied caster in this solo encounter.");
