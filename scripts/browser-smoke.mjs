@@ -201,7 +201,8 @@ async function main() {
     assert(!registrationState.error, "Service worker registration has no script error");
     await cdp.wait("(async()=>{const r=(await navigator.serviceWorker.getRegistrations())[0];return r?.active?.state==='activated'})()", "service worker activation", 20000);
     if (!await cdp.eval("!!navigator.serviceWorker.controller")) {
-      await cdp.send("Page.reload", { ignoreCache: true });
+      // A cache-busting hard reload can bypass the service worker; use a normal navigation here.
+      await cdp.send("Page.reload", {});
     }
     await cdp.wait("!!navigator.serviceWorker?.controller", "service worker page control", 15000);
     const sw = await cdp.eval(`(async()=>{const r=(await navigator.serviceWorker.getRegistrations())[0];return {
