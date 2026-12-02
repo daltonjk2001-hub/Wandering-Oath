@@ -58,7 +58,10 @@ async function runCommand(type, payload = {}) {
     const loaded = await service.load(selectedCampaignId).catch(() => null);
     if (loaded) { selectedState = loaded.state; selectedRevision = loaded.revision; }
     renderGame();
-  } finally { busy = false; }
+  } finally {
+    busy = false;
+    if (selectedState) renderGame();
+  }
 }
 
 function renderHome() {
@@ -110,7 +113,10 @@ function renderCreateCampaign() {
       await service.createCampaign(state);
       await loadCampaign(campaignId);
     } catch (error) { errorMessage=error.message; renderCreateCampaign(); }
-    finally { busy = false; }
+    finally {
+      busy = false;
+      if (selectedState) renderGame();
+    }
   });
 }
 
