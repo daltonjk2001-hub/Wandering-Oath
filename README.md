@@ -24,12 +24,12 @@ The browser test requires Chrome or Chromium. Set `CHROME_PATH` if its executabl
 ## Included now
 
 - Browser PWA shell with responsive solo play view, home/save list, campaign creation, chapter/scene lifecycle, player freeform actions with pre-declared stakes, journal, local Director fallback, and four-hour world-time advancement. Core ES modules are included in the service-worker precache for offline launch after installation.
-- Five starting archetype presets; exactly one PC per solo campaign, with NPCs kept in a separate autonomous roster. The presets are application bootstrap templates and still need a field-by-field reconciliation against the Stage 13 canonical character ledgers before being labeled exact canonical sheets.
+- Five canonical Stage 13 Early checkpoint archetypes (Vanguard, Scout, Scholar-Mage, Envoy, Field Medic), reconciled against all seven Attributes, all nineteen Skills, chosen/dormant Attribute Features, Rank 4 Skill Technique, Specializations, Tier I Ability, and itemized 12-AP setup ledger. Every solo campaign still has exactly one PC; NPCs stay in a separate autonomous roster.
 - Authoritative mixed-dice check resolution: Attribute Core Die + one Skill pool, die-face success/Surge rules, explicit impossible-target detection, one-below partial results only when declared, and persisted deterministic RNG stream.
 - Advancement AP awards, Attribute/Skill rank purchases with feature/technique choices at milestone ranks, and ability purchase/prerequisite checks.
 - Stage 21 ability engine as the single shared ability authority.
 - Stage 22 persistence service, IndexedDB campaign store, command receipts/fingerprints, revision checks, durable pending command outbox, and replay on startup.
-- Stage 20's original 64 fixtures and Stage 21/22 regression tests, plus application-level campaign tests and a real-Chrome browser smoke suite.
+- Stage 20's original 64 fixtures and Stage 21/22 regression tests, application-level campaign tests, a five-profile Stage 13 canonical seed fixture, and a real-Chrome browser smoke suite.
 - Design/rules documentation preserved under `docs/rules/`.
 
 ## Commands and persistence
@@ -61,7 +61,7 @@ docs/reports/              build, syntax and validation reports
 
 ## Verification
 
-- `npm run verify` runs the integrated Node test suite, the independent 64-case Stage 20/21 deterministic ability regression, and the production build. The latest Stage 23 run passed **109/109 Node tests**, **64/64 ability regression cases**, and the build.
+- `npm run verify` runs the integrated Node test suite, the independent 64-case Stage 20/21 deterministic ability regression, and the production build. The latest Stage 23 run passed **110/110 Node tests**, **64/64 ability regression cases**, and the build.
 - `npm run test:browser` runs **24 real-browser assertions** in headless Chrome, covering campaign creation, PC/solo structure, chapter start, a mixed-dice action, IndexedDB persistence, world-time advancement, reopen/hard reload, service-worker control, and offline shell restoration.
 
 See [the Stage 23 validation report](docs/reports/STAGE23_BROWSER_AND_SAVE_VALIDATION.md) and the [successful GitHub Actions run](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46818314101).
