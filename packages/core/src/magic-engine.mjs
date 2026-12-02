@@ -259,6 +259,21 @@ function grantMagicActionBenefit(state,spell,target,effect) {
  journal(state,"system",target.name+" gains one "+effect.bonusDie+" bonus die on their next "+effect.bonusSkill+" check this scene from "+spell.name+".",{benefitId:record.id,spellId:spell.id});
  return record;
 }
+function replaceActiveWards(state,target,newSpell) {
+ const active=(target.magicEffects??[]).filter(effect=>effect.type==="ward"&&effect.active!==false&&(effect.remainingRounds===null||effect.remainingRounds>0));
+ if(!active.length)return [];
+ const ids=new Set(active.map(effect=>effect.id));
+ target.magicEffects=(target.magicEffects??[]).filter(effect=>!ids.has(effect.id));
+ const entities=[state.activeCharacter,...(state.npcRoster??[])];
+ for(const entity of entities)if(entity.sustainedSpell&&ids.has(entity.sustainedSpell.effectId)){
+  entity.sustainedSpell=null;
+  syncActor(state,entity.id);
+ }
+ syncActor(state,target.id);
+ event(state,"MagicWardReplaced","An existing ward on "+target.name+" is replaced by "+newSpell.name+"; magical Guard effects do not stack.",{targetId:target.id,newSpellId:newSpell.id,replacedEffectIds:[...ids]});
+ journal(state,target.name+"'s previous ward is replaced by "+newSpell.name+"; only the newest ward applies.");
+ return [...ids];
+}
 function registerMagicRisk(state,caster,spell,trigger) {
  const magic=initializeMagicState(state),risk=evaluateMagicRisk(magic.settingProfile,spell,trigger);if(!risk)return null;
  const record={id:state.campaignId+":magic-risk:"+(magic.riskLedger.length+1),casterId:caster?.id??null,casterName:caster?.name??"Unknown caster",spellId:spell.id,spellName:spell.name,sceneId:state.scene?.id??null,createdAt:new Date().toISOString(),status:"open",...structuredClone(risk)};
@@ -358,10 +373,10 @@ function beginSpellCast(state,payload) {
     if(!wound||wound.severity==="Life-Threatening")return no("healing-target-no-longer-eligible","Choose an eligible active injury; this spell cannot treat Life-Threatening harm.");
   }
   const targetActor=combat?findCombatant(combat,targetId):null;
-  let defenseValue=0,defenseRoll=null,nextRng=state.rng.state,drawCount=0;
+  let defenseValue=0,defenseRoll=null,nextRng=state.rng.state,drawCount=0,wardPierceApplied=0;
   if(spell.effect.type==="damage") {
     if(!targetActor)return no("spell-target-not-in-encounter","A hostile target must be an active combatant.");
-    defenseValue=(targetActor.passiveGuard??0)+(targetActor.magicalGuardBonus??0);
+    const magicalGuard=targetActor.magicalGuardBonus??0;wardPierceApplied=Math.min(magicalGuard,spell.effect.wardPierce??0);defenseValue=(targetActor.passiveGuard??0)+magicalGuard-wardPierceApplied;
     if(payload.defenseMode==="active") {
       if(!targetActor.actions.reactionAvailable)return no("reaction-unavailable","The target has already spent its Reaction.");
       const defenseModifier=injuryModifierForSkill(targetActor.injuries,"Defense");
@@ -371,7 +386,7 @@ function beginSpellCast(state,payload) {
       if(!Number.isInteger(defenseRank))return no("defense-attribute-missing","The target has no valid Defense Attribute.");
       const defenseSkillDice=defenseModifier.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[defenseSkill]):undefined;
       defenseRoll=resolvePoolCheck({attributeRank:defenseRank,skillRank:defenseSkill,targetSuccesses:1,rngState:nextRng,skillDiceOverride:defenseSkillDice});
-      nextRng=defenseRoll.rngState;drawCount+=defenseRoll.rolls.length;defenseValue=defenseRoll.successes+(targetActor.magicalGuardBonus??0);
+      nextRng=defenseRoll.rngState;drawCount+=defenseRoll.rolls.length;defenseValue=defenseRoll.successes+(targetActor.magicalGuardBonus??0)-wardPierceApplied;
     }
   }
   const required=Math.max(spell.requiredSuccesses,spell.effect.type==="damage"?defenseValue+1:0);
@@ -439,12 +454,13 @@ function resolveSpellCast(state,payload) {
       injury=createInjuryRecord({id:injuryId,harm,bodyArea:"magical",tags:["magical"],affectedSkills:[],cause:spell.name,day:state.worldTime.day,sceneId:state.scene?.id??null});
       if(injury){target.injuries??=[];target.injuries.push(injury);defender.injuries=target.injuries;if(injury.severity==="Life-Threatening"){defender.incapacitated=true;defender.conscious=false;if(defender.kind==="pc")target.incapacitated=true;}}
     }
-    effectResult={type:"damage",partial,hit,margin,impact:effect.impact+impactSurge,impactBonus,harm,marginEnhancementsUsed:[...marginEnhancementsUsed],injuryId:injury?.id??null,injurySeverity:injury?.severity??null,armorProtectionIgnored:true};
-    state.encounter.combatLog.push({type:"spell",castId:pending.id,casterId:caster.id,casterName:caster.name,targetId:target.id,targetName:target.name,spellId:spell.id,spellName:spell.name,damageType:"magical",defenseValue:pending.defenseValue,defenseMode:pending.defenseMode,roll,hit,margin,harm,injuryId:injury?.id??null,surgeUsed,marginEnhancementsUsed:[...marginEnhancementsUsed],partial,armorProtectionIgnored:true});
+    effectResult={type:"damage",partial,hit,margin,impact:effect.impact+impactSurge,impactBonus,harm,wardPierceApplied,marginEnhancementsUsed:[...marginEnhancementsUsed],injuryId:injury?.id??null,injurySeverity:injury?.severity??null,armorProtectionIgnored:true};
+    state.encounter.combatLog.push({type:"spell",castId:pending.id,casterId:caster.id,casterName:caster.name,targetId:target.id,targetName:target.name,spellId:spell.id,spellName:spell.name,damageType:"magical",defenseValue:pending.defenseValue,defenseMode:pending.defenseMode,roll,hit,margin,harm,wardPierceApplied,injuryId:injury?.id??null,surgeUsed,marginEnhancementsUsed:[...marginEnhancementsUsed],partial,armorProtectionIgnored:true});
     if(injury?.severity==="Life-Threatening")journal(state,"system",target.name+" is incapacitated by a Life-Threatening magical injury.");
   } else if(effect.type==="ward") {
     const prior=spell.concentration?caster.sustainedSpell:null;
     if(prior)removeSustained(state,caster,"recast");
+    replaceActiveWards(state,target,spell);
     const effectId=pending.id+":effect";
     target.magicEffects??=[];
     const duration=spell.duration;
@@ -529,11 +545,12 @@ function counterSpell(state,payload) {
   if(!result.possible)return no("counter-magic-impossible","The counterer cannot match the spell's successes; no Reaction, Strain, or RNG is spent.");
   if(result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
   counterer.strain+=spell.strainCost;actor.actions.reactionAvailable=false;syncActor(state,countererId);
-  const cancelled=result.successes>=pending.roll.successes;
+  const counterBonus=spell.effect.counterBonus??0,effectiveSuccesses=result.successes+counterBonus;
+  const cancelled=effectiveSuccesses>=pending.roll.successes;
   if(cancelled)initializeMagicState(state).pendingCast=null;
-  event(state,cancelled?"SpellCountered":"SpellCounterFailed",counterer.name+(cancelled?" counters ":" fails to counter ")+pending.spell.name+".",{countererId,targetCasterId:pending.casterId,spellId:spell.id,targetSpellId:pending.spell.id,roll:result,strainPaid:spell.strainCost,cancelled});
-  journal(state,"roll","Counter-magic "+(cancelled?"succeeds":"fails")+" ("+result.successes+"/"+pending.roll.successes+"); "+spell.strainCost+" Strain is spent.",{rolls:result.rolls,successes:result.successes,targetSuccesses:pending.roll.successes});
-  return ok(cancelled?"spell-countered":"spell-counter-failed",cancelled?"The pending spell is cancelled.":"The counter fails; the pending spell remains available to resolve.",{cancelled,roll:result,strain:counterer.strain});
+  event(state,cancelled?"SpellCountered":"SpellCounterFailed",counterer.name+(cancelled?" counters ":" fails to counter ")+pending.spell.name+".",{countererId,targetCasterId:pending.casterId,spellId:spell.id,targetSpellId:pending.spell.id,roll:result,counterBonus,effectiveSuccesses,targetSuccesses:pending.roll.successes,strainPaid:spell.strainCost,cancelled});
+  journal(state,"roll","Counter-magic "+(cancelled?"succeeds":"fails")+" ("+result.successes+" rolled"+(counterBonus?" + "+counterBonus+" counter bonus":"")+"/"+pending.roll.successes+"); "+spell.strainCost+" Strain is spent.",{rolls:result.rolls,successes:result.successes,counterBonus,effectiveSuccesses,targetSuccesses:pending.roll.successes});
+  return ok(cancelled?"spell-countered":"spell-counter-failed",cancelled?"The pending spell is cancelled.":"The counter fails; the pending spell remains available to resolve.",{cancelled,roll:result,counterBonus,effectiveSuccesses,strain:counterer.strain});
 }
 
 function advanceRitualTime(state,hours) {
@@ -662,6 +679,7 @@ function completeSpellRitualStage(state,payload) {
   if(invocationMargin>=3&&spell.marginEnhancements?.exceptional==="extendDuration"){ritualDurationBonus+=1;ritualMarginEnhancements.push("extendDuration");}
   if(effect.type==="ward") {
     if(spell.concentration)removeSustained(state,caster,"new ritual ward");
+    replaceActiveWards(state,target,spell);
     const effectId=ritualId+":effect",remainingRounds=spell.duration.type==="rounds"?spell.duration.rounds+ritualDurationBonus:null;
     target.magicEffects??=[];
     target.magicEffects.push({id:effectId,type:"ward",sourceCasterId:caster.id,spellId:spell.id,spellName:spell.name,targetId:target.id,guardBonus:effect.guardBonus,remainingRounds,durationType:spell.duration.type,active:true,concentration:spell.concentration});
