@@ -769,7 +769,7 @@ test("Stage 28 catalogue contains exactly one validated spell per grade in all e
     assert.ok(spell.rangeBands.length>0,spell.id+" has a range declaration.");
     assert.ok(Array.isArray(spell.components),spell.id+" has explicit components.");
     assert.equal(typeof spell.counterable,"boolean",spell.id+" declares counterability.");
-    assert.equal(spell.strainCost,spell.grade,spell.id+" uses the finalized default Grade-to-Strain cost.");
+    assert.equal(spell.strainCost,spell.id==="spellbreak"?1:spell.grade,spell.id+" uses its defined Grade-based Strain cost (with the Stage 26 counter-reaction exception).");
     assert.equal(spell.requiredSuccesses,spell.grade,spell.id+" uses its Grade success target.");
     assert.ok(traditionFor(spell.tradition).effectTypes.includes(spell.effect.type),spell.id+" respects tradition effect limits.");
     if(spell.grade>=4)assert.ok(spell.permission?.details,spell.id+" records its high-grade permission.");
@@ -825,7 +825,7 @@ test("Utility spells grant one matching Skill die, preserve it on unrelated chec
   const benefit=saved.magicState.actionBenefits.find(row=>row.status==="available");
   assert.equal(benefit.skill,"Navigation");
   assert.equal(benefit.bonusDie,"d6");
-  const unrelated=await service.dispatch(campaignId,"resolveAction",{action:"I inspect the carved marker for signs of tampering.",stakes:"The trail may be misread.",check:{attribute:"Intellect",skill:"Investigation",difficulty:"moderate"}});
+  const unrelated=await service.dispatch(campaignId,"submitPlayerAction",{action:"I inspect the carved marker for signs of tampering.",stakes:"The trail may be misread.",check:{attribute:"Intellect",skill:"Investigation",difficulty:"moderate"}});
   assert.equal(unrelated.code,"action-resolved");
   assert.equal(unrelated.check.magicBenefit,null);
   saved=await load(service,campaignId);
@@ -853,7 +853,14 @@ test("A one-below utility spell result grants only its defined d4 benefit",async
 });
 
 test("A later utility spell replaces the earlier unused benefit and scene transition expires it",async()=>{
-  const seed=successSeed(5,6,1);
+  let seed=1,matched=false;
+  for(;seed<200000;seed++) {
+    const first=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:1,rngState:seed});
+    if(first.successes<1)continue;
+    const second=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:2,rngState:first.rngState});
+    if(second.successes>=2){matched=true;break;}
+  }
+  assert.equal(matched,true);
   const {campaignId,service,pcId}=await newMagicCampaign({seed,ap:60,spellcasting:6,strictMagic:true});
   await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
   await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"divination"});
@@ -948,7 +955,8 @@ test("Warding and utility combinations preserve one sustained ward and one non-s
   await service.dispatch(campaignId,"learnSpell",{spellId:"whisper_of_direction",sourceType:"mentor",sourceQuality:"common",acquisition:"A diviner taught the route omen."});
   await service.dispatch(campaignId,"learnSpell",{spellId:"echo_of_evidence",sourceType:"mentor",sourceQuality:"common",acquisition:"A diviner taught the evidence reading."});
   for(const spellId of ["aegis_ward","hearthveil"]) {
-    const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId,targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The protective ward may fail."});
+    const spell=CORE_SPELL_LIBRARY.find(row=>row.id===spellId);
+    const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId,targetId:pcId,availableComponents:spell.components,stakes:"The protective ward may fail."});
     assert.equal(begun.allowed,true,begun.message);
     await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
   }
