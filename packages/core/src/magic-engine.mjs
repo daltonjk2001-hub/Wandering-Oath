@@ -465,7 +465,7 @@ function beginSpellRitual(state,payload) {
   magic.ritualRecords[ritualId]={
     id:ritualId,casterId:caster.id,spellId:spell.id,spell:structuredClone(spell),
     targetId:targetCheck.targetId,injuryId:payload.injuryId??null,stakes:payload.stakes.trim(),
-    ritual,progressHours:0,status:"active",startedAt:new Date().toISOString(),
+    ritual,progressHours:0,materialCostsSpent:0,status:"active",startedAt:new Date().toISOString(),
   };
   magic.pendingRitualId=ritualId;
   event(state,"SpellRitualBegun",caster.name+" begins the solo ritual "+spell.name+".",{ritualId,casterId:caster.id,spellId:spell.id,strainPaid:spell.strainCost,strain:caster.strain,ritualPlan:ritual});
@@ -517,8 +517,9 @@ function completeSpellRitualStage(state,payload) {
   }
   const progress=recordCompletedRitualStage(state.abilityState,ritualId,stage);
   if(!progress.allowed)return no(progress.code,progress.message,progress);
-  event(state,"SpellRitualStageCompleted",record.spell.name+" completes its "+stage+" stage.",{ritualId,stage,roll,progressHours:record.progressHours});
-  journal(state,roll?"roll":"system",record.spell.name+" completes ritual stage "+stage+". Time spent: "+hours+" hour(s).",{ritualId,stage,roll,progressHours:record.progressHours});
+  if(stage==="preparation"&&record.ritual.materialCosts>0)record.materialCostsSpent+=record.ritual.materialCosts;
+  event(state,"SpellRitualStageCompleted",record.spell.name+" completes its "+stage+" stage.",{ritualId,stage,roll,progressHours:record.progressHours,materialCostsSpent:stage==="preparation"?record.ritual.materialCosts:0,totalMaterialCostsSpent:record.materialCostsSpent});
+  journal(state,roll?"roll":"system",record.spell.name+" completes ritual stage "+stage+". Time spent: "+hours+" hour(s)."+(stage==="preparation"&&record.ritual.materialCosts>0?" Recorded material cost: "+record.ritual.materialCosts+" units.":""),{ritualId,stage,roll,progressHours:record.progressHours,materialCostsSpent:record.materialCostsSpent});
   if(stage!=="resolution")return ok("spell-ritual-stage-completed","Ritual stage "+stage+" is complete. Protect its checkpoint or begin the next stage.",{ritualId,stage,checkpointWindowOpen:true,nextStage:instance.stageOrder[instance.currentStageIndex+1]??null,progressHours:record.progressHours});
   // Repeated stages after an interruption consume additional time; they do not invalidate the ritual.
   const target=casterRecord(state,record.targetId);
@@ -613,8 +614,8 @@ function abandonSpellRitual(state,payload) {
   if(!safeText(payload.reason,300))return no("ritual-abandon-reason-required","Record why the ritual is being abandoned.");
   endRitualInstance(state.abilityState,ritualId);magic.pendingRitualId=null;
   record.status="abandoned";record.completedAt=new Date().toISOString();
-  event(state,"SpellRitualAbandoned",record.spell.name+" ritual is abandoned.",{ritualId,reason:payload.reason.trim(),strainPaid:record.spell.strainCost});
-  journal(state,"system",record.spell.name+" ritual is abandoned: "+payload.reason.trim()+". Spent time and Strain are not refunded.");
+  event(state,"SpellRitualAbandoned",record.spell.name+" ritual is abandoned.",{ritualId,reason:payload.reason.trim(),strainPaid:record.spell.strainCost,materialCostsSpent:record.materialCostsSpent??0,progressHours:record.progressHours});
+  journal(state,"system",record.spell.name+" ritual is abandoned: "+payload.reason.trim()+". Spent time, recorded materials, and Strain are not refunded.");
   return ok("spell-ritual-abandoned","Ritual abandoned; time and Strain are not refunded.");
 }
 
