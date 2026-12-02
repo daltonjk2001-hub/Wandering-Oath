@@ -461,11 +461,6 @@ function bindGameEvents() {
   });
   document.getElementById("note-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("addJournalNote", { text:d.get("text") }); });
   document.getElementById("milestone-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("markMilestone", { description:d.get("description"), confirmed:d.has("confirmed") }); });
-  document.getElementById("prepare-travel")?.addEventListener("click", () => runCommand("prepareTravelLeg", { supplyUnits: [
-    { id:`${selectedCampaignId}:supply:water`, ownerId:selectedState.activeCharacter.id, category:"ordinary", currentUse:"drink", compatibleUses:["drink","wash"], accessible:true, status:"available", committed:false },
-    { id:`${selectedCampaignId}:supply:lamp-oil`, ownerId:selectedState.activeCharacter.id, category:"ordinary", currentUse:"light", compatibleUses:["light","equipment-maintenance"], accessible:true, status:"available", committed:false },
-  ] }));
-  document.getElementById("start-travel")?.addEventListener("click", () => runCommand("markTravelLegStarted"));
   document.getElementById("inventory-add-form")?.addEventListener("submit",event=>{event.preventDefault();const d=new FormData(event.currentTarget);runCommand("addInventoryItem",{itemId:crypto.randomUUID(),name:d.get("name"),category:d.get("category"),bulk:Number(d.get("bulk")),quantity:Number(d.get("quantity")),quality:d.get("quality"),description:d.get("description"),equipped:d.has("equipped")});});
   document.querySelectorAll("[data-consume-item]")?.forEach(button=>button.addEventListener("click",()=>runCommand("consumeInventoryItem",{itemId:button.dataset.consumeItem,quantity:1,operationId:crypto.randomUUID()})));
   document.getElementById("currency-form")?.addEventListener("submit",event=>{event.preventDefault();const d=new FormData(event.currentTarget);runCommand("adjustCurrency",{delta:Number(d.get("delta")),reason:d.get("reason"),operationId:crypto.randomUUID()});});

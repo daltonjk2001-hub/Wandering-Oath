@@ -595,16 +595,22 @@ function takeRest(state,payload) {
   if(payload.safe!==true||payload.uninterrupted!==true)return no("safe-uninterrupted-rest-required","This recovery requires safe, uninterrupted rest.");
   const dayAtStart=state.worldTime.day,foodSource=payload.foodSource??"settlement";
   if(hours>=8&&!["carried","settlement","none"].includes(foodSource))return no("invalid-rest-provision-source","Choose carried, settlement, or no provisions.");
+  let carriedProvisionCount=0;
   if(hours>=8&&foodSource==="carried"){
-    const count=state.travel?.activeLeg&&["in-progress","paused"].includes(state.travel.activeLeg.status)?state.travel.activeLeg.travelerCount:1;
-    if(resources.expeditionSupplies.food<count||resources.expeditionSupplies.water<count)return no("rest-provisions-insufficient","A carried-provision Long Rest requires one food and one water per traveler.");
-    resources.expeditionSupplies.food-=count;resources.expeditionSupplies.water-=count;
+    carriedProvisionCount=state.travel?.activeLeg&&["in-progress","paused"].includes(state.travel.activeLeg.status)?state.travel.activeLeg.travelerCount:1;
+    if(resources.expeditionSupplies.food<carriedProvisionCount||resources.expeditionSupplies.water<carriedProvisionCount)return no("rest-provisions-insufficient","A carried-provision Long Rest requires one food and one water per traveler.");
   }
   const magicResult=reduceMagicCommand(state,"recoverStrain",{casterId:state.activeCharacter.id,hours:Math.min(hours,8),quiet:true,uninterrupted:true,safeLongRest:hours>=8});
   if(!magicResult.allowed)return magicResult;
+  if(carriedProvisionCount>0){
+    resources.expeditionSupplies.food-=carriedProvisionCount;
+    resources.expeditionSupplies.water-=carriedProvisionCount;
+    pushEvent(state,"RestProvisionsConsumed","Carried provisions are consumed for the Long Rest.",{food:carriedProvisionCount,water:carriedProvisionCount,restId});
+  }
   const extraHours=hours-8,extraTime=extraHours>0?advanceResourceHours(state,extraHours):null;
   const adequatelyProvisioned=hours<8||foodSource!=="none";
   const injuryRecovery=hours>=8&&payload.basicCare===true&&adequatelyProvisioned?addRestRecoveryAfterTime(state,dayAtStart):[];
+  if(injuryRecovery.some(row=>row.healed))syncPcIncapacitation(state);
   const fatigue=resources.fatigue;let fatigueCleared=false;
   if(adequatelyProvisioned&&((fatigue.level==="fatigued"&&hours>=8)||(fatigue.level==="exhausted"&&hours>=24))){
     fatigue.level="none";fatigue.cause=null;fatigue.updatedAt=new Date().toISOString();fatigueCleared=true;
