@@ -167,6 +167,8 @@ test("Stage 29 compares low, medium, and high damage progression across all five
       });
       assert.equal(begun.allowed,true,archetype+" Grade "+entry.grade+": "+begun.message);
       assert.equal(begun.strain,entry.grade,"Stage 29 preserves Grade-based Strain payment.");
+      assert.equal(begun.gradeMasteryApplied,entry.grade===5?1:0,"Rank 6 mastery lowers only Grade V spell difficulty.");
+      assert.equal(begun.roll.targetSuccesses,entry.grade===5?4:entry.grade,"Grade V mastery improves reliability without changing Grade I–III targets.");
       const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
       const state=await load(service,campaignId);
       assert.equal(state.activeCharacter.skills.Spellcasting,6);
@@ -338,7 +340,7 @@ test("Worldbreaker Beam reduces its success threshold against a high-grade magic
     const initiative=createInitiative([pcCombat,npcCombat],normalizeSeed(candidate));
     const ward=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:5,rngState:initiative.rngState});
     if(ward.outcome!=="success")continue;
-    const beam=resolvePoolCheck({attributeRank:pcAttributes.Resolve,skillRank:6,targetSuccesses:3,rngState:ward.rngState});
+    const beam=resolvePoolCheck({attributeRank:pcAttributes.Resolve,skillRank:6,targetSuccesses:2,rngState:ward.rngState});
     if(beam.outcome==="success"){seed=candidate;break;}
   }
   assert.ok(seed,"A deterministic ward / ward-piercing success seed should exist.");
@@ -366,7 +368,7 @@ test("Worldbreaker Beam reduces its success threshold against a high-grade magic
     stakes:"The beam must pierce the hostile bastion or fail against its layered protection.",
   });
   assert.equal(begun.allowed,true,begun.message);
-  assert.equal(begun.roll.targetSuccesses,3,"Ward Pierce 2 reduces the Grade V target from five successes to three against Guard +3.");
+  assert.equal(begun.roll.targetSuccesses,2,"Ward Pierce 2 plus Rank 6 Grade V mastery reduce the target from five to two against Guard +3.");
   const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
   assert.equal(resolved.code,"spell-cast-resolved");
   assert.equal(resolved.effect.wardPierceApplied,2);
