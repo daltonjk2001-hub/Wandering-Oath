@@ -532,7 +532,7 @@ function beginSpellRitual(state,payload) {
   if(!spell||!knows(caster,spell.id))return no("spell-not-known","The character has not learned this ritual spell.");
   if(spell.actionTime!=="ritual"||!spell.ritualPlan)return no("ritual-plan-required","This spell does not define a complete ritual plan.");
   if(!pcHasTradition(state,caster,spell))return no("magic-tradition-not-unlocked","The caster lacks access to this spell tradition.");
-  const setting=settingAccess(state,spell,payload);if(!setting.allowed)return no(setting.code,setting.message);
+  const setting=settingAccess(state,spell,payload,null,caster);if(!setting.allowed)return no(setting.code,setting.message);
   const permission=permissionFor(caster,spell,payload);if(!permission.allowed)return no(permission.code,permission.message);
   const missing=missingComponents(spell,payload.availableComponents);
   if(missing.length)return no("spell-components-missing","Required ritual components are unavailable: "+missing.join(", ")+".",{missingComponents:missing});
