@@ -1,4 +1,5 @@
 import { createCampaignState, ARCHETYPES } from "/packages/core/src/campaign-state.mjs";
+import { CORE_SPELL_LIBRARY } from "/packages/core/src/magic.mjs";
 import { RpgCommandService } from "/packages/core/src/command-service.mjs";
 import { IndexedDbCampaignStore } from "/packages/persistence/src/indexeddb-campaign-store.mjs";
 import {
@@ -197,7 +198,7 @@ function renderCombatPanel(state) {
 
 
 function renderMagicPanel(state) {
-  const pc=state.activeCharacter, library=state.magicState?.spellLibrary??[];
+  const pc=state.activeCharacter, library=state.magicState?.spellLibrary??CORE_SPELL_LIBRARY;
   const active=state.encounter?.active?state.encounter.participants.find(row=>row.id===state.encounter.activeActorId):null;
   const casterId=active?.id??pc.id;
   const caster=casterId===pc.id?pc:state.npcRoster.find(row=>row.id===casterId);
