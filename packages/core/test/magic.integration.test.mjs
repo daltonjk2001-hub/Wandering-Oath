@@ -633,21 +633,26 @@ test("A tradition must be purchased before learning a spell and individual spell
   assert.equal(saved.activeCharacter.ap,6);
 });
 
-test("Spellcasting rank gates Grade I–V learning without spending AP on a rejected purchase",async()=>{
-  const {campaignId,service}=await newMagicCampaign({ap:20,spellcasting:1,strictMagic:true});
+test("Spellcasting rank gates each Grade I–V catalogue purchase without spending AP on rejection",async()=>{
+  const {campaignId,service}=await newMagicCampaign({ap:40,spellcasting:1,strictMagic:true});
+  await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
   await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"warding"});
-  const grade2={
-    id:"grade_two_ward",name:"Grade Two Ward",tradition:"Warding",grade:2,actionTime:"main",
-    rangeBands:["Engaged"],targetRule:"self",effect:{type:"ward",guardBonus:1},
-    duration:{type:"rounds",rounds:1},strainCost:1,components:["verbal"],
-    concentration:false,counterable:true,surgeOptions:[],
-  };
-  assert.equal((await service.dispatch(campaignId,"defineSpell",{spell:grade2})).allowed,true);
-  const before=(await load(service,campaignId)).activeCharacter.ap;
-  const rejected=await service.dispatch(campaignId,"learnSpell",{spellId:"grade_two_ward",acquisition:"A formal lesson.",sourceType:"mentor",sourceQuality:"rare"});
-  assert.equal(rejected.code,"spellcasting-rank-insufficient");
-  assert.equal(rejected.requiredRank,2);
-  assert.equal((await load(service,campaignId)).activeCharacter.ap,before);
+  const gradeOne=await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"A formal lesson.",sourceType:"mentor",sourceQuality:"common"});
+  assert.equal(gradeOne.code,"spell-learned","Spellcasting Rank 1 can learn a Grade I spell.");
+  const cases=[
+    {grade:2,spellId:"hearthveil",requiredRank:2},
+    {grade:3,spellId:"sanctuary_sigil",requiredRank:3},
+    {grade:4,spellId:"citadel_rite",requiredRank:5},
+    {grade:5,spellId:"unbroken_bastion",requiredRank:6},
+  ];
+  for(const row of cases) {
+    const before=(await load(service,campaignId)).activeCharacter.ap;
+    const rejected=await service.dispatch(campaignId,"learnSpell",{spellId:row.spellId,acquisition:"A formal lesson for Grade "+row.grade+".",sourceType:"mentor",sourceQuality:"common",authorityRecord:"The open campaign permits this high-grade source."});
+    assert.equal(rejected.code,"spellcasting-rank-insufficient","Grade "+row.grade+" must be blocked below its prerequisite.");
+    assert.equal(rejected.requiredRank,row.requiredRank);
+    assert.equal(rejected.currentRank,1);
+    assert.equal((await load(service,campaignId)).activeCharacter.ap,before,"A rejected Grade "+row.grade+" purchase spends no AP.");
+  }
 });
 
 test("Setting-level visibility, source scarcity, licensing, and forbidden exceptions are enforced",async()=>{
@@ -768,6 +773,8 @@ test("Stage 28 catalogue contains exactly one validated spell per grade in all e
     assert.equal(result.valid,true,spell.id+": "+result.errors.join("; "));
     assert.ok(spell.rangeBands.length>0,spell.id+" has a range declaration.");
     assert.ok(Array.isArray(spell.components),spell.id+" has explicit components.");
+    assert.equal(Object.hasOwn(result.spell,"partialEffect"),true,spell.id+" normalizes an explicit partial-effect policy (a bounded effect or null).");
+    assert.equal(typeof result.spell.partialResult,"boolean",spell.id+" explicitly records whether a one-below result is supported.");
     assert.equal(typeof spell.counterable,"boolean",spell.id+" declares counterability.");
     assert.equal(spell.strainCost,spell.id==="spellbreak"?1:spell.grade,spell.id+" uses its defined Grade-based Strain cost (with the Stage 26 counter-reaction exception).");
     assert.equal(spell.requiredSuccesses,spell.grade,spell.id+" uses its Grade success target.");
