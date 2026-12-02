@@ -106,6 +106,30 @@ export function normalizeSpellDefinition(input) {
     else if (effectType === "utility" && (partialEffect.type !== "utility" || !textOk(partialEffect.description,500))) throw new RangeError("A partial utility result must define its limited effect.");
     else if (effectType === "counter") throw new RangeError("Counter-magic cannot define a partial cancellation unless a dedicated counter ability is authored.");
   }
+  let ritualPlan = null;
+  if (actionTime === "ritual") {
+    const plan=input.ritualPlan;
+    if(!plan||typeof plan!=="object"||Array.isArray(plan))throw new TypeError("Ritual spells require an explicit solo ritual plan.");
+    const expectedStages=["research","preparation","invocation","resolution"];
+    if(plan.singleCasterEligible!==true||!Array.isArray(plan.stages)||plan.stages.join("|")!==expectedStages.join("|"))throw new TypeError("Solo ritual stages must be explicitly ordered: research, preparation, invocation, resolution.");
+    if(!Number.isInteger(plan.durationHours)||plan.durationHours<1||plan.durationHours>72)throw new RangeError("Ritual duration must be 1–72 hours.");
+    if(!plan.stageHours||typeof plan.stageHours!=="object"||expectedStages.some(stage=>!Number.isInteger(plan.stageHours[stage])||plan.stageHours[stage]<0)||expectedStages.reduce((sum,stage)=>sum+plan.stageHours[stage],0)!==plan.durationHours)throw new TypeError("Ritual stageHours must allocate the full duration across all four stages.");
+    if(!Number.isInteger(plan.materialCosts)||plan.materialCosts<0||plan.materialCosts>1000)throw new RangeError("Ritual materialCosts must be an explicit amount from 0 to 1000.");
+    if(!Array.isArray(plan.qualifyingInterruptionTags)||plan.qualifyingInterruptionTags.length===0||!plan.stageLossByTag||typeof plan.stageLossByTag!=="object")throw new TypeError("Ritual interruption tags and stage-loss metadata are required.");
+    const eligible=plan.qualifyingInterruptionTags.some(tag=>Array.isArray(plan.stageLossByTag[tag])&&plan.stageLossByTag[tag].some(stage=>expectedStages.includes(stage)));
+    if(!eligible)throw new TypeError("At least one qualifying ritual interruption must name a stage that can be lost.");
+    if(!textOk(plan.failureConsequences,500))throw new TypeError("Ritual failure consequences must be explicitly described.");
+    if(effectType==="damage"||effectType==="counter")throw new RangeError("The current solo ritual slice supports warding, healing, and utility effects; hostile damage and counter-magic use encounter actions.");
+    ritualPlan={
+      singleCasterEligible:true,stages:[...expectedStages],durationHours:plan.durationHours,
+      stageHours:{...plan.stageHours},materialCosts:plan.materialCosts,
+      qualifyingInterruptionTags:[...new Set(plan.qualifyingInterruptionTags)],
+      stageLossByTag:structuredClone(plan.stageLossByTag),
+      failureConsequences:plan.failureConsequences.trim(),
+    };
+  } else if(input.ritualPlan!=null) {
+    throw new TypeError("ritualPlan is valid only when actionTime is ritual.");
+  }
   const permission = input.permission == null ? null : structuredClone(input.permission);
   if (grade >= 4) {
     if (!permission || !SPELL_PERMISSION_KINDS.includes(permission.kind) || !textOk(permission.details,300)) {
@@ -118,7 +142,7 @@ export function normalizeSpellDefinition(input) {
     grade, requiredSuccesses, actionTime, rangeBands, targetRule,
     area:textOk(input.area,200)?input.area.trim():null,
     effect:{...effect,description:textOk(effect.description,500)?effect.description.trim():"A defined magical effect."},
-    duration, strainCost, components, concentration, counterable:input.counterable,
+    duration, strainCost, components, concentration, counterable:input.counterable, ritualPlan,
     surgeOptions, partialEffect, permission,
     attribute:["Intellect","Presence","Resolve","Awareness"].includes(input.attribute)?input.attribute:"Intellect",
     partialResult:Boolean(partialEffect),
