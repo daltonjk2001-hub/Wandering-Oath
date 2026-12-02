@@ -2,7 +2,8 @@
 
 **Implementation branch:** `stage-29-spell-balance`  
 **Baseline:** Stage 28 merged to `main` at `5670abf3309904dee6357a7261a36a9fa70e8ad1`  
-**Status at report creation:** Balance implementation and automated playtest suite are on this feature branch. Final merge is pending.  
+**Status:** COMPLETE — PR #5 was merged into `main` on 2026-12-02.  
+**Merge commit:** `c657bafa50abc8df4e8527da0cd7b470e9601a7c`.  
 **Scope:** Automated deterministic campaign simulations only; no human playtesting is claimed.
 
 ## 1. Test method and coverage
