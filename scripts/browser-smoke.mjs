@@ -299,7 +299,7 @@ async function main() {
       await devtools.waitFor(`!!navigator.serviceWorker?.controller`, "service worker control after first reload", 20000).catch(async secondError => {
         const diagnostic = await devtools.evaluate(`(async()=>{
           const regs = await navigator.serviceWorker?.getRegistrations?.().catch(error=>[]);
-          const cacheNames = await caches.keys().catch(error=>[`ERROR: ${error.message}`]);
+          const cacheNames = await caches.keys().catch(error=>["ERROR: " + error.message]);
           return {
             secureContext: isSecureContext,
             serviceWorkerSupported: "serviceWorker" in navigator,
