@@ -282,12 +282,12 @@ test("A new ward replaces a prior concentration ward after an out-of-combat rest
   assert.ok(seed>0);
 });
 
-test("Grade III counter-magic gains a real advantage against the same magical opponent compared with Grade I",async()=>{
+test("Grade I–V counter-magic scales its reliability against the same magical opponent",async()=>{
   const rows=[];
   for(const archetype of BUILDS) {
     const seed=counterSeedForBuild(archetype);
     const outcomes=[];
-    for(const spellId of ["sever_thread","null_weave"]) {
+    for(const spellId of ["sever_thread","null_weave","grand_counterseal","absolute_censure"]) {
       const {campaignId,service,pcId}=await newCampaign(archetype,seed,6);
       const counterSpell=await unlockAndLearn(service,campaignId,"counter-magic",spellId);
       const npcId=await addOpponent(service,campaignId,{
@@ -309,6 +309,8 @@ test("Grade III counter-magic gains a real advantage against the same magical op
       });
       const saved=await load(service,campaignId);
       outcomes.push({spellId,code:counter.code,strain:saved.activeCharacter.strain,bonus:counter.counterBonus??0});
+      assert.equal(saved.activeCharacter.strain,counterSpell.grade,"Counter reaction commits the spell Grade Strain cost.");
+      assert.equal(counter.counterBonus,counterSpell.effect.counterBonus,"Counter bonus is defined by the Grade-specific catalogue entry.");
       if(spellId==="sever_thread") {
         assert.equal(counter.code,"spell-counter-failed",archetype+" Grade I should miss this seeded contest by one.");
         assert.ok(saved.magicState.pendingCast,"A failed counter leaves the successful hostile spell pending.");
@@ -316,7 +318,7 @@ test("Grade III counter-magic gains a real advantage against the same magical op
         assert.equal(resolved.code,"spell-cast-resolved");
         assert.ok((await load(service,campaignId)).activeCharacter.injuries.length>0,"The non-countered hostile magical attack has an actual consequence.");
       } else {
-        assert.equal(counter.code,"spell-countered",archetype+" Grade III's defined counter bonus should close the same one-success gap.");
+        assert.equal(counter.code,"spell-countered",archetype+" "+counterSpell.name+" Grade "+counterSpell.grade+" should close the same one-success gap.");
         assert.equal(saved.magicState.pendingCast,null);
         assert.equal(saved.activeCharacter.injuries.length,0);
       }
