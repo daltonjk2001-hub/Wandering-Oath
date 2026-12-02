@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - "ai-dungeon-master-rpg-source-v0.1.0.zip"
+      - ".import-source-retry"
 permissions:
   contents: write
 jobs:
@@ -26,6 +27,10 @@ jobs:
           unzip -q ai-dungeon-master-rpg-source-v0.1.0.zip -d /tmp/app-source
           test -f /tmp/app-source/ai-dungeon-master-rpg/package.json
           cp -a /tmp/app-source/ai-dungeon-master-rpg/. .
+          if [ -f .github/workflows/verify.yml ]; then
+            mkdir -p docs/ci
+            mv .github/workflows/verify.yml docs/ci/verify.yml
+          fi
           rm -f ai-dungeon-master-rpg-source-v0.1.0.zip
       - name: Run integrated verification
         run: |
