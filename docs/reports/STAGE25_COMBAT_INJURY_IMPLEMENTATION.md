@@ -49,3 +49,7 @@ The command layer now prevents a number of invalid or exploitable transitions: p
 This is the first executable PC-versus-NPC combat slice, not the entire combat chapter. NPC-versus-NPC resolution, full party/group combat, tactical-map movement, grappling/shoving/disarming/assisting/readying, Main-for-extra-Move trade, and the complete published weapon/maneuver catalogue are not implemented. Injury tags are stored, and the severity/affected-Skill effects above execute, but every possible tag-specific effect and complication is not yet automated. The local deterministic Director remains in place; spellcasting, magic damage, and spell/Strain interactions are a separate Stage 26 integration. The Life-Threatening clock records terminal/fatal risk; it does not silently decide a character's death.
 
 The existing dice probabilities, die-face rules, pool structure, Surge rules, and AP cost ladder were not changed.
+
+## Repository import verification — December 2, 2026
+
+The Stage 25 archive was uploaded, checksum-verified, expanded into the repository, and committed to main. The GitHub importer ran npm run verify against the expanded Stage 25 source and reported **128/128 integrated Node tests passed, 64/64 ability regression cases passed, and the production build passed**. The separate real-Chrome browser run against the imported commit remains the outstanding validation gate.
