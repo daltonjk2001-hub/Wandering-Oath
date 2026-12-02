@@ -4,7 +4,7 @@ import { createTravelState } from "../../abilities/src/ability-engine.mjs";
 
 const SUPPLY_TYPES=["food","water","fuel","medicine"];
 const ITEM_CATEGORIES=["weapon","armor","tool","ammunition","consumable","gear","material","treasure","other"];
-const PHYSICAL_SKILLS=new Set(["Athletics","Melee Weapons","Ranged Weapons","Survival","Tracking","Stealth","Animal Handling"]);
+const PHYSICAL_SKILLS=new Set(["Athletics","Defense","Melee Weapons","Ranged Weapons","Survival","Tracking","Stealth","Animal Handling"]);
 const safeText=(v,n=240)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
 const ok=(code,message,extra={})=>({allowed:true,code,message,...extra});
 const no=(code,message,extra={})=>({allowed:false,code,message,...extra});
@@ -30,7 +30,8 @@ export function inventorySummary(state,ownerId=state.activeCharacter.id){
  return {ownerId,ownerName:owner.name,items,currency:inv.currency,bulk,capacity,overage,encumbrance:overage===0?"none":overage<=3?"burdened":"overloaded"};
 }
 export function resourceCheckModifier(state,skill,payload={}){
- const inv=inventorySummary(state),fatigue=initializeResourceState(state).fatigue;
+ const r=initializeResourceState(state),ownerId=payload.ownerId??state.activeCharacter.id;
+ const inv=inventorySummary(state,ownerId),fatigue=r.fatigueByOwner[ownerId]??(ownerId===state.activeCharacter.id?r.fatigue:{level:"none"});
  const physical=PHYSICAL_SKILLS.has(skill),movement=payload.movementCheck===true||skill==="Athletics"||skill==="Stealth";
  const burdened=inv?.encumbrance==="burdened"&&(skill==="Athletics"||skill==="Stealth")&&movement;
  const overloaded=inv?.encumbrance==="overloaded"&&physical&&(movement||payload.strenuous===true);
@@ -49,9 +50,9 @@ export function advanceResourceHours(state,hours){
  state.worldTime.watch=Math.floor(state.worldTime.hour/4)+1;
  return {from,to:structuredClone(state.worldTime),daysAdvanced:state.worldTime.day-day};
 }
-function setFatigue(state,level,cause){
- const f=initializeResourceState(state).fatigue,rank={none:0,fatigued:1,exhausted:2};
- if(rank[level]>rank[f.level]){f.level=level;f.cause=cause;f.updatedAt=new Date().toISOString();event(state,"FatigueChanged","Travel hardship causes "+level+".",{level,cause});journal(state,"system","Condition recorded: "+level+". "+cause,{level});}
+function setFatigue(state,level,cause,ownerId=state.activeCharacter.id){
+ const r=initializeResourceState(state),f=r.fatigueByOwner[ownerId]??{level:"none",cause:null,updatedAt:null},rank={none:0,fatigued:1,exhausted:2};
+ if(rank[level]>rank[f.level]){f.level=level;f.cause=cause;f.updatedAt=new Date().toISOString();r.fatigueByOwner[ownerId]=f;if(ownerId===state.activeCharacter.id)r.fatigue=structuredClone(f);event(state,"FatigueChanged","Travel hardship causes "+level+".",{ownerId,level,cause});journal(state,"system","Condition recorded: "+level+". "+cause,{ownerId,level});}
 }
 function addInventoryItem(state,p){
  const r=initializeResourceState(state),ownerId=p.ownerId??state.activeCharacter.id,owner=ownerFor(state,ownerId);
@@ -65,6 +66,18 @@ function addInventoryItem(state,p){
  event(state,"InventoryItemAdded",item.name+" added to "+owner.name+"'s inventory.",{ownerId,item,bulk:summary.bulk,capacity:summary.capacity,encumbrance:summary.encumbrance});
  journal(state,"system",item.quantity+" × "+item.name+" added ("+item.bulk+" Bulk each).",{ownerId,itemId:item.id});
  return ok("inventory-item-added","Inventory item recorded.",{item,inventory:summary});
+}
+function setInventoryItemEquipped(state,p){
+ const r=initializeResourceState(state),ownerId=p.ownerId??state.activeCharacter.id,owner=ownerFor(state,ownerId);
+ if(!owner)return no("inventory-owner-not-found","The inventory owner is not present.");
+ if(typeof p.equipped!=="boolean"||!safeText(p.itemId,120))return no("invalid-equipment-state","Choose an item and whether it should be equipped.");
+ const inv=r.inventories[ownerId],item=inv.items.find(x=>x.id===p.itemId);
+ if(!item||!["weapon","armor","tool","gear"].includes(item.category))return no("equipment-item-not-found","Only recorded weapons, armor, tools, and gear can be equipped.");
+ if(item.equipped===p.equipped)return ok("equipment-state-unchanged","The item already has the requested equipment state.",{item});
+ item.equipped=p.equipped;item.equippedAt=new Date().toISOString();
+ event(state,"InventoryEquipmentChanged",item.name+(p.equipped?" equipped.":" unequipped."),{ownerId,itemId:item.id,equipped:p.equipped});
+ journal(state,"system",item.name+(p.equipped?" equipped.":" unequipped."),{ownerId,itemId:item.id});
+ return ok("equipment-state-updated","Equipment state saved.",{item});
 }
 function consumeInventoryItem(state,p){
  const r=initializeResourceState(state),bad=operationCheck(r,p.operationId);if(bad)return bad;
@@ -104,6 +117,7 @@ function prepareTravelLeg(state,p){
  if(current&&["prepared","in-progress","paused"].includes(current.status))return no("travel-leg-already-active","Finish or abandon the current travel leg before preparing another.");
  const id=p.travelLegId??(state.campaignId+":travel:"+(state.eventSequence??0)+1);
  if(!safeText(id,120))return no("travel-route-required","A travel leg needs a stable ID.");
+ if(state.travel.activeLeg?.id===id||(state.abilityState?.useLedger?.travelLeg&&Object.hasOwn(state.abilityState.useLedger.travelLeg,id)))return no("travel-leg-id-already-used","A completed or prepared travel leg ID cannot be reused.");
  // Preserve the Stage 21 metadata-only prepareTravelLeg shape used by Expedition Logistics.
  // Stage 30 full routes must provide origin, destination and estimated Watches.
  const legacySupplySetup=Array.isArray(p.supplyUnits)&&p.origin===undefined&&p.destination===undefined&&p.estimatedWatches===undefined;
@@ -119,6 +133,7 @@ function prepareTravelLeg(state,p){
  }
  if(!safeText(p.origin,120)||!safeText(p.destination,120))return no("travel-route-required","A route needs an origin and destination.");
  if(!Number.isInteger(p.estimatedWatches)||p.estimatedWatches<1||p.estimatedWatches>100)return no("invalid-travel-duration","Travel duration must be 1–100 four-hour Watches.");
+ if(Object.hasOwn(initializeResourceState(state).travelProvisionLedger,id))return no("travel-leg-id-already-used","A prior travel provision ledger already uses this route ID.");
  const multiplier=p.dailySupplyMultiplier??(p.harshConditions===true?2:1);
  if(![1,2].includes(multiplier))return no("invalid-travel-supply-rate","Daily provisions are one unit per traveler normally or two in harsh conditions.");
  const travelerIds=Array.isArray(p.travelerIds)?[...new Set(p.travelerIds)]:[state.activeCharacter.id];
@@ -251,6 +266,7 @@ export function reduceResourceCommand(state,type,p={}){
  switch(type){
   case "addInventoryItem":return addInventoryItem(state,p);
   case "consumeInventoryItem":return consumeInventoryItem(state,p);
+  case "setInventoryItemEquipped":return setInventoryItemEquipped(state,p);
   case "adjustCurrency":return adjustCurrency(state,p);
   case "adjustExpeditionSupply":return adjustExpeditionSupply(state,p);
   case "prepareTravelLeg":return prepareTravelLeg(state,p);

@@ -5,7 +5,7 @@
 
 ## 1. Inventory and equipment
 
-Campaign state now has per-owner inventories for the PC and present NPCs. Items record stable IDs, names, categories, Bulk, quantity, equipped/worn state, quality, and description. Currency is an integer balance. Food, water, fuel, and medicine are tracked in a separate expedition stock ledger.
+Campaign state now has per-owner inventories for the PC and present NPCs. Items record stable IDs, names, categories, Bulk, quantity, equipped/worn state, quality, and description. Weapons, armor, tools, and gear can be equipped or unequipped. Ranged attacks automatically expend one recorded ammunition unit; once ammunition is declared in an inventory, running out blocks further ranged attacks. Legacy campaigns without ammunition records retain abstract ammunition behavior. Currency is an integer balance. Food, water, fuel, and medicine are tracked in a separate expedition stock ledger.
 
 Load capacity is 6 + Might Rank + Endurance Rank. Current Bulk is derived from item Bulk × quantity. The state reports Unburdened, Burdened (1–3 over capacity), and Overloaded (4+ over capacity). Burdened Athletics/Stealth and overloaded strenuous physical checks apply one Skill-die downgrade. Fatigue also applies one relevant physical Skill-die downgrade; penalties do not stack into multiple die downgrades.
 
@@ -27,7 +27,7 @@ Travel does not advance during structured combat or while a spell/ritual is pend
 
 The new Rest command accepts a one-hour Short Rest, eight-hour Long Rest, or twenty-four-hour Recovery Day. It requires safe and uninterrupted conditions, routes Strain recovery through the existing magic engine, and advances canonical campaign time. Long rests can use carried provisions or settlement provisions; carried long rests consume one food and one water unit per traveler.
 
-A safe, provisioned Long Rest applies at most one rest Recovery Point per active, eligible injury per in-world day when basic care is provided. Existing Life-Threatening stabilization requirements remain in force. Fatigued clears after an eligible eight-hour Long Rest; Exhausted requires a full safe twenty-four-hour Recovery Day. Scene and chapter boundaries are not fabricated by resting: once-per-scene and once-per-session abilities still refresh only at their real scene/chapter transitions. Existing time-based Strain recovery remains available for backward compatibility, while the player interface now uses the unified Rest command.
+A safe, provisioned Long Rest applies at most one rest Recovery Point per active, eligible injury per in-world day when basic care is provided. When a travel-day ration was already consumed, that daily food/water provision is credited toward the Long Rest rather than charged twice. Existing Life-Threatening stabilization requirements remain in force. Fatigued clears after an eligible eight-hour Long Rest; Exhausted requires a full safe twenty-four-hour Recovery Day. Rest is blocked during an active Travel Watch; interrupt the route first and retain its previous progress. Scene and chapter boundaries are not fabricated by resting: once-per-scene and once-per-session abilities still refresh only at their real scene/chapter transitions. Existing time-based Strain recovery remains available for backward compatibility, while the player interface now uses the unified Rest command.
 
 ## 5. Persistence and anti-duplication
 
@@ -35,7 +35,7 @@ Every new mutation is handled by the existing RpgCommandService → Stage 22 rec
 
 ## 6. Cross-system regression coverage
 
-Stage 30 tests exercise all five canonical builds (Vanguard, Scout, Scholar-Mage, Envoy, Field Medic) through inventory capacity and encumbrance, daily provisioning, normal journeys, harsh shortages, travel interruption/resumption, and arrival. Additional tests cover currency/ammunition/medicine stock, exactly-once operation IDs and command replay, navigation checks and hazards, injury recovery, Strain recovery, fatigue clearing thresholds, reload persistence, and combat gates.
+Stage 30 tests exercise all five canonical builds (Vanguard, Scout, Scholar-Mage, Envoy, Field Medic) through inventory capacity and encumbrance, daily provisioning, normal journeys, harsh shortages, travel interruption/resumption, and arrival. Additional tests cover currency/ammunition/medicine stock, equipment toggles, ranged ammunition expenditure and duplicate-shot protection, exactly-once operation IDs and command replay, navigation checks and hazards, injury recovery, Strain recovery, fatigue clearing thresholds, reload persistence, combat gates, and session-limited ability refresh preservation.
 
 The complete repository workflow must also re-run all prior suites rather than only Stage 30: mixed-dice and campaign commands, the 64 Stage 20/21 ability regression fixtures, Stage 21 executable ability engine, Stage 22 persistence/outbox tests, Stage 25 combat/injury tests, Stage 26 spellcasting/ritual/Strain tests, Stage 27 acquisition/setting gates, Stage 28 catalogue tests, Stage 29 balance simulations, production build, and real Chrome PWA smoke tests. The final successful run is recorded below.
 

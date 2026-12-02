@@ -313,6 +313,17 @@ function resolveCombatAttack(state,payload) {
   else return no("unsupported-combat-range-pair","This solo combat slice currently resolves attacks between the PC and one NPC at a time.");
   if(range==="melee"&&rangeBand!=="Engaged") return no("target-out-of-range","A melee attack requires the Engaged range band.",{rangeBand});
   if(range==="ranged"&&!["Close","Near","Far"].includes(rangeBand)) return no("target-out-of-range","A ranged attack requires Close, Near, or Far range.",{rangeBand});
+  let ammunitionUse=null;
+  const attackerInventory=state.resourceState?.inventories?.[attacker.id];
+  const declaredAmmo=(attackerInventory?.items??[]).filter(item=>item.category==="ammunition");
+  if(range==="ranged"&&declaredAmmo.length){
+    const ammo=payload.ammunitionItemId?declaredAmmo.find(item=>item.id===payload.ammunitionItemId):declaredAmmo.find(item=>item.quantity>0);
+    if(!ammo||ammo.quantity<1)return no("ammunition-unavailable","Ammunition is tracked for this character, but no compatible recorded ammunition remains.");
+    const operationId=payload.ammunitionOperationId??(encounter.id+":ammo:"+(encounter.combatLog.length+1));
+    if(!safeText(operationId,160))return no("ammunition-operation-id-required","A tracked ammunition use needs a stable operation ID.");
+    if(state.resourceState.operationLedger[operationId])return no("ammunition-operation-already-recorded","This ammunition use has already been committed.");
+    ammunitionUse={itemId:ammo.id,itemName:ammo.name,operationId,ownerId:attacker.id};
+  }
   const attribute=payload.attribute ?? weapon.attribute;
   const skill=payload.skill ?? weapon.skill;
   const attributeRank=attacker.attributes?.[attribute];
@@ -320,6 +331,7 @@ function resolveCombatAttack(state,payload) {
   if(!Number.isInteger(attributeRank)||!Number.isInteger(skillRank)||skillRank<0||skillRank>6) return no("unknown-attack-trait","Choose a valid attack Attribute and Skill from the attacker sheet.");
   const attackerInjury=injuryModifierForSkill(attacker.injuries,skill);
   if(attackerInjury.blocked&&!safeText(payload.workaround,400)) return no("injury-action-restricted",attackerInjury.reason);
+  const attackerResource=resourceCheckModifier(state,skill,{ownerId:attacker.id});
   const defenseMode=payload.defenseMode==="active"?"active":"passive";
   let defenseValue=defender.passiveGuard+(defender.magicalGuardBonus??0)+(damageType==="physical"&&payload.targetInShieldFacing===true?defender.shieldGuardBonus:0);
   let defenseRoll=null;
@@ -327,11 +339,12 @@ function resolveCombatAttack(state,payload) {
     if(!defender.actions.reactionAvailable) return no("reaction-unavailable","This target has already used its Reaction in this Reaction window.");
     const defenseModifier=injuryModifierForSkill(defender.injuries,"Defense");
     if(defenseModifier.blocked) return no("active-defense-restricted",defenseModifier.reason);
+    const defenseResource=resourceCheckModifier(state,"Defense",{ownerId:defender.id});
     const defenseAttribute=payload.defenseAttribute==="Might"?"Might":"Agility";
     const defenseRank=defender.attributes?.[defenseAttribute];
     const defenseSkillRank=defender.skills?.Defense ?? 0;
     if(!Number.isInteger(defenseRank)) return no("defense-attribute-missing","The defender has no valid Defense Attribute.");
-    const defenseDice=defenseModifier.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[defenseSkillRank]):undefined;
+    const defenseDice=defenseModifier.downgradeOneDie||defenseResource.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[defenseSkillRank]):undefined;
     defenseRoll=resolvePoolCheck({attributeRank:defenseRank,skillRank:defenseSkillRank,targetSuccesses:1,rngState:state.rng.state,skillDiceOverride:defenseDice});
     if(defenseRoll.possible&&defenseRoll.outcome!=="automatic"){
       state.rng.state=defenseRoll.rngState; state.rng.drawCount+=defenseRoll.rolls.length;
@@ -339,7 +352,7 @@ function resolveCombatAttack(state,payload) {
     defenseValue=defenseRoll.successes+(defender.magicalGuardBonus??0);
   }
   const targetSuccesses=defenseValue+1;
-  const skillDice=attackerInjury.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[skillRank]):undefined;
+  const skillDice=attackerInjury.downgradeOneDie||attackerResource.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[skillRank]):undefined;
   const attackRoll=resolvePoolCheck({attributeRank,skillRank,targetSuccesses,rngState:state.rng.state,skillDiceOverride:skillDice});
   if(!attackRoll.possible) return no("attack-mathematically-impossible","The attacker cannot exceed this defense with the declared pool; no turn slot or Reaction is spent.",{maximumPossibleSuccesses:attackRoll.maximumPossibleSuccesses,targetSuccesses});
   if(attackRoll.outcome!=="automatic"){
@@ -347,6 +360,14 @@ function resolveCombatAttack(state,payload) {
   }
   attacker.actions.mainActionAvailable=false;
   if(defenseMode==="active") defender.actions.reactionAvailable=false;
+  if(ammunitionUse){
+    const inventory=state.resourceState.inventories[ammunitionUse.ownerId],item=inventory.items.find(row=>row.id===ammunitionUse.itemId);
+    item.quantity-=1;item.lastConsumedAt=new Date().toISOString();
+    state.resourceState.operationLedger[ammunitionUse.operationId]={type:"combatAmmunition",details:{ownerId:ammunitionUse.ownerId,itemId:ammunitionUse.itemId,quantity:1,encounterId:encounter.id},recordedAt:new Date().toISOString()};
+    pushEvent(state,"AmmunitionConsumed","One unit of "+item.name+" was expended by a ranged attack.",{ownerId:ammunitionUse.ownerId,itemId:item.id,remaining:item.quantity,operationId:ammunitionUse.operationId,encounterId:encounter.id});
+    appendJournal(state,"system","One "+item.name+" expended by ranged attack. Remaining: "+item.quantity+".",{ownerId:ammunitionUse.ownerId,itemId:item.id});
+  }
+
   if(attacker.kind==="pc") state.abilityState.mainActionSpent=true;
   const hit=attackRoll.possible&&attackRoll.successes>defenseValue;
   const margin=hit?attackRoll.successes-defenseValue:0;
@@ -382,7 +403,7 @@ function resolveCombatAttack(state,payload) {
     actionCost:"Main Action",attribute,skill,attributeRank,skillRank,weapon:{...weapon,damageType,range},rangeBand,stakes:payload.stakes.trim(),
     defenseMode,defenseValue,defenseRoll: defenseRoll ? {successes:defenseRoll.successes,rolls:defenseRoll.rolls,dice:defenseRoll.dice} : null,
     attackRoll:{possible:attackRoll.possible,outcome:attackRoll.outcome,successes:attackRoll.successes,targetSuccesses:attackRoll.targetSuccesses,rolls:attackRoll.rolls,dice:attackRoll.dice,surgePoints:attackRoll.surgePoints},
-    hit,margin,impactBonus,armorProtection,harm,injuryId:injury?.id??null,
+    hit,margin,impactBonus,armorProtection,harm,injuryId:injury?.id??null,resourceModifier:attackerResource.downgradeOneDie?attackerResource:null,ammunitionUse,
     surgePointsExpired:attackRoll.surgePoints??0,automaticCritical:false,
   };
   encounter.combatLog.push(record);
@@ -586,6 +607,7 @@ function applyMedicineRecovery(state,payload) {
 
 function takeRest(state,payload) {
   if(state.encounter?.active)return no("rest-during-encounter","Rest cannot begin during structured combat.");
+  if(state.travel?.activeLeg?.status==="in-progress")return no("interrupt-travel-before-rest","Pause the active travel leg before beginning a rest; route progress is preserved.");
   if(state.magicState?.pendingCast||state.magicState?.pendingRitualId)return no("pending-spell-must-resolve","Resolve, interrupt, or abandon pending magic before resting.");
   const restId=payload.restId??payload.operationId;
   if(!safeText(restId,160))return no("rest-id-required","A stable Rest ID is required so this rest cannot be applied twice.");
@@ -596,17 +618,22 @@ function takeRest(state,payload) {
   if(payload.safe!==true||payload.uninterrupted!==true)return no("safe-uninterrupted-rest-required","This recovery requires safe, uninterrupted rest.");
   const dayAtStart=state.worldTime.day,foodSource=payload.foodSource??"settlement";
   if(hours>=8&&!["carried","settlement","none"].includes(foodSource))return no("invalid-rest-provision-source","Choose carried, settlement, or no provisions.");
-  let carriedProvisionCount=0;
+  let carriedFoodNeeded=0,carriedWaterNeeded=0;
   if(hours>=8&&foodSource==="carried"){
-    carriedProvisionCount=state.travel?.activeLeg&&["in-progress","paused"].includes(state.travel.activeLeg.status)?state.travel.activeLeg.travelerCount:1;
-    if(resources.expeditionSupplies.food<carriedProvisionCount||resources.expeditionSupplies.water<carriedProvisionCount)return no("rest-provisions-insufficient","A carried-provision Long Rest requires one food and one water per traveler.");
+    const leg=state.travel?.activeLeg&&["in-progress","paused"].includes(state.travel.activeLeg.status)?state.travel.activeLeg:null;
+    const travelerCount=leg?.travelerCount??1;
+    const dailyNeed=travelerCount*(leg?.dailySupplyMultiplier??1);
+    const alreadyProvisioned=leg?resources.travelProvisionLedger[leg.id]?.[dayAtStart]:null;
+    carriedFoodNeeded=Math.max(0,dailyNeed-(alreadyProvisioned?.consumption?.food??0));
+    carriedWaterNeeded=Math.max(0,dailyNeed-(alreadyProvisioned?.consumption?.water??0));
+    if(resources.expeditionSupplies.food<carriedFoodNeeded||resources.expeditionSupplies.water<carriedWaterNeeded)return no("rest-provisions-insufficient","A carried-provision Long Rest requires enough food and water for the remaining daily ration after any travel provision already used.");
   }
   const magicResult=reduceMagicCommand(state,"recoverStrain",{casterId:state.activeCharacter.id,hours:Math.min(hours,8),quiet:true,uninterrupted:true,safeLongRest:hours>=8});
   if(!magicResult.allowed)return magicResult;
-  if(carriedProvisionCount>0){
-    resources.expeditionSupplies.food-=carriedProvisionCount;
-    resources.expeditionSupplies.water-=carriedProvisionCount;
-    pushEvent(state,"RestProvisionsConsumed","Carried provisions are consumed for the Long Rest.",{food:carriedProvisionCount,water:carriedProvisionCount,restId});
+  if(carriedFoodNeeded>0||carriedWaterNeeded>0){
+    resources.expeditionSupplies.food-=carriedFoodNeeded;
+    resources.expeditionSupplies.water-=carriedWaterNeeded;
+    pushEvent(state,"RestProvisionsConsumed","Carried provisions are consumed for the Long Rest.",{food:carriedFoodNeeded,water:carriedWaterNeeded,restId});
   }
   const extraHours=hours-8,extraTime=extraHours>0?advanceResourceHours(state,extraHours):null;
   const adequatelyProvisioned=hours<8||foodSource!=="none";
@@ -614,7 +641,7 @@ function takeRest(state,payload) {
   if(injuryRecovery.some(row=>row.healed))syncPcIncapacitation(state);
   const fatigue=resources.fatigue;let fatigueCleared=false;
   if(adequatelyProvisioned&&((fatigue.level==="fatigued"&&hours>=8)||(fatigue.level==="exhausted"&&hours>=24))){
-    fatigue.level="none";fatigue.cause=null;fatigue.updatedAt=new Date().toISOString();fatigueCleared=true;
+    fatigue.level="none";fatigue.cause=null;fatigue.updatedAt=new Date().toISOString();resources.fatigueByOwner[state.activeCharacter.id]=structuredClone(fatigue);fatigueCleared=true;
   }
   const row={restId,hours,dayAtStart,foodSource,adequatelyProvisioned,basicCare:payload.basicCare===true,strainAfter:state.activeCharacter.strain,injuryRecovery,fatigueLevel:fatigue.level,fatigueCleared,worldTime:structuredClone(state.worldTime)};
   resources.restLedger[restId]={...row,recordedAt:new Date().toISOString()};
@@ -699,7 +726,7 @@ export function reduceCampaignCommand(state, command) {
     case "createOpening": return createOpening(state, payload);
     case "endEncounter": return endEncounter(state);
     case "prepareTravelLeg": case "startTravelLeg": case "advanceTravelWatch": case "resolveTravelCheck": case "recordTravelHazard": case "resolveTravelComplication": case "interruptTravel": case "resumeTravel": case "completeTravelLeg":
-    case "addInventoryItem": case "consumeInventoryItem": case "adjustCurrency": case "adjustExpeditionSupply":
+    case "addInventoryItem": case "consumeInventoryItem": case "setInventoryItemEquipped": case "adjustCurrency": case "adjustExpeditionSupply":
       return reduceResourceCommand(state,command.type,payload);
     case "takeRest": return takeRest(state,payload);
     case "markMilestone":
