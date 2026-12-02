@@ -17,6 +17,9 @@ export function initializeResourceState(state){
  r.operationLedger??={};r.travelProvisionLedger??={};r.restLedger??={};
  r.fatigue??={level:"none",cause:null,updatedAt:null};
  if(!["none","fatigued","exhausted"].includes(r.fatigue.level))r.fatigue={level:"none",cause:null,updatedAt:null};
+ r.fatigueByOwner??={};
+ r.fatigueByOwner[state.activeCharacter.id]??=structuredClone(r.fatigue);
+ for(const npc of state.npcRoster??[])r.fatigueByOwner[npc.id]??=structuredClone(npc.fatigue??{level:"none",cause:null,updatedAt:null});
  r.inventories[state.activeCharacter.id]??={ownerId:state.activeCharacter.id,ownerName:state.activeCharacter.name,items:[],currency:0};
  for(const npc of state.npcRoster??[])r.inventories[npc.id]??={ownerId:npc.id,ownerName:npc.name,items:[],currency:0};
  for(const [id,inv] of Object.entries(r.inventories)){inv.ownerId??=id;inv.ownerName??=id===state.activeCharacter.id?state.activeCharacter.name:(state.npcRoster??[]).find(n=>n.id===id)?.name??id;inv.items??=[];inv.currency??=0;}
