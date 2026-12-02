@@ -403,8 +403,9 @@ test("Active magical Defense applies Serious injury downgrade and a magical ward
   }
   const cast=await service.dispatch(campaignId,"beginSpellCast",{casterId:npcId,spellId:"ember_bolt",targetId:pcId,defenseMode:"active",availableComponents:["verbal","somatic"],stakes:"The incoming bolt may injure the PC."});
   assert.equal(cast.allowed,true,cast.message);
-  assert.equal(cast.defenseValue>=1,true);
-  assert.equal(cast.defenseRoll.rolls.some(row=>row.sides===4),true,"Serious Defense injury downgrades the weakest d6 to d4");
+  const pendingDefense=(await load(service,campaignId)).magicState.pendingCast;
+  assert.equal(pendingDefense.defenseValue>=1,true,"The ward contributes to the active magical defense total.");
+  assert.equal(pendingDefense.defenseRoll.rolls.some(row=>row.sides===4),true,"Serious Defense injury downgrades the weakest d6 to d4");
   const saved=await load(service,campaignId);
   assert.equal(saved.encounter.participants.find(row=>row.id===pcId).actions.reactionAvailable,false);
 });
