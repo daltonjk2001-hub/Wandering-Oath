@@ -2,7 +2,7 @@
 
 ## Status
 
-Implementation target: Stage 27, before expanding the spell catalogue.
+**Complete and merged into `main`.** Stage 27 finalizes the acquisition economy, traditions, campaign availability, authorization, and magical risk rules. It does not expand the spell catalogue.
 
 This stage establishes the campaign-facing magic economy and access rules while preserving Stage 26's mixed-dice casting, Strain, combat effects, interruptions, concentration, and staged ritual engine.
 
@@ -81,14 +81,17 @@ The Stage 26 Strain economy and all casting resolution math remain unchanged. St
 
 ## Validation requirements
 
-The Stage 27 regression suite should cover:
-- exact AP prices and purchase prerequisites;
-- tradition unlock costs, duplicates, and tradition/effect compatibility;
-- source-quality, grade ceiling, licensing, restriction, and forbidden-exception gates;
-- authorization carried forward from a spell's acquisition record and NPC authorization;
-- Stage 26 save migration without retroactive AP loss;
-- risk escalation, risk ledger persistence, and explicit risk resolution;
-- unchanged spellcasting, Strain, combat, counter-magic, and ritual behavior;
-- PWA browser workflows for profile selection, AP awards, tradition purchases, spell learning, casting, and ritual continuity.
+The final automated verification for the merged Stage 27 implementation passed:
+ - **165/165** integrated Node tests passed.
+- **64/64** Stage 21 ability regression fixtures passed.
+- Production build passed.
+- **35/35** real-Chrome browser assertions passed on Chrome 158.
+- **0** uncaught browser runtime errors.
+
+The browser workflow exercised campaign profile selection, AP awards, tradition purchases, spell learning, casting, ritual persistence and abandonment, save/reopen, and offline PWA recovery. GitHub Actions run: [46933157755](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46933157755).
 
 No human playtest is inferred from automated tests.
+
+## Next milestone
+
+**Stage 28 — Expand the spell catalogue** using the finalized traditions, AP costs, Spellcasting prerequisites, source-quality requirements, grade ceilings, authorization gates, and setting risk rules. Stage 28 is the catalogue expansion stage; no new spell entries are added as part of Stage 27.
