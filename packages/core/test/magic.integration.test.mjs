@@ -744,3 +744,241 @@ test("Tradition definitions reject effect types outside their declared scope",()
   assert.equal(validateSpellDefinition(invalid).valid,false);
   assert.equal(magicTraditionByName("Restoration").effectTypes.includes("healing"),true);
 });
+
+function partialSeed(attributeRank=5,skillRank=6,target=1) {
+  for(let seed=1;seed<200000;seed++) {
+    const result=resolvePoolCheck({attributeRank,skillRank,targetSuccesses:target,partialAllowed:true,rngState:seed});
+    if(result.possible&&result.outcome==="partial")return seed;
+  }
+  throw new Error("Could not find a deterministic partial-result seed.");
+}
+
+test("Stage 28 catalogue contains exactly one validated spell per grade in all eleven traditions",()=>{
+  assert.equal(CORE_SPELL_LIBRARY.length,55);
+  const ids=CORE_SPELL_LIBRARY.map(spell=>spell.id);
+  assert.equal(new Set(ids).size,55,"Catalogue spell IDs are unique.");
+  assert.equal(MAGIC_TRADITIONS.length,11);
+  for(const tradition of MAGIC_TRADITIONS) {
+    const rows=CORE_SPELL_LIBRARY.filter(spell=>spell.tradition===tradition.name);
+    assert.equal(rows.length,5,tradition.name+" has five grade entries.");
+    assert.deepEqual(rows.map(spell=>spell.grade).sort((a,b)=>a-b),[1,2,3,4,5]);
+  }
+  for(const spell of CORE_SPELL_LIBRARY) {
+    const result=validateSpellDefinition(spell);
+    assert.equal(result.valid,true,spell.id+": "+result.errors.join("; "));
+    assert.ok(spell.rangeBands.length>0,spell.id+" has a range declaration.");
+    assert.ok(Array.isArray(spell.components),spell.id+" has explicit components.");
+    assert.equal(typeof spell.counterable,"boolean",spell.id+" declares counterability.");
+    assert.equal(spell.strainCost,spell.grade,spell.id+" uses the finalized default Grade-to-Strain cost.");
+    assert.equal(spell.requiredSuccesses,spell.grade,spell.id+" uses its Grade success target.");
+    assert.ok(traditionFor(spell.tradition).effectTypes.includes(spell.effect.type),spell.id+" respects tradition effect limits.");
+    if(spell.grade>=4)assert.ok(spell.permission?.details,spell.id+" records its high-grade permission.");
+    if(spell.effect.type==="utility") {
+      assert.ok(MAGIC_UTILITY_SKILLS.includes(spell.effect.bonusSkill),spell.id+" grants a defined Skill benefit.");
+      assert.equal(spell.effect.bonusDie,"d6",spell.id+" grants one bounded d6.");
+      assert.equal(spell.duration.type,"instant",spell.id+" resolves an immediate one-use benefit.");
+      assert.equal(spell.partialEffect?.bonusDie??"none",spell.partialEffect?"d4":"none");
+    }
+  }
+});
+
+function traditionFor(name){return MAGIC_TRADITIONS.find(row=>row.name===name);}
+
+test("All 55 spells can be acquired through the finalized AP, rank, tradition, and open-setting rules",async()=>{
+  const {campaignId,service}=await newMagicCampaign({ap:400,spellcasting:0,strictMagic:true});
+  assert.equal((await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"})).allowed,true);
+  for(let next=1;next<=6;next++) {
+    const result=await service.dispatch(campaignId,"advanceSkill",{skill:"Spellcasting",techniqueChoice:next===4?"Precise Incantation":next===6?"Mastered Focus":undefined});
+    assert.equal(result.code,"skill-advanced",result.message);
+  }
+  for(const tradition of MAGIC_TRADITIONS) {
+    const result=await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:tradition.id});
+    assert.equal(result.code,"magic-tradition-unlocked",tradition.name+" unlocks.");
+  }
+  for(const spell of CORE_SPELL_LIBRARY) {
+    const result=await service.dispatch(campaignId,"learnSpell",{
+      spellId:spell.id,sourceType:"mentor",sourceQuality:"common",
+      acquisition:"A recorded tutor or published source teaches the defined "+spell.name+" working.",
+    });
+    assert.equal(result.code,"spell-learned",spell.id+": "+result.message);
+    assert.equal(result.costAP,spellLearningCostAP(spell.grade));
+  }
+  const saved=await load(service,campaignId);
+  assert.equal(saved.activeCharacter.knownSpells.length,55);
+  assert.equal(saved.activeCharacter.magicTraditions.length,11);
+  const spellCosts=Object.values(saved.activeCharacter.spellAcquisitions).filter(row=>!row.legacy).reduce((sum,row)=>sum+row.costAP,0);
+  assert.equal(spellCosts,264);
+  assert.equal(saved.activeCharacter.ap,80,"400 AP minus 33 for Spellcasting Rank 0→6, 23 for eleven traditions, and 264 for the 55 spells.");
+});
+
+test("Utility spells grant one matching Skill die, preserve it on unrelated checks, and consume it once",async()=>{
+  const seed=successSeed(5,6,1);
+  const {campaignId,service,pcId}=await newMagicCampaign({seed,ap:40,spellcasting:6,strictMagic:true});
+  await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
+  await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"divination"});
+  const learned=await service.dispatch(campaignId,"learnSpell",{spellId:"whisper_of_direction",sourceType:"mentor",sourceQuality:"common",acquisition:"A navigator taught the omen of the north wind."});
+  assert.equal(learned.code,"spell-learned");
+  const begin=await service.dispatch(campaignId,"beginSpellCast",{spellId:"whisper_of_direction",targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The omen may fail to reveal the safest route."});
+  assert.equal(begin.allowed,true,begin.message);
+  assert.equal((await service.dispatch(campaignId,"resolveSpellCast",{castId:begin.castId})).code,"spell-cast-resolved");
+  let saved=await load(service,campaignId);
+  const benefit=saved.magicState.actionBenefits.find(row=>row.status==="available");
+  assert.equal(benefit.skill,"Navigation");
+  assert.equal(benefit.bonusDie,"d6");
+  const unrelated=await service.dispatch(campaignId,"resolveAction",{action:"I inspect the carved marker for signs of tampering.",stakes:"The trail may be misread.",check:{attribute:"Intellect",skill:"Investigation",difficulty:"moderate"}});
+  assert.equal(unrelated.code,"action-resolved");
+  assert.equal(unrelated.check.magicBenefit,null);
+  saved=await load(service,campaignId);
+  assert.equal(saved.magicState.actionBenefits.find(row=>row.id===benefit.id).status,"available");
+  const matching=await service.dispatch(campaignId,"resolveAction",{action:"I follow the wind's shift toward the safer ridge.",stakes:"The route may lead into dangerous ground.",check:{attribute:"Awareness",skill:"Navigation",difficulty:"moderate"}});
+  assert.equal(matching.code,"action-resolved");
+  assert.equal(matching.check.magicBenefit.bonusDie,"d6");
+  saved=await load(service,campaignId);
+  assert.equal(saved.magicState.actionBenefits.find(row=>row.id===benefit.id).status,"consumed");
+});
+
+test("A one-below utility spell result grants only its defined d4 benefit",async()=>{
+  const seed=partialSeed(5,6,1);
+  const {campaignId,service,pcId}=await newMagicCampaign({seed,ap:40,spellcasting:6,strictMagic:true});
+  await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
+  await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"divination"});
+  await service.dispatch(campaignId,"learnSpell",{spellId:"whisper_of_direction",sourceType:"mentor",sourceQuality:"common",acquisition:"A partial transcription of the navigator's omen."});
+  const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId:"whisper_of_direction",targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The omen may only partially reveal the route."});
+  assert.equal(begun.roll.outcome,"partial");
+  const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
+  assert.equal(resolved.code,"spell-cast-partial");
+  assert.equal(resolved.effect.bonusDie,"d4");
+  const saved=await load(service,campaignId);
+  assert.equal(saved.magicState.actionBenefits.find(row=>row.status==="available").bonusDie,"d4");
+});
+
+test("A later utility spell replaces the earlier unused benefit and scene transition expires it",async()=>{
+  const seed=successSeed(5,6,1);
+  const {campaignId,service,pcId}=await newMagicCampaign({seed,ap:60,spellcasting:6,strictMagic:true});
+  await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
+  await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"divination"});
+  await service.dispatch(campaignId,"learnSpell",{spellId:"whisper_of_direction",sourceType:"mentor",sourceQuality:"common",acquisition:"A navigator taught the wind omen."});
+  await service.dispatch(campaignId,"learnSpell",{spellId:"echo_of_evidence",sourceType:"mentor",sourceQuality:"common",acquisition:"An investigator taught the evidence reading."});
+  let cast=await service.dispatch(campaignId,"beginSpellCast",{spellId:"whisper_of_direction",targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The route omen may fail."});
+  await service.dispatch(campaignId,"resolveSpellCast",{castId:cast.castId});
+  const first=(await load(service,campaignId)).magicState.actionBenefits.find(row=>row.status==="available");
+  cast=await service.dispatch(campaignId,"beginSpellCast",{spellId:"echo_of_evidence",targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The evidence reading may be incomplete."});
+  await service.dispatch(campaignId,"resolveSpellCast",{castId:cast.castId});
+  let saved=await load(service,campaignId);
+  assert.equal(saved.magicState.actionBenefits.find(row=>row.id===first.id).status,"superseded");
+  const current=saved.magicState.actionBenefits.find(row=>row.status==="available");
+  await service.dispatch(campaignId,"beginScene",{title:"The northern archive",objective:"Trace the source of the forged map.",location:"Archive"});
+  saved=await load(service,campaignId);
+  assert.equal(saved.magicState.actionBenefits.find(row=>row.id===current.id).status,"expired");
+});
+
+test("All five canonical builds can acquire and use a distinct solo magic approach",async()=>{
+  const cases=[
+    {archetype:"vanguard",requiredRank:1,spellId:"binding_knot",traditionId:"binding",skill:"Athletics",attribute:"Might"},
+    {archetype:"scout",requiredRank:1,spellId:"whisper_of_direction",traditionId:"divination",skill:"Navigation",attribute:"Awareness"},
+    {archetype:"scholarMage",requiredRank:4,spellId:"fateful_glimpse",traditionId:"divination",skill:"Insight",attribute:"Awareness"},
+    {archetype:"envoy",requiredRank:2,spellId:"borrowed_face",traditionId:"illusion",skill:"Deception",attribute:"Presence"},
+    {archetype:"fieldMedic",requiredRank:1,spellId:"stitching_grace",traditionId:"restoration",injury:true},
+  ];
+  for(const entry of cases) {
+    const injury=entry.injury?createInjuryRecord({id:"stage28-field-medic-injury",harm:1,bodyArea:"arm",cause:"A field dressing exercise",day:1}):null;
+    const seed=entry.injury?successSeed(3,1,1):successSeed(entry.attribute==="Might"?1:entry.attribute==="Awareness"?3:entry.attribute==="Presence"?3:3,entry.requiredRank,entry.spellId==="fateful_glimpse"?3:entry.spellId==="borrowed_face"?2:1);
+    const {campaignId,service,pcId,initialSpellcasting}=await newCanonicalBuildCampaign(entry.archetype,{requiredRank:entry.requiredRank,seed,injury});
+    assert.ok((await load(service,campaignId)).activeCharacter.skills.Spellcasting>=SPELLCASTING_RANK_BY_GRADE[CORE_SPELL_LIBRARY.find(row=>row.id===entry.spellId).grade-1],entry.archetype+" meets the spell prerequisite.");
+    const unlock=await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:entry.traditionId});
+    assert.equal(unlock.code,"magic-tradition-unlocked",entry.archetype);
+    const learned=await service.dispatch(campaignId,"learnSpell",{spellId:entry.spellId,sourceType:"mentor",sourceQuality:"common",acquisition:"The character acquired "+entry.spellId+" through a fitting solo-campaign source."});
+    assert.equal(learned.code,"spell-learned",entry.archetype+": "+learned.message);
+    const spell=CORE_SPELL_LIBRARY.find(row=>row.id===entry.spellId);
+    const cast=await service.dispatch(campaignId,"beginSpellCast",{spellId:entry.spellId,targetId:pcId,injuryId:injury?.id,availableComponents:spell.components,stakes:"The working may fail and leave the character without its intended advantage."});
+    assert.equal(cast.allowed,true,entry.archetype+": "+cast.message);
+    const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:cast.castId});
+    assert.equal(resolved.code,"spell-cast-resolved",entry.archetype);
+    if(entry.injury) {
+      assert.equal(resolved.effect.type,"healing");
+      assert.equal((await load(service,campaignId)).activeCharacter.injuries[0].treatment.recoveryPoints,1);
+    } else {
+      const action=await service.dispatch(campaignId,"resolveAction",{action:"I use the magical opening to make a focused "+entry.skill+" attempt.",stakes:"The attempt may expose the character or lose valuable time.",check:{attribute:entry.attribute,skill:entry.skill,difficulty:"moderate"}});
+      assert.equal(action.code,"action-resolved",entry.archetype);
+      assert.equal(action.check.magicBenefit.bonusDie,"d6",entry.archetype+" uses the spell in its intended skill domain.");
+    }
+    const saved=await load(service,campaignId);
+    assert.equal(saved.party.length,0,entry.archetype+" remains a genuinely solo PC.");
+    assert.equal(saved.activeCharacter.magicTraditions.includes(entry.traditionId),true);
+    assert.ok(saved.activeCharacter.ap<100,entry.archetype+" pays actual advancement AP.");
+    assert.ok(initialSpellcasting<=entry.requiredRank);
+  }
+});
+
+test("High-grade counter-magic obeys setting ceilings, licensing, and the reaction command",async()=>{
+  const seed=seedForNpcCounter();
+  const {campaignId,service,pcId}=await newMagicCampaign({seed,ap:100,spellcasting:6,strictMagic:true});
+  await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"counter-magic"});
+  const sealed=await service.dispatch(campaignId,"learnSpell",{spellId:"grand_counterseal",sourceType:"institution",sourceQuality:"rare",acquisition:"A rare counter-magic school teaches the counterseal.",authorizationConfirmed:true});
+  assert.equal(sealed.code,"magic-grade-unavailable");
+  await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"licensed"});
+  const noLicense=await service.dispatch(campaignId,"learnSpell",{spellId:"grand_counterseal",sourceType:"institution",sourceQuality:"common",acquisition:"A licensed college teaches the counterseal."});
+  assert.equal(noLicense.code,"magic-license-required");
+  const learned=await service.dispatch(campaignId,"learnSpell",{spellId:"grand_counterseal",sourceType:"institution",sourceQuality:"common",acquisition:"A licensed college teaches the counterseal.",authorizationConfirmed:true,authorityRecord:"Licensed counter-magic faculty."});
+  assert.equal(learned.code,"spell-learned");
+  await service.dispatch(campaignId,"addNpc",{name:"Ash Adept",willing:false,capable:true,knownSpells:["ember_bolt"],combat:{rangeFromPc:"Near",passiveGuard:0,attributes:{Might:2,Agility:2,Endurance:2,Intellect:5,Awareness:1,Presence:1,Resolve:2},skills:{Spellcasting:6,Defense:0}}});
+  const npcId=(await load(service,campaignId)).npcRoster[0].id;
+  await service.dispatch(campaignId,"startEncounter",{});
+  let state=await load(service,campaignId);
+  while(state.encounter.activeActorId!==npcId){await service.dispatch(campaignId,"advanceCombatTurn",{});state=await load(service,campaignId);}
+  const cast=await service.dispatch(campaignId,"beginSpellCast",{casterId:npcId,spellId:"ember_bolt",targetId:pcId,availableComponents:["verbal","somatic"],authorizationConfirmed:true,stakes:"The incoming bolt may injure the sole PC."});
+  assert.equal(cast.allowed,true,cast.message);
+  const countered=await service.dispatch(campaignId,"counterSpell",{countererId:pcId,spellId:"grand_counterseal",availableComponents:["verbal","somatic"]});
+  assert.equal(countered.code,"spell-countered",countered.message);
+  const saved=await load(service,campaignId);
+  assert.equal(saved.magicState.pendingCast,null);
+  assert.equal(saved.activeCharacter.strain,4);
+  assert.equal(saved.encounter.participants.find(row=>row.id===pcId).actions.reactionAvailable,false);
+  assert.equal(saved.party.length,0);
+});
+
+test("Warding and utility combinations preserve one sustained ward and one non-stacking Skill benefit",async()=>{
+  const seed=successSeed(5,6,1);
+  const {campaignId,service,pcId}=await newMagicCampaign({seed,ap:80,spellcasting:6,strictMagic:true});
+  await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
+  await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"warding"});
+  await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"divination"});
+  await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",sourceType:"mentor",sourceQuality:"common",acquisition:"A warding tutor taught Aegis."});
+  await service.dispatch(campaignId,"learnSpell",{spellId:"hearthveil",sourceType:"mentor",sourceQuality:"common",acquisition:"A warding college taught Hearthveil."});
+  await service.dispatch(campaignId,"learnSpell",{spellId:"whisper_of_direction",sourceType:"mentor",sourceQuality:"common",acquisition:"A diviner taught the route omen."});
+  await service.dispatch(campaignId,"learnSpell",{spellId:"echo_of_evidence",sourceType:"mentor",sourceQuality:"common",acquisition:"A diviner taught the evidence reading."});
+  for(const spellId of ["aegis_ward","hearthveil"]) {
+    const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId,targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The protective ward may fail."});
+    assert.equal(begun.allowed,true,begun.message);
+    await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
+  }
+  let saved=await load(service,campaignId);
+  assert.equal(saved.activeCharacter.magicEffects.length,1,"The second sustained ward replaces the first rather than stacking concentration.");
+  assert.equal(saved.activeCharacter.sustainedSpell.spellId,"hearthveil");
+  for(const spellId of ["whisper_of_direction","echo_of_evidence"]) {
+    const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId,targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The utility reading may be incomplete."});
+    assert.equal(begun.allowed,true,begun.message);
+    await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
+  }
+  saved=await load(service,campaignId);
+  assert.equal(saved.magicState.actionBenefits.filter(row=>row.status==="available").length,1);
+  assert.equal(saved.magicState.actionBenefits.filter(row=>row.status==="superseded").length,1);
+  assert.equal(saved.activeCharacter.magicEffects.length,1,"Utility benefits do not erase or stack defensive effects.");
+});
+
+test("Grade IV and V catalogue access respects each finalized campaign ceiling",()=>{
+  const gradeFour=CORE_SPELL_LIBRARY.find(row=>row.grade===4);
+  const gradeFive=CORE_SPELL_LIBRARY.find(row=>row.grade===5);
+  const veiled=MAGIC_SETTING_PROFILES.find(row=>row.id==="veiled");
+  const licensed=MAGIC_SETTING_PROFILES.find(row=>row.id==="licensed");
+  const open=MAGIC_SETTING_PROFILES.find(row=>row.id==="open");
+  const forbidden=MAGIC_SETTING_PROFILES.find(row=>row.id==="forbidden");
+  assert.equal(checkMagicSettingAccess(veiled,{grade:4}).code,"magic-grade-unavailable");
+  assert.equal(checkMagicSettingAccess(licensed,{grade:5}).code,"magic-grade-unavailable");
+  assert.equal(checkMagicSettingAccess(licensed,{grade:4,sourceQuality:"common"}).code,"magic-license-required");
+  assert.equal(checkMagicSettingAccess(licensed,{grade:4,sourceQuality:"common",authorizationConfirmed:true}).allowed,true);
+  assert.equal(checkMagicSettingAccess(open,{grade:5,sourceQuality:"common"}).allowed,true);
+  assert.equal(checkMagicSettingAccess(forbidden,{grade:5,sourceQuality:"unique"}).code,"forbidden-magic-exception-required");
+  assert.equal(checkMagicSettingAccess(forbidden,{grade:5,sourceQuality:"unique",exceptionConfirmed:true,authorityRecord:"The eclipse revealed the only surviving source."}).allowed,true);
+  assert.ok(gradeFour&&gradeFive);
+});
