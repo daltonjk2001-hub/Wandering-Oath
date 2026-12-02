@@ -49,7 +49,7 @@ function startSession(state) {
 }
 
 function endSession(state) {
-  if (state.magicState?.pendingCast) return no("pending-spell-must-resolve", "Resolve or interrupt the pending spell before ending the chapter.");
+  if (state.magicState?.pendingCast || state.magicState?.pendingRitualId) return no("pending-spell-must-resolve", "Resolve, interrupt, or abandon the pending magical working before ending the chapter.");
   if (!state.chapter.active) return no("no-active-session", "There is no active chapter to end.");
   state.chapter.active = false;
   state.chapter.endedAt = new Date().toISOString();
@@ -59,7 +59,7 @@ function endSession(state) {
 }
 
 function beginScene(state, payload) {
-  if (state.magicState?.pendingCast) return no("pending-spell-must-resolve", "Resolve, counter, or interrupt the pending spell before transitioning the scene.");
+  if (state.magicState?.pendingCast || state.magicState?.pendingRitualId) return no("pending-spell-must-resolve", "Resolve, interrupt, or abandon the pending magical working before transitioning the scene.");
   if (!state.chapter.active) return no("session-not-active", "Start a narrative chapter before beginning a new scene.");
   if (!safeText(payload.title, 140) || !safeText(payload.objective, 500)) return no("invalid-scene", "A scene needs a title and immediate objective.");
   if (state.scene?.status === "active" && !payload.confirmTransition) return no("scene-still-active", "Resolve or explicitly transition the current scene before starting another.");
@@ -137,7 +137,7 @@ function localDirectorResponse(result, scene) {
 }
 
 function advanceWatch(state, payload) {
-  if(state.magicState?.pendingCast) return no("pending-spell-must-resolve","Resolve or interrupt the pending spell before advancing world time.");
+  if(state.magicState?.pendingCast||state.magicState?.pendingRitualId) return no("pending-spell-must-resolve","Resolve, interrupt, or abandon the pending magical working before advancing world time.");
   if(state.encounter?.active) return no("time-advance-during-encounter","World time cannot advance while structured combat is active.");
   const count = payload.watches ?? 1;
   if (!Number.isInteger(count) || count < 1 || count > 6) return no("invalid-watch-count", "Advance between one and six four-hour Watches.");
@@ -164,6 +164,8 @@ function combatantsForState(state) {
     passiveGuard:Number.isInteger(pcCombat.passiveGuard) ? pcCombat.passiveGuard : 1,
     shieldGuardBonus:pcCombat.shieldGuardBonus === 1 ? 1 : 0,
     armorProtection:Number.isInteger(pcCombat.armorProtection) ? pcCombat.armorProtection : 0,
+    magicalGuardBonus:activeMagicGuardBonus(pc), knownSpells:pc.knownSpells??[], strain:pc.strain??0,
+    strainCapacity:pc.strainCapacity??(3+(pc.attributes.Resolve??1)), magicEffects:pc.magicEffects??[], sustainedSpell:pc.sustainedSpell??null,
     injuries:pc.injuries, initiativeApproach:"aware",
   })];
   for (const npc of state.npcRoster.filter(row => row.present !== false && row.capable === true)) {
@@ -181,7 +183,7 @@ function combatantsForState(state) {
 }
 
 function advanceEncounterTurn(state) {
-  if(state.magicState?.pendingCast) return no("pending-spell-must-resolve","Resolve, counter, or interrupt the pending spell before the turn advances.");
+  if(state.magicState?.pendingCast||state.magicState?.pendingRitualId) return no("pending-spell-must-resolve","Resolve, counter, interrupt, or abandon the pending magical working before the turn advances.");
   const encounter = state.encounter;
   const order = encounter.turnOrder ?? [];
   if (order.length === 0) return no("empty-encounter", "No combatants are present in this encounter.");
@@ -210,6 +212,7 @@ function advanceEncounterTurn(state) {
 }
 
 function startEncounter(state, payload) {
+  if(state.magicState?.pendingRitualId)return no("pending-spell-ritual","Complete or abandon the staged solo ritual before entering structured combat.");
   if (state.encounter?.active) return no("encounter-already-active", "An encounter is already active.");
   if (!state.chapter.active) return no("session-not-active", "Start a chapter before entering structured combat.");
   const encounterId = payload.encounterId || `${state.campaignId}:encounter:${(state.eventSequence ?? 0) + 1}`;
@@ -580,7 +583,7 @@ function createOpening(state, payload) {
 }
 
 function endEncounter(state) {
-  if (state.magicState?.pendingCast) return no("pending-spell-must-resolve", "Resolve, counter, or interrupt the pending spell before ending the encounter.");
+  if (state.magicState?.pendingCast || state.magicState?.pendingRitualId) return no("pending-spell-must-resolve", "Resolve, counter, interrupt, or abandon the pending magical working before ending the encounter.");
   if (!state.encounter?.active) return no("no-active-encounter", "There is no active encounter.");
   state.encounter.active = false; state.encounter.status = "ended";
   if (state.abilityState.opening) state.abilityState.opening.active = false;
@@ -626,6 +629,8 @@ export function reduceCampaignCommand(state, command) {
     }
     case "startEncounter": return startEncounter(state, payload);
     case "defineSpell": case "learnSpell": case "beginSpellCast": case "resolveSpellCast":
+    case "beginSpellRitual": case "completeSpellRitualStage": case "beginNextSpellRitualStage":
+    case "protectSpellRitualCheckpoint": case "interruptSpellRitual": case "abandonSpellRitual":
     case "interruptSpellCast": case "interruptSustainedSpell": case "counterSpell": case "recoverStrain":
       return reduceMagicCommand(state,command.type,payload);
     case "combatAttack": return resolveCombatAttack(state, payload);
@@ -657,6 +662,7 @@ export function reduceCampaignCommand(state, command) {
       state.activeCharacter.ap -= cost;
       state.activeCharacter.attributes[name] = current + 1;
       state.activeCharacter.ranks.attributes[name.replaceAll(" ", "")] = current + 1;
+      if(name==="Resolve") state.activeCharacter.strainCapacity=3+(current+1);
       if (current + 1 >= 3) {
         state.activeCharacter.attributeFeatures ??= {};
         state.activeCharacter.attributeFeatures[name] ??= {};
