@@ -176,8 +176,19 @@ async function main() {
     socket.addEventListener("message", event => {
       try {
         const item = JSON.parse(event.data);
-        if (item.method === "Runtime.exceptionThrown") browserErrors.push(item.params.exceptionDetails.text);
-        if (item.method === "Log.entryAdded" && item.params.entry.level === "error") browserErrors.push(item.params.entry.text);
+        if (item.method === "Runtime.exceptionThrown") {
+          const details=item.params.exceptionDetails??{};
+          browserErrors.push({
+            type:"exception",text:details.text,
+            description:details.exception?.description??null,
+            url:details.url??null,lineNumber:details.lineNumber??null,columnNumber:details.columnNumber??null,
+            stack:details.stackTrace?.callFrames?.slice(0,6)??[],
+          });
+        }
+        if (item.method === "Log.entryAdded" && item.params.entry.level === "error") {
+          const entry=item.params.entry??{};
+          browserErrors.push({type:"console",text:entry.text,url:entry.url??null,lineNumber:entry.lineNumber??null});
+        }
       } catch { /* ignore non-protocol messages */ }
     });
     await devtools.send("Page.enable");
