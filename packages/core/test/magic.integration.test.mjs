@@ -581,3 +581,143 @@ test("margin enhancements cannot be invented for the wrong effect type",()=>{
   assert.equal(result.valid,false);
   assert.match(result.errors.join(" "),/magical damage/i);
 });
+
+
+test("Stage 27 publishes stable tradition, spell, and setting costs",()=>{
+  assert.deepEqual([1,2,3,4,5].map(spellLearningCostAP),[1,2,4,7,10]);
+  assert.equal(magicTraditionPurchaseCost(0),3);
+  assert.equal(magicTraditionPurchaseCost(1),2);
+  assert.equal(magicTraditionPurchaseCost(5),2);
+  assert.equal(MAGIC_TRADITIONS.length,11);
+  assert.deepEqual(DEFAULT_MAGIC_SETTING_PROFILE,{id:"veiled",name:"Veiled and scarce",visibility:"rumored",availability:"scarce",regulation:"open",risk:"volatile",gradeCeiling:3,description:"Magic is known mainly through rumor and rare sources; practice is not centrally licensed."});
+  assert.deepEqual(MAGIC_SETTING_PROFILES.map(row=>row.id),["veiled","licensed","open","forbidden","restricted"]);
+});
+
+test("A tradition must be purchased before learning a spell and individual spell costs are paid once",async()=>{
+  const {campaignId,service}=await newMagicCampaign({ap:10});
+  const before=await load(service,campaignId);
+  const blocked=await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"A keeper teaches the ward.",sourceType:"mentor",sourceQuality:"rare"});
+  assert.equal(blocked.code,"magic-tradition-not-unlocked");
+  assert.equal((await load(service,campaignId)).activeCharacter.ap,before.activeCharacter.ap);
+  const unlock=await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"warding"});
+  assert.equal(unlock.code,"magic-tradition-unlocked");
+  assert.equal(unlock.costAP,3);
+  const repeat=await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"warding"});
+  assert.equal(repeat.code,"magic-tradition-already-known");
+  const common=await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"A keeper teaches the ward.",sourceType:"mentor",sourceQuality:"common"});
+  assert.equal(common.code,"magic-source-too-common");
+  const learned=await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"A keeper teaches the ward.",sourceType:"mentor",sourceQuality:"rare"});
+  assert.equal(learned.code,"spell-learned");
+  assert.equal(learned.costAP,1);
+  assert.equal(learned.remainingAP,6);
+  const saved=await load(service,campaignId);
+  assert.deepEqual(saved.activeCharacter.magicTraditions,["warding"]);
+  assert.equal(saved.activeCharacter.spellAcquisitions.aegis_ward.costAP,1);
+  assert.equal(saved.activeCharacter.ap,6);
+});
+
+test("Spellcasting rank gates Grade I–V learning without spending AP on a rejected purchase",async()=>{
+  const {campaignId,service}=await newMagicCampaign({ap:20,spellcasting:1});
+  await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"warding"});
+  const grade2={
+    id:"grade_two_ward",name:"Grade Two Ward",tradition:"Warding",grade:2,actionTime:"main",
+    rangeBands:["Engaged"],targetRule:"self",effect:{type:"ward",guardBonus:1},
+    duration:{type:"rounds",rounds:1},strainCost:1,components:["verbal"],
+    concentration:false,counterable:true,surgeOptions:[],
+  };
+  assert.equal((await service.dispatch(campaignId,"defineSpell",{spell:grade2})).allowed,true);
+  const before=(await load(service,campaignId)).activeCharacter.ap;
+  const rejected=await service.dispatch(campaignId,"learnSpell",{spellId:"grade_two_ward",acquisition:"A formal lesson.",sourceType:"mentor",sourceQuality:"rare"});
+  assert.equal(rejected.code,"spellcasting-rank-insufficient");
+  assert.equal(rejected.requiredRank,2);
+  assert.equal((await load(service,campaignId)).activeCharacter.ap,before);
+});
+
+test("Setting-level visibility, source scarcity, licensing, and forbidden exceptions are enforced",async()=>{
+  const {campaignId,service}=await newMagicCampaign({ap:30});
+  await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"warding"});
+  assert.equal((await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"licensed"})).allowed,true);
+  const noLicense=await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"A mentor taught the ward.",sourceType:"mentor",sourceQuality:"common"});
+  assert.equal(noLicense.code,"magic-license-required");
+  const licensed=await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"A registered tutor teaches the ward.",sourceType:"mentor",sourceQuality:"common",authorizationConfirmed:true});
+  assert.equal(licensed.code,"spell-learned");
+  assert.equal((await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"forbidden"})).allowed,true);
+  const forbidden=await service.dispatch(campaignId,"learnSpell",{spellId:"mending_light",acquisition:"A forbidden relic revealed the restoration pattern.",sourceType:"artifact",sourceQuality:"unique"});
+  assert.equal(forbidden.code,"magic-tradition-not-unlocked");
+  await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"restoration"});
+  const missingException=await service.dispatch(campaignId,"learnSpell",{spellId:"mending_light",acquisition:"A forbidden relic revealed the restoration pattern.",sourceType:"artifact",sourceQuality:"unique"});
+  assert.equal(missingException.code,"forbidden-magic-exception-required");
+  const authorizedException=await service.dispatch(campaignId,"learnSpell",{spellId:"mending_light",acquisition:"A forbidden relic revealed the restoration pattern.",sourceType:"artifact",sourceQuality:"unique",exceptionConfirmed:true,authorityRecord:"The relic awakened during the eclipse."});
+  assert.equal(authorizedException.code,"spell-learned");
+});
+
+test("A campaign can change its magic profile only outside encounters and pending work",async()=>{
+  const {campaignId,service}=await newMagicCampaign();
+  const changed=await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
+  assert.equal(changed.code,"magic-setting-profile-changed");
+  await service.dispatch(campaignId,"addNpc",{name:"Guard",capable:true,combat:{rangeFromPc:"Near"}});
+  await service.dispatch(campaignId,"startEncounter",{});
+  const blocked=await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"forbidden"});
+  assert.equal(blocked.code,"magic-setting-change-blocked");
+  const saved=await load(service,campaignId);
+  assert.equal(saved.magicState.settingProfile.id,"open");
+});
+
+test("Legacy Stage 26 spellbooks migrate without retroactive AP costs or lost access",async()=>{
+  const campaignId="legacy-magic-"+(++serial);
+  const state=createCampaignState({campaignId,campaignName:"Legacy Magic",characterName:"Aster",archetype:"scholarMage",seed:71});
+  state.activeCharacter.knownSpells=["aegis_ward"];
+  state.activeCharacter.magicTraditions=undefined;
+  state.activeCharacter.spellAcquisitions=undefined;
+  state.magicState.settingProfile=undefined;
+  state.magicState.riskLedger=undefined;
+  const service=buildService();
+  assert.equal((await service.createCampaign(state)).allowed,true);
+  await service.dispatch(campaignId,"startSession");
+  const before=state.activeCharacter.ap;
+  const rested=await service.dispatch(campaignId,"recoverStrain",{hours:1,quiet:true,uninterrupted:true});
+  assert.equal(rested.allowed,true);
+  const migrated=await load(service,campaignId);
+  assert.ok(migrated.activeCharacter.magicTraditions.includes("warding"));
+  assert.equal(migrated.activeCharacter.spellAcquisitions.aegis_ward.legacy,true);
+  assert.equal(migrated.activeCharacter.spellAcquisitions.aegis_ward.costAP,0);
+  assert.equal(migrated.activeCharacter.ap,before);
+  assert.equal(migrated.magicState.settingProfile.id,"veiled");
+  assert.deepEqual(migrated.magicState.riskLedger,[]);
+});
+
+test("Failed spellcasting creates a persistent setting-risk record without automatic injury",async()=>{
+  const seed=failureSeed(5,6,1);
+  const {campaignId,service,pcId}=await newMagicCampaign({seed,ap:10});
+  await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"A ward keeper teaches the pattern.",sourceType:"mentor",sourceQuality:"rare"});
+  const begin=await service.dispatch(campaignId,"beginSpellCast",{spellId:"aegis_ward",targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The ward may fail and leave me exposed."});
+  assert.equal(begin.allowed,true);
+  assert.equal(begin.roll.outcome,"failure");
+  const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:begin.castId});
+  assert.equal(resolved.code,"spell-cast-failed");
+  assert.equal(resolved.riskRecord.kind,"arcane-trace");
+  const saved=await load(service,campaignId);
+  assert.equal(saved.magicState.riskLedger.length,1);
+  assert.equal(saved.magicState.riskLedger[0].status,"open");
+  assert.equal(saved.magicState.riskLedger[0].scope,"scene");
+  assert.equal(saved.activeCharacter.strain,1);
+  assert.equal(saved.activeCharacter.injuries.length,0);
+});
+
+test("Campaign risk escalation is predictable by profile and spell Grade",()=>{
+  const spell={id:"test-grade-four",name:"Test Grade Four",grade:4};
+  const volatile={risk:"volatile"};
+  const hazardous={risk:"hazardous"};
+  const catastrophic={risk:"catastrophic"};
+  assert.equal(evaluateMagicRisk({...volatile},spell,"failed").level,"hazardous");
+  assert.equal(evaluateMagicRisk({...hazardous},{...spell,grade:1},"failed").level,"hazardous");
+  assert.equal(evaluateMagicRisk({...catastrophic},{...spell,grade:1},"failed").level,"catastrophic");
+  assert.equal(evaluateMagicRisk({risk:"quiet"},spell,"failed"),null);
+  assert.equal(evaluateMagicRisk({risk:"catastrophic"},spell,"failed").kind,"arcane-incident");
+});
+
+test("Tradition definitions reject effect types outside their declared scope",()=>{
+  const invalid={id:"healing_bolt",name:"Healing Bolt",tradition:"Elemental",grade:1,actionTime:"main",rangeBands:["Engaged"],targetRule:"self",effect:{type:"healing",recoveryPoints:1},duration:{type:"instant"},strainCost:1,components:["verbal"],concentration:false,counterable:true,surgeOptions:[]};
+  assert.equal(validateSpellDefinition(invalid).valid,false);
+  assert.equal(magicTraditionByName("Restoration").effectTypes.includes("healing"),true);
+});
