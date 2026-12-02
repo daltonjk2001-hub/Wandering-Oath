@@ -201,7 +201,7 @@ function learnSpell(state,payload) {
 
 function beginSpellCast(state,payload) {
   const magic=initializeMagicState(state);
-  if(magic.pendingCast)return no("spell-cast-already-pending","Resolve, counter, or interrupt the pending spell before beginning another cast.");
+  if(magic.pendingCast||magic.pendingRitualId)return no("spell-cast-already-pending","Resolve, counter, or interrupt the pending magical working before beginning another cast.");
   if(!state.chapter.active||!state.scene||state.scene.status!=="active")return no("scene-not-active","Spellcasting requires an active chapter and scene.");
   const casterId=payload.casterId??state.activeCharacter.id,caster=casterRecord(state,casterId);
   if(!caster)return no("spell-caster-not-found","The named caster is not present in this campaign.");
