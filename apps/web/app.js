@@ -1,5 +1,5 @@
 import { createCampaignState, ARCHETYPES } from "/packages/core/src/campaign-state.mjs";
-import { CORE_SPELL_LIBRARY } from "/packages/core/src/magic.mjs";
+import { CORE_SPELL_LIBRARY, MAGIC_TRADITIONS, MAGIC_SETTING_PROFILES, spellLearningCostAP, magicTraditionPurchaseCost } from "/packages/core/src/magic.mjs";
 import { RpgCommandService } from "/packages/core/src/command-service.mjs";
 import { IndexedDbCampaignStore } from "/packages/persistence/src/indexeddb-campaign-store.mjs";
 import {
@@ -199,18 +199,26 @@ function renderCombatPanel(state) {
 
 function renderMagicPanel(state) {
   const pc=state.activeCharacter, library=state.magicState?.spellLibrary??CORE_SPELL_LIBRARY;
+  const profile=state.magicState?.settingProfile??MAGIC_SETTING_PROFILES[0];
+  const traditions=pc.magicTraditions??[];
+  const traditionCost=magicTraditionPurchaseCost(traditions.length);
+  const traditionOptions=MAGIC_TRADITIONS.filter(row=>!traditions.includes(row.id)).map(row=>'<option value="'+row.id+'">'+escapeHtml(row.name)+' · '+traditionCost+' AP</option>').join("");
+  const profileOptions=MAGIC_SETTING_PROFILES.map(row=>'<option value="'+row.id+'" '+(row.id===profile.id?"selected":"")+'>'+escapeHtml(row.name)+'</option>').join("");
+  const sourceTypeOptions=["mentor","manuscript","institution","artifact","revelation","lineage","self-study","other"].map(row=>'<option value="'+row+'">'+row+'</option>').join("");
+  const sourceQualityOptions=["common","rare","unique"].map(row=>'<option value="'+row+'" '+(row==="rare"?"selected":"")+'>'+row+'</option>').join("");
+  const riskRecord=(state.magicState?.riskLedger??[]).filter(row=>row.status==="open").slice(-1)[0]??null;
   const active=state.encounter?.active?state.encounter.participants.find(row=>row.id===state.encounter.activeActorId):null;
   const casterId=active?.id??pc.id;
   const caster=casterId===pc.id?pc:state.npcRoster.find(row=>row.id===casterId);
   const spells=library.filter(spell=>(caster?.knownSpells??[]).includes(spell.id)&&spell.actionTime==="main");
   const ritualSpells=library.filter(spell=>(pc.knownSpells??[]).includes(spell.id)&&spell.actionTime==="ritual");
-  const unknown=library.filter(spell=>!(pc.knownSpells??[]).includes(spell.id));
+  const unknown=library.filter(spell=>!(pc.knownSpells??[]).includes(spell.id)&&traditions.includes(MAGIC_TRADITIONS.find(row=>row.name===spell.tradition)?.id)&&spell.grade<=profile.gradeCeiling);
   const capacity=3+(pc.attributes.Resolve??1), threshold=(pc.attributes.Resolve??1)+1, strain=pc.strain??0;
   const pending=state.magicState?.pendingCast??null;
   const components=["verbal","somatic","material","focus","environmental"];
   const componentInputs=components.map(x=>'<label class="inline-check"><input type="checkbox" name="components" value="'+x+'" checked> '+x+'</label>').join("");
   const spellOptions=spells.map(spell=>'<option value="'+escapeHtml(spell.id)+'">'+escapeHtml(spell.name)+' · Grade '+spell.grade+' · '+spell.strainCost+' Strain</option>').join("");
-  const learnOptions=unknown.map(spell=>'<option value="'+escapeHtml(spell.id)+'">'+escapeHtml(spell.name)+' · Grade '+spell.grade+'</option>').join("");
+  const learnOptions=unknown.map(spell=>'<option value="'+escapeHtml(spell.id)+'">'+escapeHtml(spell.name)+' · Grade '+spell.grade+' · '+spellLearningCostAP(spell.grade)+' AP</option>').join("");
   const targets=[{id:pc.id,name:pc.name,kind:"pc"},...state.npcRoster.filter(npc=>npc.present!==false).map(npc=>({id:npc.id,name:npc.name,kind:"npc"}))];
   const targetOptions=targets.map(target=>'<option value="'+escapeHtml(target.id)+'">'+escapeHtml(target.name)+(target.kind==="pc"?" · PC":" · NPC")+'</option>').join("");
   const effectLabel=spell=>spell.effect.type==="damage"?"Magical attack":spell.effect.type==="ward"?"Ward":spell.effect.type==="healing"?"Healing":spell.effect.type==="counter"?"Counter-magic":"Utility";
