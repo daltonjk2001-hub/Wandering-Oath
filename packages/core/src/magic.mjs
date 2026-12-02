@@ -83,6 +83,8 @@ export function normalizeSpellDefinition(input) {
   if (typeof input.concentration !== "boolean") throw new TypeError("Spell concentration must be explicitly true or false.");
   const concentration = input.concentration;
   if (concentration && (effectType !== "ward" || duration.type !== "rounds")) throw new RangeError("Concentration currently applies to fixed-duration ward spells only.");
+  if(effectType==="ward"&&duration.type!=="rounds"&&duration.type!=="scene")throw new RangeError("A ward must have a fixed-round or scene duration; instant Guard bonuses cannot persist.");
+  if((effectType==="damage"||effectType==="counter")&&duration.type!=="instant")throw new RangeError("Magical attacks and counter-magic must resolve instantly.");
   if (!Array.isArray(input.components)) throw new TypeError("Spell components must be an explicit array (use [] when none are required).");
   const components = [...new Set(input.components)];
   if (components.some(value => !SPELL_COMPONENTS.includes(value))) throw new RangeError("Spell contains an unsupported component tag.");
