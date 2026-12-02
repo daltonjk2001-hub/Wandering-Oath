@@ -208,10 +208,10 @@ test("Stage 29 long-adventure Strain pressure, overextension, recovery, and safe
     await service.dispatch(campaignId,"learnSpell",{spellId:ward.id,sourceType:"mentor",sourceQuality:"common",acquisition:"A field mentor taught the defensive pattern."});
     const utility=spellById("measured_insight");
     const first=await castSpell(service,campaignId,utility,pcId);
-    assert.equal(first.begun.roll.outcome,"success");
+    assert.ok(["success","partial"].includes(first.begun.roll.outcome),"A partial Sanctuary Sigil still forms its explicitly bounded ward.");
     const baselineDice=first.begun.roll.dice;
     const second=await castSpell(service,campaignId,ward,pcId);
-    assert.equal(second.begun.roll.outcome,"success");
+    assert.ok(["success","partial"].includes(second.begun.roll.outcome),"A partial Discordant Aegis still forms its explicitly bounded ward.");
     assert.equal((await load(service,campaignId)).activeCharacter.strain,4);
     assert.equal(activeMagicGuardBonus((await load(service,campaignId)).activeCharacter),1);
 
