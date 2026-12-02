@@ -1,4 +1,5 @@
 import { createCampaignState, ARCHETYPES } from "/packages/core/src/campaign-state.mjs";
+import { CORE_SPELL_LIBRARY } from "/packages/core/src/magic.mjs";
 import { RpgCommandService } from "/packages/core/src/command-service.mjs";
 import { IndexedDbCampaignStore } from "/packages/persistence/src/indexeddb-campaign-store.mjs";
 import {
@@ -195,6 +196,40 @@ function renderCombatPanel(state) {
   </section>`;
 }
 
+
+function renderMagicPanel(state) {
+  const pc=state.activeCharacter, library=state.magicState?.spellLibrary??CORE_SPELL_LIBRARY;
+  const active=state.encounter?.active?state.encounter.participants.find(row=>row.id===state.encounter.activeActorId):null;
+  const casterId=active?.id??pc.id;
+  const caster=casterId===pc.id?pc:state.npcRoster.find(row=>row.id===casterId);
+  const spells=library.filter(spell=>(caster?.knownSpells??[]).includes(spell.id)&&spell.actionTime==="main");
+  const ritualSpells=library.filter(spell=>(pc.knownSpells??[]).includes(spell.id)&&spell.actionTime==="ritual");
+  const unknown=library.filter(spell=>!(pc.knownSpells??[]).includes(spell.id));
+  const capacity=3+(pc.attributes.Resolve??1), threshold=(pc.attributes.Resolve??1)+1, strain=pc.strain??0;
+  const pending=state.magicState?.pendingCast??null;
+  const components=["verbal","somatic","material","focus","environmental"];
+  const componentInputs=components.map(x=>'<label class="inline-check"><input type="checkbox" name="components" value="'+x+'" checked> '+x+'</label>').join("");
+  const spellOptions=spells.map(spell=>'<option value="'+escapeHtml(spell.id)+'">'+escapeHtml(spell.name)+' · Grade '+spell.grade+' · '+spell.strainCost+' Strain</option>').join("");
+  const learnOptions=unknown.map(spell=>'<option value="'+escapeHtml(spell.id)+'">'+escapeHtml(spell.name)+' · Grade '+spell.grade+'</option>').join("");
+  const targets=[{id:pc.id,name:pc.name,kind:"pc"},...state.npcRoster.filter(npc=>npc.present!==false).map(npc=>({id:npc.id,name:npc.name,kind:"npc"}))];
+  const targetOptions=targets.map(target=>'<option value="'+escapeHtml(target.id)+'">'+escapeHtml(target.name)+(target.kind==="pc"?" · PC":" · NPC")+'</option>').join("");
+  const effectLabel=spell=>spell.effect.type==="damage"?"Magical attack":spell.effect.type==="ward"?"Ward":spell.effect.type==="healing"?"Healing":spell.effect.type==="counter"?"Counter-magic":"Utility";
+  const pendingSummary=pending?'<div class="magic-pending"><strong>'+escapeHtml(pending.spell.name)+' · '+escapeHtml(pending.roll.outcome.toUpperCase())+'</strong><p>'+escapeHtml(pending.casterName)+' → '+escapeHtml(targets.find(row=>row.id===pending.targetId)?.name??pending.targetId)+' · '+pending.roll.successes+'/'+pending.roll.targetSuccesses+' successes · '+pending.strainPaid+' Strain committed</p><div class="form-pair"><form id="resolve-spell-form" class="combat-form"><div class="subheading">Resolve pending spell</div><label>Defined Surge option<select name="surgeOption"><option value="">Let unspent Surge Point(s) expire</option>'+pending.spell.surgeOptions.filter(x=>(pending.roll.surgePoints??0)>0).map(x=>'<option value="'+x+'">'+(x==="increaseImpact"?"Increase magical Impact +1":"Extend ward duration +1 round")+'</option>').join("")+'</select></label><button class="button primary small">Resolve spell</button></form><form id="interrupt-spell-form" class="combat-form"><div class="subheading">Declare interruption</div><label>Interruption severity<select name="severity"><option value="minor">Minor · 1 success</option><option value="serious">Serious · 2 successes</option><option value="severe">Severe · 3 successes</option></select></label><label>What interrupts the caster?<input name="cause" required maxlength="300" placeholder="A hard impact or sudden loss of footing"></label><button class="button subtle small">Test Resolve</button></form></div></div>':'<div class="small-muted">No spell is awaiting resolution.</div>';
+  const counterSpells=(pc.knownSpells??[]).filter(id=>library.some(spell=>spell.id===id&&spell.effect.type==="counter"));
+  const canCounter=pending&&pending.casterId!==pc.id&&state.encounter?.active&&counterSpells.length&&state.encounter.participants.some(row=>row.id===pc.id&&row.actions.reactionAvailable);
+  const counterUi=canCounter?'<form id="counter-spell-form" class="combat-form"><div class="subheading">Counter incoming magic · Reaction</div><label>Known counter-spell<select name="spellId">'+counterSpells.map(id=>{const spell=library.find(row=>row.id===id);return '<option value="'+escapeHtml(id)+'">'+escapeHtml(spell.name)+'</option>';}).join("")+'</select></label><div class="component-checks">'+componentInputs+'</div><button class="button subtle small">Attempt counter-magic</button></form>':'';
+  const activeSustained=pc.sustainedSpell?'<form id="interrupt-sustained-form" class="combat-form"><div class="subheading">Concentration · '+escapeHtml(pc.sustainedSpell.spellName)+'</div><label>Interruption severity<select name="severity"><option value="minor">Minor · 1 success</option><option value="serious">Serious · 2 successes</option><option value="severe">Severe · 3 successes</option></select></label><label>What disrupts concentration?<input name="cause" required maxlength="300" placeholder="A sudden distraction"></label><button class="button subtle small">Check concentration</button></form>':'';
+  const ritualId=state.magicState?.pendingRitualId??null;
+  const activeRitual=ritualId?state.magicState?.ritualRecords?.[ritualId]??null:null;
+  const ritualInstance=ritualId?state.abilityState?.ritualInstances?.[ritualId]??null:null;
+  const ritualStage=ritualInstance?.stageOrder?.[ritualInstance.currentStageIndex]??"complete";
+  const ritualOptions=ritualSpells.map(spell=>'<option value="'+escapeHtml(spell.id)+'">'+escapeHtml(spell.name)+' · '+spell.ritualPlan.durationHours+'h · '+spell.strainCost+' Strain</option>').join("");
+  const ritualUi=activeRitual?'<div class="magic-pending"><strong>Active solo ritual · '+escapeHtml(activeRitual.spell.name)+'</strong><p>Stage: '+escapeHtml(ritualStage)+' · '+activeRitual.progressHours+'/'+activeRitual.ritual.durationHours+' hours · Strain '+(pc.strain??0)+' committed</p>'+(ritualInstance?.checkpointWindowOpen?'<div class="form-pair"><form id="ritual-protect-form" class="combat-form"><input type="hidden" name="stageId" value="'+escapeHtml(ritualInstance.lastCompletedStageId??"")+'"><button class="button subtle small">Protect completed-stage checkpoint</button></form><form id="ritual-next-form" class="combat-form"><button class="button primary small">Begin next ritual stage</button></form></div>':'<form id="ritual-stage-form" class="combat-form"><div class="subheading">Complete '+escapeHtml(ritualStage)+'</div>'+(ritualStage==="preparation"?'<label class="inline-check"><input type="checkbox" name="sitePrepared" required> Ritual site and safeguards are prepared</label><label class="inline-check"><input type="checkbox" name="materialsProvided" '+(activeRitual.ritual.materialCosts>0?"required":"")+'> Recorded materials are provided ('+activeRitual.ritual.materialCosts+')</label>':'')+'<button class="button primary small">Resolve stage</button></form>')+'<form id="ritual-interrupt-form" class="combat-form"><div class="subheading">Interrupt the ritual</div><label>Severity<select name="severity"><option value="minor">Minor · 1 success</option><option value="serious">Serious · 2 successes</option><option value="severe">Severe · 3 successes</option></select></label><label>Interruption tag<select name="tag">'+activeRitual.ritual.qualifyingInterruptionTags.map(tag=>'<option value="'+escapeHtml(tag)+'">'+escapeHtml(tag)+'</option>').join("")+'</select></label><label>What disrupts the working?<input name="cause" required maxlength="300"></label><button class="button subtle small">Test Resolve</button></form><form id="ritual-abandon-form" class="combat-form"><label>Reason for abandoning<input name="reason" required maxlength="300" placeholder="The site becomes unsafe."></label><button class="button subtle small">Abandon ritual (no refund)</button></form></div>':ritualSpells.length&&!state.encounter?.active?'<form id="begin-spell-ritual-form" class="combat-form"><div class="subheading">Begin a solo ritual</div><label>Known ritual spell<select name="spellId">'+ritualOptions+'</select></label><label>Target<select name="targetId">'+targetOptions+'</select></label><div class="subheading">Available components</div><div class="component-checks">'+componentInputs+'</div><label>What is at risk?<input name="stakes" required maxlength="600" placeholder="The long working may fail before its effect takes hold."></label><button class="button primary small">Begin staged ritual · commit Strain</button><p class="microcopy">The stages are fixed in order: Research (Arcane Lore), Preparation (site and materials), Invocation (Spellcasting), and Resolution. Time and Strain are recorded; interruption rules are explicit.</p></form>':'';
+  const castUi=spells.length?'<form id="begin-spell-form" class="combat-form"><div class="subheading">Cast a known spell · '+escapeHtml(caster?.name??"Caster")+'</div><label>Spell<select name="spellId">'+spellOptions+'</select></label><label>Target<select name="targetId">'+targetOptions+'</select></label><label>Injury to treat (healing spells only)<select name="injuryId"><option value="">Select injury when required</option>'+targets.flatMap(t=>(t.id===pc.id?pc.injuries??[]:state.npcRoster.find(n=>n.id===t.id)?.injuries??[]).filter(w=>w.status==="active").map(w=>'<option value="'+escapeHtml(w.id)+'">'+escapeHtml(t.name)+' · '+escapeHtml(w.severity)+' · '+escapeHtml(w.bodyArea)+'</option>')).join("")+'</select></label><label>Magical attack defense<select name="defenseMode"><option value="passive">Passive Guard</option><option value="active">Active Defense · target Reaction</option></select></label><div class="subheading">Available components</div><div class="component-checks">'+componentInputs+'</div><label>What is at risk?<input name="stakes" required maxlength="600" placeholder="The spell may fail and leave the caster exposed."></label><button class="button primary small">Begin casting · commit Strain</button><p class="microcopy">A cast rolls Intellect (unless the spell defines another Attribute) + Spellcasting. Failed attempts still spend Strain once casting begins.</p></form>':'<p class="small-muted">'+escapeHtml(caster?.name??"The active caster")+' has no learned spells. The player character can learn a defined spell below.</p>';
+  const recoverUi='<form id="recover-strain-form" class="combat-form"><div class="subheading">Recover Strain · outside combat</div><label>Quiet, uninterrupted recovery hours<select name="hours">'+[1,2,3,4,5,6,7,8].map(n=>'<option value="'+n+'" '+(n===1?"selected":"")+'>'+n+' hour'+(n===1?"":"s")+'</option>').join("")+'</select></label><label class="inline-check"><input type="checkbox" name="quiet" checked> Quiet conditions</label><label class="inline-check"><input type="checkbox" name="uninterrupted" checked> Uninterrupted meditation / rest</label><label class="inline-check"><input type="checkbox" name="safeLongRest"> Safe long rest (check for 8 hours to clear all Strain)</label><button class="button subtle small" '+(state.encounter?.active?"disabled":"")+'>Recover Strain</button></form>';
+  return '<section class="side-panel magic-panel"><div class="panel-heading"><h3>Spellcraft & Strain</h3><span>'+strain+' / '+capacity+' Strain</span></div><p class="small-muted">Overextended above '+threshold+' Strain · Overloaded at '+capacity+'. '+(strain>threshold&&strain<capacity?"Spellcasting Skill Dice are downgraded until Strain falls.":strain>=capacity?"No new spell can begin until Strain falls below Capacity.":"No Strain penalty is currently active.")+'</p><div class="magic-spellbook"><strong>Known spells · '+(pc.knownSpells??[]).length+'</strong><div class="owned-abilities">'+(pc.knownSpells??[]).map(id=>{const spell=library.find(row=>row.id===id);return spell?'<span>'+escapeHtml(spell.name)+' · G'+spell.grade+'</span>':"";}).join("")+'</div></div><form id="learn-spell-form" class="combat-form"><div class="subheading">Learn a defined spell</div><label>Spell library<select name="spellId" required>'+learnOptions+'</select></label><label>How was it learned or acquired?<input name="acquisition" required maxlength="300" placeholder="A mentor taught the warding pattern."></label><button class="button subtle small" '+(unknown.length?"":"disabled")+'>Add to PC spellbook</button></form>'+castUi+ritualUi+pendingSummary+counterUi+activeSustained+recoverUi+'<details class="combat-details"><summary>Define a custom spell</summary><form id="define-spell-form" class="combat-form"><label>Spell record · JSON<textarea name="spellJson" rows="8" required>{"id":"frost_shard","name":"Frost Shard","tradition":"Elemental","grade":1,"actionTime":"main","rangeBands":["Close","Near"],"targetRule":"enemy","effect":{"type":"damage","impact":1,"damageType":"magical","description":"A shard of ice strikes one foe."},"duration":{"type":"instant"},"strainCost":1,"components":["verbal","somatic"],"concentration":false,"counterable":true,"surgeOptions":["increaseImpact"]}</textarea></label><button class="button subtle small">Validate and add to spell library</button><p class="microcopy">The rules engine validates grade, targets, ranges, effect type, components, duration, Strain cost, permissions, and Surge options before saving.</p></form></details></section>';
+}
+
 function renderGame() {
   if (!selectedState) return renderHome();
   const s = selectedState, pc = s.activeCharacter;
@@ -225,12 +260,13 @@ function renderGame() {
           <details id="new-scene-details" class="tool-details"><summary>Set up a new scene</summary><form id="scene-form" class="inline-form"><label>Scene title<input name="title" required maxlength="140" placeholder="A Place to Stand"></label><label>Location<input name="location" maxlength="140" value="${escapeHtml(s.scene.location)}"></label><label>Immediate objective<input name="objective" required maxlength="500" placeholder="What is the immediate situation?" ></label><label>Pressure / stakes<input name="pressure" maxlength="500" placeholder="What makes this situation urgent?"></label><button class="button small primary">Begin scene</button></form></details>
           <section class="action-panel"><div class="panel-heading"><div><div class="eyebrow">PLAYER INTENT</div><h2>What do you do?</h2></div><span class="free-action-tag">Freeform actions</span></div><form id="action-form"><textarea name="action" required maxlength="3000" rows="3" placeholder="Describe exactly what your character attempts. You are not limited to suggested actions."></textarea><label class="stakes-field">What is at risk if this check fails?<input name="stakes" maxlength="600" placeholder="Time is running out; the tide may erase the trail."></label><div class="roll-controls"><label>Attribute<select name="attribute">${optionList(Object.keys(pc.attributes),"Awareness")}</select></label><label>Skill<select name="skill">${optionList(Object.keys(pc.skills),firstSkill)}</select></label><label>Difficulty<select name="difficulty">${DIFFICULTIES.map(x=>`<option value="${x}" ${selected(x,"moderate")}>${label(x)}</option>`).join("")}</select></label><label class="check-option"><input type="checkbox" name="partialAllowed"> Allow declared one-below partial result</label></div><div class="form-actions"><button type="button" id="record-action" class="button subtle" ${active && pcCanUseMainAction ? "" : "disabled"}>Record without a roll</button><button type="submit" class="button primary" ${active && pcCanUseMainAction ? "" : "disabled"}>Resolve check and save <span>↗</span></button></div><p class="microcopy">One Attribute Core Die + one Skill pool. The engine checks whether the target is mathematically possible before rolling. Stakes and partial outcomes should be established first.</p></form></section>
           ${renderCombatPanel(s)}
+           ${renderMagicPanel(s)}
           <section class="journal-panel"><div class="panel-heading"><div><div class="eyebrow">CANONICAL CAMPAIGN JOURNAL</div><h2>What has happened</h2></div><span class="entry-count">${journal.length} entries</span></div><div class="journal-list">${renderJournal(journal)}</div></section>
         </section>
         <aside class="rightbar">
           <section class="side-panel"><div class="panel-heading"><h3>Campaign controls</h3><span>Save-safe</span></div><p class="small-muted">Every action is committed to local storage with a command ID. Reloading the app does not refresh abilities, time, or chapter limits.</p><div class="stack-buttons">${btn("award-ap-toggle","Award progression AP","subtle wide")}${btn("npc-toggle","Add / track NPC","subtle wide")}${btn("note-toggle","Add journal note","subtle wide")}${btn("milestone-toggle","Record major milestone","subtle wide")}</div>
             <div id="award-ap-panel" class="hidden-form"><form id="award-ap-form"><label>AP amount<select name="amount"><option>1</option><option>2</option><option>3</option></select></label><label>Meaningful progress reason<input name="reason" required maxlength="400" placeholder="Secured the river crossing"></label><button class="button primary small">Award AP</button></form></div>
-            <div id="npc-panel" class="hidden-form"><form id="npc-form"><label>NPC name<input name="name" required maxlength="120" placeholder="Mara, the ferryman"></label><label>Role<input name="role" maxlength="80" value="Potential ally"></label><label class="inline-check"><input type="checkbox" name="willing"> Currently willing</label><label class="inline-check"><input type="checkbox" name="capable"> Capable in combat</label><div class="form-pair"><label>Starting range<select name="rangeFromPc"><option>Engaged</option><option selected>Close</option><option>Near</option><option>Far</option><option>Distant</option></select></label><label>Behavior<select name="behavior"><option value="aggressive">Aggressive</option><option value="defensive">Defensive</option><option value="withdraw">Withdraw</option></select></label></div><div class="form-pair"><label>Passive Guard<select name="passiveGuard"><option>0</option><option selected>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Armor Protection<select name="armorProtection"><option selected>0</option><option>1</option><option>2</option></select></label></div><button class="button primary small">Add NPC</button></form></div>
+            <div id="npc-panel" class="hidden-form"><form id="npc-form"><label>NPC name<input name="name" required maxlength="120" placeholder="Mara, the ferryman"></label><label>Role<input name="role" maxlength="80" value="Potential ally"></label><label class="inline-check"><input type="checkbox" name="willing"> Currently willing</label><label class="inline-check"><input type="checkbox" name="capable"> Capable in combat</label><label>Known spell IDs (comma-separated)<input name="knownSpells" maxlength="300" placeholder="ember_bolt, spellbreak"></label><div class="form-pair"><label>Intellect Rank<select name="spellIntellect"><option >1</option><option selected>2</option><option >3</option><option >4</option><option >5</option></select></label><label>Resolve Rank<select name="spellResolve"><option >1</option><option selected>2</option><option >3</option><option >4</option><option >5</option></select></label></div><label>Spellcasting Skill Rank<select name="spellcastingRank"><option selected>0</option><option >1</option><option >2</option><option >3</option><option >4</option><option >5</option><option >6</option></select></label><div class="form-pair"><label>Starting range<select name="rangeFromPc"><option>Engaged</option><option selected>Close</option><option>Near</option><option>Far</option><option>Distant</option></select></label><label>Behavior<select name="behavior"><option value="aggressive">Aggressive</option><option value="defensive">Defensive</option><option value="withdraw">Withdraw</option></select></label></div><div class="form-pair"><label>Passive Guard<select name="passiveGuard"><option>0</option><option selected>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Armor Protection<select name="armorProtection"><option selected>0</option><option>1</option><option>2</option></select></label></div><button class="button primary small">Add NPC</button></form></div>
             <div id="note-panel" class="hidden-form"><form id="note-form"><label>Campaign note<textarea name="text" rows="3" required maxlength="4000" placeholder="An important clue, promise, or unresolved question…"></textarea></label><button class="button primary small">Save note</button></form></div>
             <div id="milestone-panel" class="hidden-form"><form id="milestone-form"><label>Major milestone<input name="description" required maxlength="500" placeholder="The harbor factions agreed to a truce"></label><label class="inline-check"><input type="checkbox" name="confirmed" required> This milestone occurred in play</label><button class="button primary small">Record milestone</button></form></div>
           </section>
@@ -251,6 +287,64 @@ function renderGame() {
 }
 
 function bindGameEvents() {
+  document.getElementById("begin-spell-ritual-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("beginSpellRitual",{spellId:d.get("spellId"),targetId:d.get("targetId"),availableComponents:d.getAll("components"),stakes:d.get("stakes")});
+  });
+  document.getElementById("ritual-stage-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("completeSpellRitualStage",{ritualId:selectedState.magicState.pendingRitualId,sitePrepared:d.has("sitePrepared"),materialsProvided:d.has("materialsProvided")});
+  });
+  document.getElementById("ritual-next-form")?.addEventListener("submit",event=>{
+    event.preventDefault();runCommand("beginNextSpellRitualStage",{ritualId:selectedState.magicState.pendingRitualId});
+  });
+  document.getElementById("ritual-protect-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("protectSpellRitualCheckpoint",{ritualId:selectedState.magicState.pendingRitualId,stageId:d.get("stageId")});
+  });
+  document.getElementById("ritual-interrupt-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("interruptSpellRitual",{ritualId:selectedState.magicState.pendingRitualId,severity:d.get("severity"),tag:d.get("tag"),cause:d.get("cause")});
+  });
+  document.getElementById("ritual-abandon-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("abandonSpellRitual",{ritualId:selectedState.magicState.pendingRitualId,reason:d.get("reason")});
+  });
+
+  document.getElementById("learn-spell-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("learnSpell",{spellId:d.get("spellId"),acquisition:d.get("acquisition")});
+  });
+  document.getElementById("define-spell-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    try{runCommand("defineSpell",{spell:JSON.parse(d.get("spellJson"))});}
+    catch(error){errorMessage="Invalid spell JSON: "+error.message;renderGame();}
+  });
+  document.getElementById("begin-spell-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("beginSpellCast",{casterId:selectedState.encounter?.active?selectedState.encounter.activeActorId:selectedState.activeCharacter.id,spellId:d.get("spellId"),targetId:d.get("targetId"),injuryId:d.get("injuryId"),defenseMode:d.get("defenseMode"),availableComponents:d.getAll("components"),stakes:d.get("stakes")});
+  });
+  document.getElementById("resolve-spell-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("resolveSpellCast",{castId:selectedState.magicState.pendingCast?.id,surgeOption:d.get("surgeOption")||undefined});
+  });
+  document.getElementById("interrupt-spell-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("interruptSpellCast",{severity:d.get("severity"),cause:d.get("cause")});
+  });
+  document.getElementById("interrupt-sustained-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("interruptSustainedSpell",{casterId:selectedState.activeCharacter.id,severity:d.get("severity"),cause:d.get("cause")});
+  });
+  document.getElementById("counter-spell-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("counterSpell",{countererId:selectedState.activeCharacter.id,spellId:d.get("spellId"),availableComponents:d.getAll("components")});
+  });
+  document.getElementById("recover-strain-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("recoverStrain",{hours:Number(d.get("hours")),quiet:d.has("quiet"),uninterrupted:d.has("uninterrupted"),safeLongRest:d.has("safeLongRest")});
+  });
+
   document.getElementById("to-home")?.addEventListener("click", renderHome);
   document.getElementById("start-session")?.addEventListener("click", () => runCommand("startSession"));
   document.getElementById("end-session")?.addEventListener("click", () => runCommand("endSession"));
@@ -323,7 +417,7 @@ function bindGameEvents() {
     const combat=capable?{
       rangeFromPc:d.get("rangeFromPc"),behavior:d.get("behavior"),passiveGuard:Number(d.get("passiveGuard")),armorProtection:Number(d.get("armorProtection")),
     }:null;
-    runCommand("addNpc", { name:d.get("name"), role:d.get("role"), willing:d.has("willing"), capable, combat });
+    runCommand("addNpc", { name:d.get("name"), role:d.get("role"), willing:d.has("willing"), capable, combat, knownSpells:String(d.get("knownSpells")??"").split(",").map(x=>x.trim()).filter(Boolean), attributes:{Intellect:Number(d.get("spellIntellect")),Resolve:Number(d.get("spellResolve"))}, skills:{"Spellcasting":Number(d.get("spellcastingRank"))} });
   });
   document.getElementById("note-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("addJournalNote", { text:d.get("text") }); });
   document.getElementById("milestone-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("markMilestone", { description:d.get("description"), confirmed:d.has("confirmed") }); });

@@ -8,6 +8,7 @@ import {
   nextRangeBand, addRecoveryPoint, recoveryThreshold, weaponProfile,
 } from "./combat-injury.mjs";
 import { SKILL_DICE_BY_RANK } from "./dice.mjs";
+import { reduceMagicCommand, activeMagicGuardBonus, advanceMagicRound, advanceMagicScene, endMagicEncounter, addNpcMagicFields } from "./magic-engine.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -48,6 +49,7 @@ function startSession(state) {
 }
 
 function endSession(state) {
+  if (state.magicState?.pendingCast || state.magicState?.pendingRitualId) return no("pending-spell-must-resolve", "Resolve, interrupt, or abandon the pending magical working before ending the chapter.");
   if (!state.chapter.active) return no("no-active-session", "There is no active chapter to end.");
   state.chapter.active = false;
   state.chapter.endedAt = new Date().toISOString();
@@ -57,10 +59,12 @@ function endSession(state) {
 }
 
 function beginScene(state, payload) {
+  if (state.magicState?.pendingCast || state.magicState?.pendingRitualId) return no("pending-spell-must-resolve", "Resolve, interrupt, or abandon the pending magical working before transitioning the scene.");
   if (!state.chapter.active) return no("session-not-active", "Start a narrative chapter before beginning a new scene.");
   if (!safeText(payload.title, 140) || !safeText(payload.objective, 500)) return no("invalid-scene", "A scene needs a title and immediate objective.");
   if (state.scene?.status === "active" && !payload.confirmTransition) return no("scene-still-active", "Resolve or explicitly transition the current scene before starting another.");
   if (state.scene) state.scene.endedAt = new Date().toISOString();
+  advanceMagicScene(state);
   const number = (state.scene?.number ?? 0) + 1;
   state.scene = { id: `${state.campaignId}:scene:${number}`, number, title: payload.title.trim(), location: (payload.location ?? "Unspecified location").trim(), objective: payload.objective.trim(), pressure: (payload.pressure ?? "").trim(), status: "active", startedAt: new Date().toISOString(), endedAt: null };
   pushEvent(state, "SceneStarted", `Scene ${number}: ${state.scene.title}`, { scene: state.scene });
@@ -133,6 +137,7 @@ function localDirectorResponse(result, scene) {
 }
 
 function advanceWatch(state, payload) {
+  if(state.magicState?.pendingCast||state.magicState?.pendingRitualId) return no("pending-spell-must-resolve","Resolve, interrupt, or abandon the pending magical working before advancing world time.");
   if(state.encounter?.active) return no("time-advance-during-encounter","World time cannot advance while structured combat is active.");
   const count = payload.watches ?? 1;
   if (!Number.isInteger(count) || count < 1 || count > 6) return no("invalid-watch-count", "Advance between one and six four-hour Watches.");
@@ -159,6 +164,8 @@ function combatantsForState(state) {
     passiveGuard:Number.isInteger(pcCombat.passiveGuard) ? pcCombat.passiveGuard : 1,
     shieldGuardBonus:pcCombat.shieldGuardBonus === 1 ? 1 : 0,
     armorProtection:Number.isInteger(pcCombat.armorProtection) ? pcCombat.armorProtection : 0,
+    magicalGuardBonus:activeMagicGuardBonus(pc), knownSpells:pc.knownSpells??[], strain:pc.strain??0,
+    strainCapacity:pc.strainCapacity??(3+(pc.attributes.Resolve??1)), magicEffects:pc.magicEffects??[], sustainedSpell:pc.sustainedSpell??null,
     injuries:pc.injuries, initiativeApproach:"aware",
   })];
   for (const npc of state.npcRoster.filter(row => row.present !== false && row.capable === true)) {
@@ -166,7 +173,8 @@ function combatantsForState(state) {
     participants.push(makeCombatant({
       id:npc.id, name:npc.name, kind:"npc", attributes:profile.attributes, skills:profile.skills,
       passiveGuard:profile.passiveGuard, shieldGuardBonus:profile.shieldGuardBonus,
-      armorProtection:profile.armorProtection, weapon:profile.weapon,
+      armorProtection:profile.armorProtection, magicalGuardBonus:activeMagicGuardBonus(npc), weapon:profile.weapon,
+      knownSpells:npc.knownSpells??[], strain:npc.strain??0, strainCapacity:npc.strainCapacity??(3+profile.attributes.Resolve), magicEffects:npc.magicEffects??[], sustainedSpell:npc.sustainedSpell??null,
       rangeFromPc:profile.rangeFromPc, behavior:profile.behavior, initiativeApproach:profile.initiativeApproach, surprised:profile.surprised,
       injuries:npc.injuries ?? [],
     }));
@@ -175,13 +183,14 @@ function combatantsForState(state) {
 }
 
 function advanceEncounterTurn(state) {
+  if(state.magicState?.pendingCast||state.magicState?.pendingRitualId) return no("pending-spell-must-resolve","Resolve, counter, interrupt, or abandon the pending magical working before the turn advances.");
   const encounter = state.encounter;
   const order = encounter.turnOrder ?? [];
   if (order.length === 0) return no("empty-encounter", "No combatants are present in this encounter.");
   const currentIndex = encounter.turnIndex ?? 0;
   const nextIndex = currentIndex + 1;
   const wrapped = nextIndex >= order.length;
-  if (wrapped) encounter.round += 1;
+  if (wrapped) { encounter.round += 1; advanceMagicRound(state); }
   encounter.turnIndex = wrapped ? 0 : nextIndex;
   const nextId = order[encounter.turnIndex];
   const next = findCombatant(encounter,nextId);
@@ -203,6 +212,7 @@ function advanceEncounterTurn(state) {
 }
 
 function startEncounter(state, payload) {
+  if(state.magicState?.pendingCast||state.magicState?.pendingRitualId)return no("pending-spell-ritual","Resolve or abandon the pending magical working before entering structured combat.");
   if (state.encounter?.active) return no("encounter-already-active", "An encounter is already active.");
   if (!state.chapter.active) return no("session-not-active", "Start a chapter before entering structured combat.");
   const encounterId = payload.encounterId || `${state.campaignId}:encounter:${(state.eventSequence ?? 0) + 1}`;
@@ -299,7 +309,7 @@ function resolveCombatAttack(state,payload) {
   const attackerInjury=injuryModifierForSkill(attacker.injuries,skill);
   if(attackerInjury.blocked&&!safeText(payload.workaround,400)) return no("injury-action-restricted",attackerInjury.reason);
   const defenseMode=payload.defenseMode==="active"?"active":"passive";
-  let defenseValue=defender.passiveGuard+(damageType==="physical"&&payload.targetInShieldFacing===true?defender.shieldGuardBonus:0);
+  let defenseValue=defender.passiveGuard+(defender.magicalGuardBonus??0)+(damageType==="physical"&&payload.targetInShieldFacing===true?defender.shieldGuardBonus:0);
   let defenseRoll=null;
   if(defenseMode==="active"){
     if(!defender.actions.reactionAvailable) return no("reaction-unavailable","This target has already used its Reaction in this Reaction window.");
@@ -314,7 +324,7 @@ function resolveCombatAttack(state,payload) {
     if(defenseRoll.possible&&defenseRoll.outcome!=="automatic"){
       state.rng.state=defenseRoll.rngState; state.rng.drawCount+=defenseRoll.rolls.length;
     }
-    defenseValue=defenseRoll.successes;
+    defenseValue=defenseRoll.successes+(defender.magicalGuardBonus??0);
   }
   const targetSuccesses=defenseValue+1;
   const skillDice=attackerInjury.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[skillRank]):undefined;
@@ -573,8 +583,10 @@ function createOpening(state, payload) {
 }
 
 function endEncounter(state) {
+  if (state.magicState?.pendingCast || state.magicState?.pendingRitualId) return no("pending-spell-must-resolve", "Resolve, counter, interrupt, or abandon the pending magical working before ending the encounter.");
   if (!state.encounter?.active) return no("no-active-encounter", "There is no active encounter.");
   state.encounter.active = false; state.encounter.status = "ended";
+  endMagicEncounter(state);
   if (state.abilityState.opening) state.abilityState.opening.active = false;
   pushEvent(state, "EncounterEnded", "The encounter ends; encounter-limited abilities can refresh in a genuinely new encounter.");
   appendJournal(state, "system", "The encounter ends. Encounter-limited uses remain in their historical ledger.");
@@ -617,6 +629,11 @@ export function reduceCampaignCommand(state, command) {
       return ok("combat-profile-configured","Combat defensive profile saved.",{combatProfile:state.activeCharacter.combatProfile});
     }
     case "startEncounter": return startEncounter(state, payload);
+    case "defineSpell": case "learnSpell": case "beginSpellCast": case "resolveSpellCast":
+    case "beginSpellRitual": case "completeSpellRitualStage": case "beginNextSpellRitualStage":
+    case "protectSpellRitualCheckpoint": case "interruptSpellRitual": case "abandonSpellRitual":
+    case "interruptSpellCast": case "interruptSustainedSpell": case "counterSpell": case "recoverStrain":
+      return reduceMagicCommand(state,command.type,payload);
     case "combatAttack": return resolveCombatAttack(state, payload);
     case "resolveNpcTurn": return resolveNpcTurn(state, payload);
     case "moveCombatant": return moveCombatant(state, payload);
@@ -646,6 +663,7 @@ export function reduceCampaignCommand(state, command) {
       state.activeCharacter.ap -= cost;
       state.activeCharacter.attributes[name] = current + 1;
       state.activeCharacter.ranks.attributes[name.replaceAll(" ", "")] = current + 1;
+      if(name==="Resolve") state.activeCharacter.strainCapacity=3+(current+1);
       if (current + 1 >= 3) {
         state.activeCharacter.attributeFeatures ??= {};
         state.activeCharacter.attributeFeatures[name] ??= {};
@@ -696,7 +714,9 @@ export function reduceCampaignCommand(state, command) {
     case "addNpc": {
       if (!safeText(payload.name,120)) return no("npc-name-required", "NPC name is required.");
       const capable = payload.capable === true;
-      const npc = { id: payload.id || `${state.campaignId}:npc:${state.npcRoster.length+1}`, name: payload.name.trim(), role: payload.role ?? "NPC", present: payload.present !== false, willing: payload.willing === true, capable, canActBeforeOpeningExpires: payload.canActBeforeOpeningExpires !== false, followingPlan: payload.followingPlan === true, qualifications: Array.isArray(payload.qualifications) ? payload.qualifications : [], injuries:[], combat:capable ? normalizeNpcCombatProfile(payload.combat ?? {}) : null };
+      const profile = normalizeNpcCombatProfile({...(payload.combat ?? {}), attributes:payload.attributes ?? payload.combat?.attributes, skills:payload.skills ?? payload.combat?.skills});
+      const npc = { id: payload.id || `${state.campaignId}:npc:${state.npcRoster.length+1}`, name: payload.name.trim(), role: payload.role ?? "NPC", present: payload.present !== false, willing: payload.willing === true, capable, canActBeforeOpeningExpires: payload.canActBeforeOpeningExpires !== false, followingPlan: payload.followingPlan === true, qualifications: Array.isArray(payload.qualifications) ? payload.qualifications : [], injuries:[], attributes:structuredClone(profile.attributes), skills:structuredClone(profile.skills), combat:capable ? profile : null };
+      addNpcMagicFields(state,npc,payload.knownSpells);
       state.npcRoster.push(npc);
       if (state.encounter?.active) {
         state.abilityState.actors ??= [];

@@ -1,7 +1,7 @@
-const CACHE = "ai-dm-rpg-shell-v0.1.1";
+const CACHE = "ai-dm-rpg-shell-v0.1.2";
 const CORE = [
   "/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest", "/assets/lantern.svg",
-  "/packages/core/src/dice.mjs", "/packages/core/src/campaign-state.mjs",
+  "/packages/core/src/dice.mjs", "/packages/core/src/magic.mjs", "/packages/core/src/magic-engine.mjs", "/packages/core/src/campaign-state.mjs",
   "/packages/core/src/campaign-reducer.mjs", "/packages/core/src/command-service.mjs",
   "/packages/core/src/progression.mjs", "/packages/abilities/src/ability-engine.mjs",
   "/packages/persistence/src/persistence-core.mjs", "/packages/persistence/src/indexeddb-campaign-store.mjs",

@@ -54,14 +54,16 @@ export function normalizeNpcCombatProfile(input = {}) {
   };
 }
 
-export function makeCombatant({ id, name, kind, attributes, skills, passiveGuard = 1, shieldGuardBonus = 0, armorProtection = 0, weapon = null, rangeFromPc = "Engaged", behavior = "aggressive", initiativeApproach = "aware", surprised = false, injuries = [] }) {
+export function makeCombatant({ id, name, kind, attributes, skills, passiveGuard = 1, shieldGuardBonus = 0, armorProtection = 0, magicalGuardBonus = 0, weapon = null, rangeFromPc = "Engaged", behavior = "aggressive", initiativeApproach = "aware", surprised = false, injuries = [], knownSpells = [], strain = 0, strainCapacity = 4, magicEffects = [], sustainedSpell = null }) {
   const injuryRecords = structuredClone(injuries ?? []);
   const incapacitated = injuryRecords.some(injury => injury.status === "active" && injury.severity === "Life-Threatening");
   return {
     id, name, kind,
     attributes: structuredClone(attributes ?? DEFAULT_NPC_ATTRIBUTES),
     skills: structuredClone(skills ?? {}),
-    passiveGuard, shieldGuardBonus, armorProtection,
+    passiveGuard, shieldGuardBonus, armorProtection, magicalGuardBonus,
+    knownSpells:structuredClone(knownSpells ?? []), strain, strainCapacity,
+    magicEffects:structuredClone(magicEffects ?? []), sustainedSpell:structuredClone(sustainedSpell ?? null),
     weapon: weapon ? structuredClone(weapon) : null,
     rangeFromPc: RANGE_BANDS.includes(rangeFromPc) ? rangeFromPc : "Engaged",
     behavior, initiativeApproach: initiativeApproach === "prepared" ? "prepared" : "aware", surprised,
