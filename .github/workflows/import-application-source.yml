@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -f stage24-canonical-reconciliation-v0.1.zip ]; then
-            echo "66a32967e433e0792ae2043735ebc42a8cd64377057dd91c240a57f2df708f37  stage24-canonical-reconciliation-v0.1.zip" | sha256sum --check
+            echo "eee027f29d2c9d288d19a9542385f57296c6f3990ba07601fb4b150c80665a5a  stage24-canonical-reconciliation-v0.1.zip" | sha256sum --check
             mkdir -p /tmp/stage24-patch
             unzip -q stage24-canonical-reconciliation-v0.1.zip -d /tmp/stage24-patch
             test -f /tmp/stage24-patch/packages/core/src/campaign-state.mjs
