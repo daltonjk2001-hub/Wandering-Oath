@@ -181,8 +181,8 @@ test("quiet-hour recovery reduces Strain and a safe eight-hour rest clears it",a
 });
 
 test("impossible spell difficulty is rejected without Strain, action or RNG expenditure",async()=>{
-  const {campaignId,service,pcId}=await newMagicCampaign({intellect:1,spellcasting:3});
-  const definition={id:"impossible_flare",name:"Impossible Flare",grade:3,requiredSuccesses:6,actionTime:"main",rangeBands:["Engaged"],targetRule:"self",effect:{type:"utility",description:"A test effect."},duration:{type:"instant"},strainCost:3,components:["verbal"],concentration:false,counterable:true,surgeOptions:[]};
+  const {campaignId,service,pcId}=await newMagicCampaign({intellect:1,spellcasting:1});
+  const definition={id:"impossible_flare",name:"Impossible Flare",grade:1,requiredSuccesses:5,actionTime:"main",rangeBands:["Engaged"],targetRule:"self",effect:{type:"utility",description:"A test effect."},duration:{type:"instant"},strainCost:3,components:["verbal"],concentration:false,counterable:true,surgeOptions:[]};
   assert.equal((await service.dispatch(campaignId,"defineSpell",{spell:definition})).allowed,true);
   assert.equal((await service.dispatch(campaignId,"learnSpell",{spellId:"impossible_flare",acquisition:"Created for an engine boundary test."})).allowed,true);
   const before=await load(service,campaignId),rng=before.rng.state;
