@@ -9,6 +9,7 @@ import { JsonFileCampaignStore } from "../../persistence/test-support/json-file-
 import { resolvePoolCheck, normalizeSeed } from "../src/dice.mjs";
 import { createInitiative, makeCombatant, normalizeNpcCombatProfile } from "../src/combat-injury.mjs";
 import { normalizeSpellDefinition, validateSpellDefinition, strainCapacityForResolve, overextendedThreshold } from "../src/magic.mjs";
+import { createInjuryRecord } from "../src/combat-injury.mjs";
 
 let dir;
 let serial=0;
@@ -68,7 +69,7 @@ function seedForNpcCounter() {
 }
 
 test("spell construction validates effect, duration, ranges and explicit Grade IV–V authority",()=>{
-  const incomplete={id:"world_breaker",name:"World Breaker",grade:4,actionTime:"main",rangeBands:["Far"],targetRule:"enemy",effect:{type:"damage",impact:3},duration:{type:"instant"},strainCost:4,components:["verbal"],concentration:false};
+  const incomplete={id:"world_breaker",name:"World Breaker",grade:4,actionTime:"main",rangeBands:["Far"],targetRule:"enemy",effect:{type:"damage",impact:3,damageType:"magical"},duration:{type:"instant"},strainCost:4,components:["verbal"],concentration:false,counterable:true,surgeOptions:[]};
   const invalid=validateSpellDefinition(incomplete);
   assert.equal(invalid.valid,false);
   assert.match(invalid.errors.join(" "),/permission/i);
@@ -267,4 +268,109 @@ test("pending cast interruption preserves Strain after Resolve fails",async()=>{
   const saved=await load(service,campaignId);
   assert.equal(saved.magicState.pendingCast,null);
   assert.equal(saved.activeCharacter.strain,1);
+});
+
+test("partial spell outcomes apply only their explicitly recorded reduced effect",async()=>{
+  let seed=1,matched=false;
+  for(;seed<200000;seed++) {
+    const roll=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:2,partialAllowed:true,rngState:seed});
+    if(roll.outcome==="partial"){matched=true;break;}
+  }
+  assert.equal(matched,true);
+  const {campaignId,service,pcId}=await newMagicCampaign({seed,learn:[]});
+  const pc=(await load(service,campaignId)).activeCharacter;
+  const injury=createInjuryRecord({id:"partial-heal-injury",harm:2,bodyArea:"arm",cause:"Training accident",day:1});
+  const current=await load(service,campaignId);
+  current.activeCharacter.injuries.push(injury);
+  // Seed the test injury through an authoritative test campaign creation update.
+  const store=service.store;
+  await store.executeCommand({campaignId,commandId:"seed-test-injury",type:"testOnlySeed",payload:{}},async()=>current,()=>({allowed:true,code:"seeded"}));
+  const spell={id:"measured_mending",name:"Measured Mending",grade:2,actionTime:"main",rangeBands:["Engaged"],targetRule:"injury",effect:{type:"healing",mode:"recovery",recoveryPoints:2,description:"Restore two recovery points."},partialEffect:{type:"healing",mode:"recovery",recoveryPoints:1},duration:{type:"instant"},strainCost:2,components:["verbal"],concentration:false,counterable:true,surgeOptions:[]};
+  assert.equal((await service.dispatch(campaignId,"defineSpell",{spell})).allowed,true);
+  assert.equal((await service.dispatch(campaignId,"learnSpell",{spellId:"measured_mending",acquisition:"A careful healer explained the measured incantation."})).allowed,true);
+  const begin=await service.dispatch(campaignId,"beginSpellCast",{spellId:"measured_mending",targetId:pcId,injuryId:injury.id,availableComponents:["verbal"],stakes:"A weak casting may only partially mend the injury."});
+  assert.equal(begin.allowed,true);
+  assert.equal(begin.roll.outcome,"partial");
+  const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:begin.castId});
+  assert.equal(resolved.code,"spell-cast-partial");
+  assert.equal(resolved.effect.partial,true);
+  assert.equal(resolved.effect.recoveryPoints,1);
+  assert.equal((await load(service,campaignId)).activeCharacter.injuries[0].treatment.recoveryPoints,1);
+});
+
+test("PC magical wards enter the combat snapshot and add to Active Defense",async()=>{
+  const seed=successSeed(5,6,1);
+  const {campaignId,service,pcId}=await newMagicCampaign({seed,learn:["aegis_ward"]});
+  const ward=await service.dispatch(campaignId,"beginSpellCast",{spellId:"aegis_ward",targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The ward may protect me when the guard attacks."});
+  assert.equal(ward.allowed,true);
+  assert.equal((await service.dispatch(campaignId,"resolveSpellCast",{castId:ward.castId})).allowed,true);
+  await service.dispatch(campaignId,"addNpc",{name:"Watchman",capable:true,combat:{rangeFromPc:"Engaged",passiveGuard:1,armorProtection:1}});
+  await service.dispatch(campaignId,"startEncounter",{});
+  const state=await load(service,campaignId);
+  const pcActor=state.encounter.participants.find(row=>row.id===pcId);
+  assert.equal(pcActor.magicalGuardBonus,1);
+  assert.equal(pcActor.magicEffects.length,1);
+});
+
+test("a pending cast cannot be bypassed by Strain recovery or encounter turn advancement",async()=>{
+  const {campaignId,service,pcId}=await newMagicCampaign({learn:["aegis_ward"]});
+  const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId:"aegis_ward",targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The pending casting may be disrupted."});
+  assert.equal(begun.allowed,true);
+  const recover=await service.dispatch(campaignId,"recoverStrain",{hours:1,quiet:true,uninterrupted:true});
+  assert.equal(recover.code,"pending-spell-must-resolve");
+  const advance=await service.dispatch(campaignId,"advanceCombatTurn",{});
+  assert.equal(advance.code,"pending-spell-must-resolve");
+});
+
+test("a staged solo ritual completes its ordered checks, spends its time and resolves its ward",async()=>{
+  let seed=1,matched=false;
+  for(;seed<200000;seed++) {
+    const research=resolvePoolCheck({attributeRank:5,skillRank:0,targetSuccesses:1,rngState:seed});
+    if(research.successes<1)continue;
+    const invocation=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:1,rngState:research.rngState});
+    if(invocation.successes>=1){matched=true;break;}
+  }
+  assert.equal(matched,true);
+  const {campaignId,service,pcId}=await newMagicCampaign({seed});
+  const ritualSpell={id:"sanctuary_rite",name:"Sanctuary Rite",grade:1,actionTime:"ritual",rangeBands:["Engaged"],targetRule:"self",effect:{type:"ward",guardBonus:1,description:"Establish a protective sanctuary."},duration:{type:"scene"},strainCost:1,components:["verbal","material"],concentration:false,counterable:true,surgeOptions:[],ritualPlan:{singleCasterEligible:true,stages:["research","preparation","invocation","resolution"],durationHours:4,stageHours:{research:1,preparation:1,invocation:1,resolution:1},materialCosts:1,qualifyingInterruptionTags:["disturbance"],stageLossByTag:{disturbance:["research"]},failureConsequences:"The pattern collapses and the site must be prepared again."}};
+  const defined=await service.dispatch(campaignId,"defineSpell",{spell:ritualSpell});
+  assert.equal(defined.allowed,true,defined.message);
+  const learned=await service.dispatch(campaignId,"learnSpell",{spellId:"sanctuary_rite",acquisition:"The character copied the four-stage sanctuary rite from a sealed folio."});
+  assert.equal(learned.allowed,true);
+  const begun=await service.dispatch(campaignId,"beginSpellRitual",{spellId:"sanctuary_rite",targetId:pcId,availableComponents:["verbal","material"],stakes:"The ritual may fail before the sanctuary forms."});
+  assert.equal(begun.allowed,true,begun.message);
+  assert.equal(begun.strain,1);
+  const research=await service.dispatch(campaignId,"completeSpellRitualStage",{ritualId:begun.ritualId});
+  assert.equal(research.code,"spell-ritual-stage-completed");
+  assert.equal((await service.dispatch(campaignId,"protectSpellRitualCheckpoint",{ritualId:begun.ritualId,stageId:"research"})).allowed,true);
+  assert.equal((await service.dispatch(campaignId,"beginNextSpellRitualStage",{ritualId:begun.ritualId})).code,"spell-ritual-next-stage");
+  const preparation=await service.dispatch(campaignId,"completeSpellRitualStage",{ritualId:begun.ritualId,sitePrepared:true,materialsProvided:true});
+  assert.equal(preparation.code,"spell-ritual-stage-completed");
+  await service.dispatch(campaignId,"beginNextSpellRitualStage",{ritualId:begun.ritualId});
+  const invocation=await service.dispatch(campaignId,"completeSpellRitualStage",{ritualId:begun.ritualId});
+  assert.equal(invocation.code,"spell-ritual-stage-completed");
+  await service.dispatch(campaignId,"beginNextSpellRitualStage",{ritualId:begun.ritualId});
+  const resolution=await service.dispatch(campaignId,"completeSpellRitualStage",{ritualId:begun.ritualId});
+  assert.equal(resolution.code,"spell-ritual-resolved");
+  const saved=await load(service,campaignId);
+  assert.equal(saved.worldTime.elapsedHours,4);
+  assert.equal(saved.activeCharacter.strain,1);
+  assert.equal(saved.activeCharacter.magicEffects[0].durationType,"scene");
+  assert.equal(saved.magicState.pendingRitualId,null);
+  assert.equal(saved.party.length,0);
+});
+
+test("a failed research stage ends a solo ritual without refunding Strain or spent time",async()=>{
+  const seed=failureSeed(5,0,1);
+  const {campaignId,service,pcId}=await newMagicCampaign({seed});
+  const ritualSpell={id:"failed_rite",name:"Unsteady Rite",grade:1,actionTime:"ritual",rangeBands:["Engaged"],targetRule:"self",effect:{type:"utility",description:"Create a harmless mote of light."},duration:{type:"instant"},strainCost:1,components:["verbal"],concentration:false,counterable:true,surgeOptions:[],ritualPlan:{singleCasterEligible:true,stages:["research","preparation","invocation","resolution"],durationHours:4,stageHours:{research:1,preparation:1,invocation:1,resolution:1},materialCosts:0,qualifyingInterruptionTags:["disturbance"],stageLossByTag:{disturbance:["research"]},failureConsequences:"The working's pattern disperses."}};
+  assert.equal((await service.dispatch(campaignId,"defineSpell",{spell:ritualSpell})).allowed,true);
+  assert.equal((await service.dispatch(campaignId,"learnSpell",{spellId:"failed_rite",acquisition:"A damaged page supplied the formula."})).allowed,true);
+  const begun=await service.dispatch(campaignId,"beginSpellRitual",{spellId:"failed_rite",targetId:pcId,availableComponents:["verbal"],stakes:"The working may collapse."});
+  const result=await service.dispatch(campaignId,"completeSpellRitualStage",{ritualId:begun.ritualId});
+  assert.equal(result.code,"spell-ritual-failed");
+  const saved=await load(service,campaignId);
+  assert.equal(saved.activeCharacter.strain,1);
+  assert.equal(saved.worldTime.elapsedHours,1);
+  assert.equal(saved.magicState.pendingRitualId,null);
 });
