@@ -68,3 +68,22 @@ These are the first bounded recipes implemented by Stage 31. Material names are 
 - Quality options: Durable, Lightweight, Reliable, Precise or Efficient (choose up to two).
 
 No Legendary recipe is part of this catalogue. Legendary work requires its own campaign-authored blueprint, unique materials, risks, tools, setting-level access and an explicit mechanical limit.
+
+## Additional research and construction recipes
+
+### Field Shelter Frame
+- Class: Complex; 4 Work Points; target 3.
+- Skill: Crafting; minimum Rank 2; Attribute: Might or Intellect.
+- Workspace: Field; tool kind: carpenter-kit.
+- Materials: 3 Common wood and 2 Common rope.
+- Output: Field Shelter Frame; category Gear; Bulk 4; tags construction, shelter and portable-structure.
+- Quality options: Durable, Lightweight, Reliable or Efficient (choose at most one).
+
+### Research Dossier
+- Class: Complex; 4 Work Points; target 3.
+- Skill: Investigation; minimum Rank 2; Attribute: Intellect.
+- Workspace: Workshop; tool kind: archive-kit.
+- Materials: 2 Common paper and 1 Fine ink.
+- Output: A persistent Research Dossier record in the campaign research archive; it is not a magical item and grants no automatic discovery or skill bonus.
+- Quality options: Precise or Reliable (choose at most one).
+- Risk: A weak source or flawed inference can leave a false conclusion in the record.

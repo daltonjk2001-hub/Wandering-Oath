@@ -557,7 +557,7 @@ async function main() {
     await devtools.evaluate("(()=>{const form=document.querySelector('#craft-project-form');form.closest('details').open=true;form.elements.recipeId.value='field_tool';form.elements.name.value='Browser Field Tool Kit';form.requestSubmit()})()");
     for(let attempt=0;attempt<80;attempt++){stage31State=(await readCampaignRecords(devtools))[0].state;if(stage31State.projects.some(project=>project.recipeId==='field_tool'&&project.status==='prepared'))break;await delay(50);}
     let browserProject=stage31State.projects.find(project=>project.recipeId==='field_tool');
-    assert(browserProject?.status==='prepared'&&browserWood.reservedQuantity===1, "Stage 31 project preparation reserves the exact material quantity");
+    assert(browserProject?.status==='prepared'&&stage31State.resourceState.inventories[stage31PcId].items.find(item=>item.id===browserWood.id).reservedQuantity===1, "Stage 31 project preparation reserves the exact material quantity");
     await devtools.evaluate("document.querySelector('[data-craft-start=\""+browserProject.id+"\"]').click()");
     for(let attempt=0;attempt<80;attempt++){stage31State=(await readCampaignRecords(devtools))[0].state;browserProject=stage31State.projects.find(project=>project.id===browserProject.id);if(browserProject?.status==='in-progress')break;await delay(50);}
     assert(browserProject?.status==='in-progress', "Stage 31 project starts from the project control");
