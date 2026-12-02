@@ -243,6 +243,55 @@ async function main() {
     await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingCast===null&&rows[0]?.state?.activeCharacter?.strain===1})()`, "spell resolution and Strain persistence");
     const magicState=(await readCampaignRecords(devtools))[0].state;
     assert(magicState.activeCharacter.strain===1 && magicState.magicState.pendingCast===null, "Browser spell resolution commits spent Strain and clears the pending cast");
+    const browserRitual = {
+      id:"browser_sanctuary_rite", name:"Browser Sanctuary Rite", grade:1, actionTime:"ritual",
+      rangeBands:["Engaged"], targetRule:"self",
+      effect:{type:"ward",guardBonus:1,description:"A scene-long protective sanctuary."},
+      duration:{type:"scene"}, strainCost:1, components:["verbal"], concentration:false,
+      counterable:true, surgeOptions:[],
+      ritualPlan:{
+        singleCasterEligible:true,
+        stages:["research","preparation","invocation","resolution"],
+        durationHours:4,
+        stageHours:{research:1,preparation:1,invocation:1,resolution:1},
+        materialCosts:0,
+        qualifyingInterruptionTags:["disturbance"],
+        stageLossByTag:{disturbance:["research"]},
+        failureConsequences:"The protective pattern disperses."
+      }
+    };
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#define-spell-form');
+      form.elements.spellJson.value=${JSON.stringify(JSON.stringify({id:"browser_sanctuary_rite",name:"Browser Sanctuary Rite",grade:1,actionTime:"ritual",rangeBands:["Engaged"],targetRule:"self",effect:{type:"ward",guardBonus:1,description:"A scene-long protective sanctuary."},duration:{type:"scene"},strainCost:1,components:["verbal"],concentration:false,counterable:true,surgeOptions:[],ritualPlan:{singleCasterEligible:true,stages:["research","preparation","invocation","resolution"],durationHours:4,stageHours:{research:1,preparation:1,invocation:1,resolution:1},materialCosts:0,qualifyingInterruptionTags:["disturbance"],stageLossByTag:{disturbance:["research"]},failureConsequences:"The protective pattern disperses."}}))};
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.spellLibrary?.some(spell=>spell.id==='browser_sanctuary_rite')===true})()`, "ritual spell definition persisted");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#learn-spell-form');
+      form.elements.spellId.value='browser_sanctuary_rite';
+      form.elements.acquisition.value='The browser test character copied the rite from a test folio.';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.knownSpells?.includes('browser_sanctuary_rite')===true})()`, "ritual spell learned");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#begin-spell-ritual-form');
+      form.elements.spellId.value='browser_sanctuary_rite';
+      form.elements.targetId.value='${created.state.activeCharacter.id}';
+      form.elements.stakes.value='The long ritual may be abandoned before its sanctuary takes hold.';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingRitualId&&rows[0]?.state?.activeCharacter?.strain===2})()`, "pending ritual and Strain commit");
+    const ritualPending=(await readCampaignRecords(devtools))[0].state;
+    assert(ritualPending.magicState.pendingRitualId && ritualPending.activeCharacter.strain===2, "Browser ritual initiation persists the active ritual and paid Strain");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#ritual-abandon-form');
+      form.elements.reason.value='Browser smoke test closes the pending ritual safely.';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingRitualId===null&&rows[0]?.state?.activeCharacter?.strain===2})()`, "ritual abandonment persistence");
+    const abandonedRitual=(await readCampaignRecords(devtools))[0].state;
+    assert(abandonedRitual.magicState.pendingRitualId===null && abandonedRitual.activeCharacter.strain===2, "Browser ritual abandonment clears pending state without refunding Strain");
+
 
 
     let state = await devtools.evaluate(`(async()=>{
