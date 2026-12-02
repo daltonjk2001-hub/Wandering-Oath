@@ -182,7 +182,8 @@ test("Stage 29 compares low, medium, and high damage progression across all five
         counts.harm+=resolved.effect.harm??0;
       }
       assert.ok(["spell-cast-resolved","spell-cast-partial","spell-cast-failed"].includes(resolved.code));
-      assert.equal(state.npcRoster.find(row=>row.id===npcId).injuries.length>0,counts.harm>0||state.npcRoster.find(row=>row.id===npcId).injuries.length>0);
+      const npcInjuries=state.npcRoster.find(row=>row.id===npcId).injuries??[];
+      if(resolved.effect?.injuryId)assert.ok(npcInjuries.some(injury=>injury.id===resolved.effect.injuryId),archetype+" records the specific injury reported by the spell engine.");
       // The rank-six build must have bought the Grade prerequisite before the spell.
       assert.ok(initialRank<=SPELLCASTING_RANK_BY_GRADE[entry.grade-1]);
       assert.equal(spellLearningCostAP(entry.grade),entry.grade===1?1:entry.grade===3?4:10);
@@ -254,15 +255,14 @@ test("Stage 29 long-adventure Strain pressure, overextension, recovery, and safe
 });
 
 test("A new ward replaces a prior concentration ward after an out-of-combat rest instead of stacking Guard",async()=>{
-  const {campaignId,service,pcId}=await newCampaign("scholarMage",7077,6);
+  const seed=successSequenceSeed(3,6,[3,3]);
+  const {campaignId,service,pcId}=await newCampaign("scholarMage",seed,6);
   await unlockAndLearn(service,campaignId,"warding","sanctuary_sigil");
   await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"unaligned"});
   const secondWard=spellById("discordant_aegis");
   const learned=await service.dispatch(campaignId,"learnSpell",{spellId:secondWard.id,sourceType:"mentor",sourceQuality:"common",acquisition:"A separate source teaches the unaligned aegis."});
   assert.equal(learned.code,"spell-learned");
   const firstSpell=spellById("sanctuary_sigil");
-  const seed=successSequenceSeed(3,6,[3,3]);
-  // This campaign fixture is re-created with the paired success seed before casting.
   await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
   const first=await castSpell(service,campaignId,firstSpell,pcId);
   assert.equal(first.begun.roll.outcome,"success");
