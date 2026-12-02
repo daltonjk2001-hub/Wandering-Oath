@@ -19,7 +19,11 @@ const safeText=(value,max=2000)=>typeof value==="string"&&value.trim().length>0&
 
 export function initializeMagicState(state) {
  state.magicState??={spellLibrary:structuredClone(CORE_SPELL_LIBRARY),pendingCast:null,castSequence:0};
- state.magicState.spellLibrary??=structuredClone(CORE_SPELL_LIBRARY);
+ state.magicState.spellLibrary??=[];
+ if(!Array.isArray(state.magicState.spellLibrary))state.magicState.spellLibrary=[];
+ const spellIds=new Set(state.magicState.spellLibrary.map(row=>row.id));
+ for(const spell of CORE_SPELL_LIBRARY)if(!spellIds.has(spell.id))state.magicState.spellLibrary.push(structuredClone(spell));
+ state.magicState.actionBenefits??=[];
  state.magicState.settingProfile??=structuredClone(DEFAULT_MAGIC_SETTING_PROFILE);
  state.magicState.settingProfile=normalizeMagicSettingProfile(state.magicState.settingProfile);
  state.magicState.riskLedger??=[];state.magicState.castSequence??=0;
@@ -60,6 +64,9 @@ export function advanceMagicScene(state) {
     for(const caster of entities)if(caster.sustainedSpell&&ids.has(caster.sustainedSpell.effectId))caster.sustainedSpell=null;
     event(state,"MagicSceneEffectsExpired","Scene-limited magical effects expire at the scene transition.",{targetId:entity.id,effectIds:[...ids]});
   }
+  const currentSceneId=state.scene?.id??null;
+  const magic=initializeMagicState(state);
+  for(const benefit of magic.actionBenefits)if(benefit.status==="available"&&benefit.sceneId===currentSceneId){benefit.status="expired";benefit.expiredAt=new Date().toISOString();}
   for(const actor of state.encounter?.participants??[])syncActor(state,actor.id);
 }
 
@@ -236,6 +243,21 @@ function settingAccess(state,spell,payload={},sourceQuality=null,caster=null) {
 function pcHasTradition(state,caster,spell) {
  if(caster.id!==state.activeCharacter.id)return true;
  const tradition=magicTraditionByName(spell.tradition);return Boolean(tradition&&(caster.magicTraditions??[]).includes(tradition.id));
+}
+function grantMagicActionBenefit(state,spell,target,effect) {
+ if(!effect?.bonusSkill||!effect?.bonusDie)return null;
+ const magic=initializeMagicState(state);
+ for(const prior of magic.actionBenefits)if(prior.status==="available"&&prior.recipientId===target.id){prior.status="superseded";prior.supersededAt=new Date().toISOString();}
+ const record={
+  id:state.campaignId+":magic-benefit:"+(magic.actionBenefits.length+1),
+  recipientId:target.id,recipientName:target.name,spellId:spell.id,spellName:spell.name,
+  skill:effect.bonusSkill,bonusDie:effect.bonusDie,sceneId:state.scene?.id??null,
+  status:"available",usesRemaining:1,createdAt:new Date().toISOString(),
+ };
+ magic.actionBenefits.push(record);
+ event(state,"MagicActionBenefitGranted",spell.name+" prepares a one-use "+effect.bonusDie+" bonus for "+target.name+"'s next "+effect.bonusSkill+" check.",{benefitId:record.id,recipientId:target.id,skill:record.skill,bonusDie:record.bonusDie});
+ journal(state,"system",target.name+" gains one "+effect.bonusDie+" bonus die on their next "+effect.bonusSkill+" check this scene from "+spell.name+".",{benefitId:record.id,spellId:spell.id});
+ return record;
 }
 function registerMagicRisk(state,caster,spell,trigger) {
  const magic=initializeMagicState(state),risk=evaluateMagicRisk(magic.settingProfile,spell,trigger);if(!risk)return null;
@@ -436,7 +458,8 @@ function resolveSpellCast(state,payload) {
     if(!wound||wound.severity==="Life-Threatening")return no("healing-target-no-longer-eligible","The selected injury cannot receive this recovery effect; the cast remains pending.");
     effectResult={type:"healing",partial,targetId:target.id,injuryId:wound.id,...addRecoveryPoint(wound,effect.recoveryPoints,state.worldTime.day)};
   } else if(effect.type==="utility") {
-    effectResult={type:"utility",partial,description:effect.description,targetId:target.id};
+    const benefit=grantMagicActionBenefit(state,spell,target,effect);
+    effectResult={type:"utility",partial,description:effect.description,targetId:target.id,benefitId:benefit?.id??null,bonusSkill:effect.bonusSkill??null,bonusDie:effect.bonusDie??null};
   } else return no("spell-effect-requires-special-resolution","Counter-magic must use the counter command.");
   magic.pendingCast=null;
   const partialPrefix=partial?"A limited partial result: ":"";
@@ -495,7 +518,8 @@ function counterSpell(state,payload) {
   const spell=spellById(state,payload.spellId);
   if(!spell||spell.effect.type!=="counter"||spell.actionTime!=="reaction"||!knows(counterer,spell.id))return no("counter-spell-not-known","The counterer must know a defined counter-magic spell.");
   if(!pcHasTradition(state,counterer,spell))return no("magic-tradition-not-unlocked","The counterer lacks access to counter-magic.");
-  const setting=settingAccess(state,spell,payload,null,counterer);
+  const setting=settingAccess(state,spell,payload,null,counterer);if(!setting.allowed)return no(setting.code,setting.message);
+  const permission=permissionFor(counterer,spell,payload);if(!permission.allowed)return no(permission.code,permission.message);
   const missing=missingComponents(spell,payload.availableComponents);
   if(missing.length)return no("spell-components-missing","Required counter components are unavailable: "+missing.join(", ")+".",{missingComponents:missing});
   const pool=casterPool(state,counterer,spell);if(!pool.allowed)return no(pool.code,pool.message);
@@ -648,7 +672,7 @@ function completeSpellRitualStage(state,payload) {
     const wound=(target.injuries??[]).find(row=>row.id===record.injuryId&&row.status==="active");
     if(!wound||wound.severity==="Life-Threatening")return no("healing-target-no-longer-eligible","The injury changed during the ritual and cannot receive this recovery effect.");
     effectResult={type:"healing",...addRecoveryPoint(wound,effect.recoveryPoints,state.worldTime.day)};
-  } else if(effect.type==="utility")effectResult={type:"utility",description:effect.description};
+  } else if(effect.type==="utility"){const benefit=grantMagicActionBenefit(state,spell,target,effect);effectResult={type:"utility",description:effect.description,benefitId:benefit?.id??null,bonusSkill:effect.bonusSkill??null,bonusDie:effect.bonusDie??null};}
   else return no("ritual-effect-not-supported","The ritual effect is outside the bounded solo ritual implementation.");
   record.status="resolved";record.completedAt=new Date().toISOString();record.effect=structuredClone(effectResult);
   endRitualInstance(state.abilityState,ritualId);magic.pendingRitualId=null;
