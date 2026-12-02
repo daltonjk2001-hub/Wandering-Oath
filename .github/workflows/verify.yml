@@ -19,5 +19,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run integrated tests and Stage 20 ability regression
+      - name: Run integrated tests and production build
         run: npm run verify
+      - name: Install Chrome for browser verification
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+      - name: Run Stage 23 browser verification
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: npm run test:browser
