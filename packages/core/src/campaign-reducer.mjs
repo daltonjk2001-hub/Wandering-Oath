@@ -8,7 +8,7 @@ import {
   nextRangeBand, addRecoveryPoint, recoveryThreshold, weaponProfile,
 } from "./combat-injury.mjs";
 import { SKILL_DICE_BY_RANK } from "./dice.mjs";
-import { reduceMagicCommand, activeMagicGuardBonus, advanceMagicRound, addNpcMagicFields } from "./magic-engine.mjs";
+import { reduceMagicCommand, activeMagicGuardBonus, advanceMagicRound, advanceMagicScene, addNpcMagicFields } from "./magic-engine.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -49,6 +49,7 @@ function startSession(state) {
 }
 
 function endSession(state) {
+  if (state.magicState?.pendingCast) return no("pending-spell-must-resolve", "Resolve or interrupt the pending spell before ending the chapter.");
   if (!state.chapter.active) return no("no-active-session", "There is no active chapter to end.");
   state.chapter.active = false;
   state.chapter.endedAt = new Date().toISOString();
@@ -58,10 +59,12 @@ function endSession(state) {
 }
 
 function beginScene(state, payload) {
+  if (state.magicState?.pendingCast) return no("pending-spell-must-resolve", "Resolve, counter, or interrupt the pending spell before transitioning the scene.");
   if (!state.chapter.active) return no("session-not-active", "Start a narrative chapter before beginning a new scene.");
   if (!safeText(payload.title, 140) || !safeText(payload.objective, 500)) return no("invalid-scene", "A scene needs a title and immediate objective.");
   if (state.scene?.status === "active" && !payload.confirmTransition) return no("scene-still-active", "Resolve or explicitly transition the current scene before starting another.");
   if (state.scene) state.scene.endedAt = new Date().toISOString();
+  advanceMagicScene(state);
   const number = (state.scene?.number ?? 0) + 1;
   state.scene = { id: `${state.campaignId}:scene:${number}`, number, title: payload.title.trim(), location: (payload.location ?? "Unspecified location").trim(), objective: payload.objective.trim(), pressure: (payload.pressure ?? "").trim(), status: "active", startedAt: new Date().toISOString(), endedAt: null };
   pushEvent(state, "SceneStarted", `Scene ${number}: ${state.scene.title}`, { scene: state.scene });
@@ -134,6 +137,7 @@ function localDirectorResponse(result, scene) {
 }
 
 function advanceWatch(state, payload) {
+  if(state.magicState?.pendingCast) return no("pending-spell-must-resolve","Resolve or interrupt the pending spell before advancing world time.");
   if(state.encounter?.active) return no("time-advance-during-encounter","World time cannot advance while structured combat is active.");
   const count = payload.watches ?? 1;
   if (!Number.isInteger(count) || count < 1 || count > 6) return no("invalid-watch-count", "Advance between one and six four-hour Watches.");
@@ -177,6 +181,7 @@ function combatantsForState(state) {
 }
 
 function advanceEncounterTurn(state) {
+  if(state.magicState?.pendingCast) return no("pending-spell-must-resolve","Resolve, counter, or interrupt the pending spell before the turn advances.");
   const encounter = state.encounter;
   const order = encounter.turnOrder ?? [];
   if (order.length === 0) return no("empty-encounter", "No combatants are present in this encounter.");
@@ -575,6 +580,7 @@ function createOpening(state, payload) {
 }
 
 function endEncounter(state) {
+  if (state.magicState?.pendingCast) return no("pending-spell-must-resolve", "Resolve, counter, or interrupt the pending spell before ending the encounter.");
   if (!state.encounter?.active) return no("no-active-encounter", "There is no active encounter.");
   state.encounter.active = false; state.encounter.status = "ended";
   if (state.abilityState.opening) state.abilityState.opening.active = false;
