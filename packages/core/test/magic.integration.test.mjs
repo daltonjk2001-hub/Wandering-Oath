@@ -889,14 +889,16 @@ test("All five canonical builds can acquire and use a distinct solo magic approa
   ];
   for(const entry of cases) {
     const injury=entry.injury?createInjuryRecord({id:"stage28-field-medic-injury",harm:1,bodyArea:"arm",cause:"A field dressing exercise",day:1}):null;
-    const seed=entry.injury?successSeed(3,1,1):successSeed(entry.attribute==="Might"?1:entry.attribute==="Awareness"?3:entry.attribute==="Presence"?3:3,entry.requiredRank,entry.spellId==="fateful_glimpse"?3:entry.spellId==="borrowed_face"?2:1);
+    const spell=CORE_SPELL_LIBRARY.find(row=>row.id===entry.spellId);
+    const probe=createCampaignState({campaignId:"stage28-probe-"+entry.archetype,campaignName:"Probe",characterName:"Probe",archetype:entry.archetype,seed:1});
+    const attributeRank=probe.activeCharacter.attributes[spell.attribute??"Intellect"];
+    const seed=successSeed(attributeRank,entry.requiredRank,spell.requiredSuccesses);
     const {campaignId,service,pcId,initialSpellcasting}=await newCanonicalBuildCampaign(entry.archetype,{requiredRank:entry.requiredRank,seed,injury});
     assert.ok((await load(service,campaignId)).activeCharacter.skills.Spellcasting>=SPELLCASTING_RANK_BY_GRADE[CORE_SPELL_LIBRARY.find(row=>row.id===entry.spellId).grade-1],entry.archetype+" meets the spell prerequisite.");
     const unlock=await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:entry.traditionId});
     assert.equal(unlock.code,"magic-tradition-unlocked",entry.archetype);
     const learned=await service.dispatch(campaignId,"learnSpell",{spellId:entry.spellId,sourceType:"mentor",sourceQuality:"common",acquisition:"The character acquired "+entry.spellId+" through a fitting solo-campaign source."});
     assert.equal(learned.code,"spell-learned",entry.archetype+": "+learned.message);
-    const spell=CORE_SPELL_LIBRARY.find(row=>row.id===entry.spellId);
     const cast=await service.dispatch(campaignId,"beginSpellCast",{spellId:entry.spellId,targetId:pcId,injuryId:injury?.id,availableComponents:spell.components,stakes:"The working may fail and leave the character without its intended advantage."});
     assert.equal(cast.allowed,true,entry.archetype+": "+cast.message);
     const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:cast.castId});
