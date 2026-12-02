@@ -73,6 +73,20 @@ export function advanceMagicRound(state) {
   for(const actor of state.encounter?.participants??[]) syncActor(state,actor.id);
 }
 
+export function endMagicEncounter(state) {
+  const entities=[state.activeCharacter,...(state.npcRoster??[])];
+  for(const entity of entities) {
+    const expired=(entity.magicEffects??[]).filter(effect=>effect.durationType==="rounds");
+    if(!expired.length)continue;
+    const ids=new Set(expired.map(effect=>effect.id));
+    entity.magicEffects=entity.magicEffects.filter(effect=>!ids.has(effect.id));
+    for(const caster of entities)if(caster.sustainedSpell&&ids.has(caster.sustainedSpell.effectId))caster.sustainedSpell=null;
+    event(state,"MagicRoundEffectsExpired","Round-duration magical effects end when the structured encounter closes.",{targetId:entity.id,effectIds:[...ids]});
+  }
+  for(const actor of state.encounter?.participants??[])syncActor(state,actor.id);
+}
+
+
 function event(state,type,summary,data={}) {
   state.eventSequence=(state.eventSequence??0)+1;
   const row={id:state.campaignId+":event:"+state.eventSequence,sequence:state.eventSequence,type,summary,data:structuredClone(data),at:new Date().toISOString()};
