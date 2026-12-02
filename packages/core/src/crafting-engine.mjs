@@ -200,11 +200,12 @@ function completeProject(state,project){
 }
 function workSession(state,p){
  const c=craftingState(state),project=projectById(state,p.projectId),pc=state.activeCharacter,resources=initializeResourceState(state);
+ if(!textOk(p.operationId,160))return no("crafting-session-id-required","A unique operation ID is required for exactly-once Work Session progress.");
+ if(resources.operationLedger[p.operationId])return no("resource-operation-already-recorded","This Work Session operation has already been committed.");
  if(!project||project.ownerId!==pc.id)return no("crafting-project-not-found","Choose one of your recorded projects.");
  if(project.status!=="in-progress"||c.activeProjectByOwner[pc.id]!==project.id)return no("crafting-project-not-active","Start or resume this project before recording work.");
  if(state.encounter?.active||state.travel?.activeLeg?.status==="in-progress"||state.magicState?.pendingCast||state.magicState?.pendingRitualId)return no("crafting-work-session-unsafe","A Work Session cannot run during combat, active travel, or a pending magical working.");
- if(!textOk(p.workSessionId,160)||!textOk(p.operationId,160))return no("crafting-session-id-required","A Work Session ID and operation ID are required for exactly-once progress.");
- if(resources.operationLedger[p.operationId])return no("resource-operation-already-recorded","This Work Session operation has already been committed.");
+ if(!textOk(p.workSessionId,160))return no("crafting-session-id-required","A unique Work Session ID is required for exactly-once progress.");
  if(project.workSessions.some(session=>session.id===p.workSessionId))return no("crafting-work-session-already-recorded","This Work Session ID has already been committed.");
  const recipe=project.recipeSnapshot,eligible=projectEligibility(state,recipe,pc.id,project.targetItemId);
  if(!eligible.allowed)return eligible;
