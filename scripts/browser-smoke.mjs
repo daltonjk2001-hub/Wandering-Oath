@@ -318,12 +318,6 @@ async function main() {
       form.elements.sourceQuality.value='rare';
       form.requestSubmit();
     })()`);
-    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.magicTraditions?.includes('unaligned')===true&&rows[0]?.state?.activeCharacter?.ap===3})()`, "Unaligned tradition purchase");
-      form.elements.acquisition.value='The browser test character copied the rite from a test folio.';
-      form.elements.sourceType.value='manuscript';
-      form.elements.sourceQuality.value='rare';
-      form.requestSubmit();
-    })()`);
     await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.knownSpells?.includes('browser_sanctuary_rite')===true})()`, "ritual spell learned");
     await devtools.evaluate(`(()=>{
       const form=document.querySelector('#begin-spell-ritual-form');
