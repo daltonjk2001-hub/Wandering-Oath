@@ -389,7 +389,8 @@ function beginSpellCast(state,payload) {
       nextRng=defenseRoll.rngState;drawCount+=defenseRoll.rolls.length;defenseValue=defenseRoll.successes+(targetActor.magicalGuardBonus??0)-wardPierceApplied;
     }
   }
-  const required=Math.max(1,spell.requiredSuccesses-wardPierceApplied,spell.effect.type==="damage"?defenseValue+1:0);
+  const gradeMasteryApplied=spell.grade===5&&pool.skillRank>=6?1:0;
+  const required=Math.max(1,spell.requiredSuccesses-wardPierceApplied-gradeMasteryApplied,spell.effect.type==="damage"?defenseValue+1:0);
   const dice=buildPool(pool.attributeRank,pool.skillRank,{skillDiceOverride:pool.skillDice});
   if(dice.length*2<required)return no("spell-mathematically-impossible","The target exceeds the caster's maximum possible pool result; no Strain, action slot, Reaction, or RNG is spent.",{maximumPossibleSuccesses:dice.length*2,targetSuccesses:required});
   const roll=resolvePoolCheck({attributeRank:pool.attributeRank,skillRank:pool.skillRank,targetSuccesses:required,partialAllowed:Boolean(spell.partialEffect),rngState:nextRng,skillDiceOverride:pool.skillDice});
@@ -401,8 +402,8 @@ function beginSpellCast(state,payload) {
   if(spell.concentration)removeSustained(state,caster,"replaced by a new sustained spell cast");
   magic.castSequence+=1;
   const castId=state.campaignId+":spell-cast:"+magic.castSequence;
-  magic.pendingCast={id:castId,casterId,casterName:caster.name,casterKind:casterId===state.activeCharacter.id?"pc":"npc",spell:structuredClone(spell),targetId,injuryId:payload.injuryId??null,stakes:String(payload.stakes??"").trim(),roll:{outcome:roll.outcome,successes:roll.successes,targetSuccesses:roll.targetSuccesses,rolls:roll.rolls,dice:roll.dice,surgePoints:roll.surgePoints},defenseValue,wardPierceApplied,defenseMode:payload.defenseMode==="active"?"active":"passive",defenseRoll:defenseRoll?{successes:defenseRoll.successes,rolls:defenseRoll.rolls}:null,status:"pending",createdRound:combat?.round??null,createdAt:new Date().toISOString(),strainPaid:spell.strainCost};
-  event(state,"SpellCastBegun",caster.name+" begins casting "+spell.name+".",{castId,casterId,targetId,spellId:spell.id,grade:spell.grade,strainPaid:spell.strainCost,strain:caster.strain,capacity:pool.capacity,roll:magic.pendingCast.roll,defenseValue});
+  magic.pendingCast={id:castId,casterId,casterName:caster.name,casterKind:casterId===state.activeCharacter.id?"pc":"npc",spell:structuredClone(spell),targetId,injuryId:payload.injuryId??null,stakes:String(payload.stakes??"").trim(),roll:{outcome:roll.outcome,successes:roll.successes,targetSuccesses:roll.targetSuccesses,rolls:roll.rolls,dice:roll.dice,surgePoints:roll.surgePoints},defenseValue,wardPierceApplied,gradeMasteryApplied,defenseMode:payload.defenseMode==="active"?"active":"passive",defenseRoll:defenseRoll?{successes:defenseRoll.successes,rolls:defenseRoll.rolls}:null,status:"pending",createdRound:combat?.round??null,createdAt:new Date().toISOString(),strainPaid:spell.strainCost};
+  event(state,"SpellCastBegun",caster.name+" begins casting "+spell.name+".",{castId,casterId,targetId,spellId:spell.id,grade:spell.grade,strainPaid:spell.strainCost,strain:caster.strain,capacity:pool.capacity,roll:magic.pendingCast.roll,defenseValue,wardPierceApplied,gradeMasteryApplied});
   journal(state,"roll",caster.name+" begins "+spell.name+": "+roll.outcome.toUpperCase()+" ("+roll.successes+"/"+roll.targetSuccesses+" successes); "+spell.strainCost+" Strain paid.",{castId,spellId:spell.id,roll:magic.pendingCast.roll,strain:caster.strain,strainCapacity:pool.capacity});
   return ok("spell-cast-pending",spell.name+" is pending resolution. Strain and the Main Action are already committed.",{castId,roll:magic.pendingCast.roll,strain:caster.strain,strainCapacity:pool.capacity});
 }
