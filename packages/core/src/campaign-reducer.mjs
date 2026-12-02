@@ -100,11 +100,18 @@ function resolveAction(state, payload) {
   const injuryModifier = injuryModifierForSkill(character.injuries, skill);
   if (injuryModifier.blocked && !safeText(payload.workaround, 400)) return no("injury-action-restricted", injuryModifier.reason, { skill });
   const baseSkillDice = SKILL_DICE_BY_RANK[skillRank];
-  const skillDiceOverride = injuryModifier.downgradeOneDie ? skillDiceAfterSeriousInjury(baseSkillDice) : undefined;
+  const adjustedSkillDice = injuryModifier.downgradeOneDie ? skillDiceAfterSeriousInjury(baseSkillDice) : [...baseSkillDice];
+  const magicBenefit = (state.magicState?.actionBenefits??[]).find(row=>row.status==="available"&&row.recipientId===character.id&&row.sceneId===state.scene.id&&row.skill===skill);
+  if(magicBenefit)adjustedSkillDice.push(Number(String(magicBenefit.bonusDie).slice(1)));
+  const skillDiceOverride = magicBenefit||injuryModifier.downgradeOneDie ? adjustedSkillDice : undefined;
   const result = resolvePoolCheck({ attributeRank, skillRank, difficulty, partialAllowed, rngState: state.rng.state, skillDiceOverride });
   if (result.possible && result.outcome !== "automatic") {
     state.rng.state = result.rngState;
     state.rng.drawCount += result.rolls.length;
+  }
+  if(result.possible&&magicBenefit){
+    magicBenefit.status="consumed";magicBenefit.consumedAt=new Date().toISOString();magicBenefit.actionId=playerEntry.id;
+    pushEvent(state,"MagicActionBenefitConsumed",magicBenefit.spellName+" benefits the "+skill+" check.",{benefitId:magicBenefit.id,actionId:playerEntry.id,skill,bonusDie:magicBenefit.bonusDie});
   }
   if (state.encounter?.active && result.outcome !== "impossible") {
     const actor=currentCombatActor(state);
@@ -120,6 +127,7 @@ function resolveAction(state, payload) {
     maximumPossibleSuccesses: result.maximumPossibleSuccesses,
     injuryModifier: injuryModifier.downgradeOneDie ? "one-skill-die-downgraded" : null,
     workaround: safeText(payload.workaround,400) ? payload.workaround.trim() : null,
+    magicBenefit:magicBenefit&&result.possible?{spellId:magicBenefit.spellId,spellName:magicBenefit.spellName,bonusDie:magicBenefit.bonusDie,skill}:null,
   };
   pushEvent(state, "MixedDiceCheckResolved", `${skill} check: ${result.outcome}.`, checkRecord);
   appendJournal(state, "roll", `${skill} (${attribute}) — ${result.outcome.toUpperCase()}: ${result.successes}/${result.targetSuccesses} successes${result.surgePoints ? `, ${result.surgePoints} Surge Point(s)` : ""}.`, checkRecord);
