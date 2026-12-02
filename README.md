@@ -1,26 +1,30 @@
 # AI Dungeon Master RPG
 
-This is the new repository for the original solo-first, mixed-dice AI Dungeon Master RPG.
+The original mixed-dice, solo-first AI Dungeon Master RPG.
 
-## Current publishing status
+## Import the application source
 
-The repository has been created and its initial bootstrap commit is present. The verified v0.1.0 source bundle is available in the project handoff, but **the source archive has not yet been expanded into this repository**. Do not treat this README-only bootstrap as a completed application upload.
+The repository is ready for the complete v0.1.0 source import.
 
-## Source package handoff
+1. Download ai-dungeon-master-rpg-source-v0.1.0.zip from the ChatGPT handoff.
+2. Open this repository on GitHub.
+3. Select Add file → Upload files.
+4. Upload the ZIP at the repository root and commit it to main.
+5. Open Actions and watch Import AI Dungeon Master RPG source.
 
-Use the `ai-dungeon-master-rpg-source-v0.1.0.zip` package from the ChatGPT conversation that created this repository. It contains the application source, test suite, build configuration, Stage 21 rules engine integration, Stage 22 persistence integration, and documentation.
+The workflow verifies the archive SHA-256, expands all application files into the repository root, runs npm test, npm run regression, and npm run build, then commits the expanded source. It removes the uploaded ZIP after successful extraction.
 
-## Project baseline
+Expected SHA-256:
 
-- Original mixed-dice RPG; separate from the unrelated `signal-wandering-oath` project.
+36ea8e092e7eb5378a7833ffb3a1357a02f1e55f74720cabbfa696ca17781d8f
+
+## Project identity
+
+- Original mixed-dice RPG; separate from the D&D-2024 signal-wandering-oath foundation project.
 - Solo-first: one player character; NPCs remain independent actors.
 - Text/UI-driven play with theater-of-the-mind as the primary mode.
-- Local-first campaign saves and deterministic rules resolution.
+- Local-first campaign saves with deterministic command and ability resolution.
 
-## Verification reported for the handoff package
+## Current implementation baseline
 
-- 109 integrated automated tests passed.
-- 64 Stage 21 ability regression fixtures passed.
-- Build completed successfully.
-
-These results were run against the local handoff package, not against files in this repository.
+The source handoff has a 109-test integrated suite, 64 Stage 21 ability fixtures, a static PWA build, and Stage 22 persistence integration. Actual application-level browser/device acceptance remains a follow-up after import.
