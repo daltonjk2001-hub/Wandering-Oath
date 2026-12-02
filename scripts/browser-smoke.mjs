@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
+import { resolvePoolCheck } from "../packages/core/src/dice.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const BASE_URL = process.env.RPG_BASE_URL ?? "http://127.0.0.1";
@@ -134,6 +135,14 @@ async function readCampaignRecords(devtools) {
       });
     } finally { db.close(); }
   })()`);
+}
+
+function successfulSpellSeed(attributeRank, skillRank, targetSuccesses) {
+  for (let seed=1; seed<200000; seed++) {
+    const result=resolvePoolCheck({attributeRank,skillRank,targetSuccesses,rngState:seed});
+    if (result.possible && result.successes>=targetSuccesses) return seed;
+  }
+  throw new Error("Could not find a deterministic successful spell seed.");
 }
 
 async function main() {
@@ -310,6 +319,84 @@ async function main() {
       form.requestSubmit();
     })()`);
     await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.magicTraditions?.includes('unaligned')===true&&rows[0]?.state?.activeCharacter?.ap===3})()`, "Unaligned tradition purchase");
+    const catalogueChoices=await devtools.evaluate(`(()=>{
+      const select=document.querySelector('#learn-spell-form select[name="spellId"]');
+      const options=[...select.options];
+      return {
+        measured:options.find(option=>option.value==='measured_insight')?.textContent??null,
+        gradeFourVisible:options.some(option=>option.value==='concordance_pattern'),
+        gradeFiveVisible:options.some(option=>option.value==='primal_synthesis')
+      };
+    })()`);
+    assert(catalogueChoices.measured?.includes("Measured Insight")&&catalogueChoices.measured.includes("Grade 1")&&catalogueChoices.measured.includes("1 AP")&&catalogueChoices.measured.includes("Spellcasting 1"), "Stage 28 spell-learning UI exposes the catalogue spell with its AP cost and rank prerequisite");
+    assert(!catalogueChoices.gradeFourVisible&&!catalogueChoices.gradeFiveVisible, "Spell-learning UI filters Grades IV–V above the character's Spellcasting Rank");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#learn-spell-form');
+      form.elements.spellId.value='measured_insight';
+      form.elements.acquisition.value='A quiet mentor taught the measured reading of intent.';
+      form.elements.sourceType.value='mentor';
+      form.elements.sourceQuality.value='common';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();const pc=rows[0]?.state?.activeCharacter;return pc?.knownSpells?.includes('measured_insight')===true&&pc?.spellAcquisitions?.measured_insight?.costAP===1&&pc?.ap===2})()`, "Stage 28 catalogue spell acquisition");
+    assert((await readCampaignRecords(devtools))[0].state.activeCharacter.knownSpells.includes('measured_insight'), "Measured Insight is learned from the Stage 28 catalogue through the browser UI");
+
+    // Seed this browser-only utility cast for a deterministic full success.
+    // Scholar-Mage starts at Intellect 3 / Spellcasting 4; Strain is still below the overextended threshold.
+    const utilitySeed=successfulSpellSeed(3,4,1);
+    await devtools.evaluate(`(async()=>{
+      const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)});
+      try {
+        await new Promise((resolve,reject)=>{
+          const tx=db.transaction('campaigns','readwrite');
+          const store=tx.objectStore('campaigns');
+          const request=store.get('${created.campaignId}');
+          request.onsuccess=()=>{const row=request.result;if(!row){reject(new Error("Campaign record missing during deterministic browser setup."));return;}row.state.rng.state=${utilitySeed};store.put(row);};
+          request.onerror=()=>reject(request.error);
+          tx.oncomplete=resolve;
+          tx.onerror=()=>reject(tx.error);
+        });
+      } finally { db.close(); }
+    })()`);
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#begin-spell-form');
+      form.elements.spellId.value='measured_insight';
+      form.elements.targetId.value='${created.state.activeCharacter.id}';
+      form.elements.stakes.value='The measured reading may fail to reveal the keeper's intent.';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.pendingCast?.spell?.id==='measured_insight'&&rows[0]?.state?.magicState?.pendingCast?.roll?.outcome==='success'})()`, "Stage 28 utility spell pending cast");
+    await devtools.evaluate(`document.querySelector('#resolve-spell-form').requestSubmit()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.magicState?.actionBenefits?.some(row=>row.spellId==='measured_insight'&&row.skill==='Insight'&&row.bonusDie==='d6'&&row.status==='available')===true})()`, "Stage 28 utility benefit persistence");
+    assert(await devtools.evaluate(`document.querySelector('.magic-panel')?.innerText.includes('Prepared magical advantage')&&document.querySelector('.magic-panel')?.innerText.includes('Insight')`), "Utility spell result renders its prepared Skill benefit in the spellcraft UI");
+    let utilityBenefit=(await readCampaignRecords(devtools))[0].state.magicState.actionBenefits.find(row=>row.spellId==='measured_insight');
+    assert(utilityBenefit?.status==='available'&&utilityBenefit.bonusDie==='d6', "Measured Insight creates one persisted d6 Insight benefit");
+
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#action-form');
+      form.elements.action.value='I inspect the harbor seal for signs of tampering.';
+      form.elements.stakes.value='The mark may conceal a false authority.';
+      form.elements.attribute.value='Intellect';
+      form.elements.skill.value='Investigation';
+      form.elements.difficulty.value='easy';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`document.querySelector('.journal-list')?.innerText.includes('harbor seal')`, "unrelated skill check after utility spell");
+    utilityBenefit=(await readCampaignRecords(devtools))[0].state.magicState.actionBenefits.find(row=>row.spellId==='measured_insight');
+    assert(utilityBenefit?.status==='available', "An unrelated Investigation check does not consume the prepared Insight benefit");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#action-form');
+      form.elements.action.value='I read the harbor keeper’s intent through the measured insight.';
+      form.elements.stakes.value='Misreading the keeper may close the only safe passage.';
+      form.elements.attribute.value='Intellect';
+      form.elements.skill.value='Insight';
+      form.elements.difficulty.value='easy';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`document.querySelector('.journal-list')?.innerText.includes('measured insight')`, "matching Insight check");
+    utilityBenefit=(await readCampaignRecords(devtools))[0].state.magicState.actionBenefits.find(row=>row.spellId==='measured_insight');
+    assert(utilityBenefit?.status==='consumed', "The next matching Insight check consumes the prepared utility benefit exactly once");
+
     await devtools.evaluate(`(()=>{
       const form=document.querySelector('#learn-spell-form');
       form.elements.spellId.value='browser_sanctuary_rite';
@@ -410,6 +497,8 @@ async function main() {
     await devtools.evaluate(`document.querySelector('[data-campaign]').click()`);
     await devtools.waitFor(`!!document.querySelector('#end-session')`, "campaign restore after hard reload");
     assert(await devtools.evaluate(`document.querySelector('.character-card h2')?.innerText === 'Browser Scout'`), "Hard reload restores the saved character");
+    const reloadedMagic=(await readCampaignRecords(devtools))[0].state;
+    assert(reloadedMagic.activeCharacter.knownSpells.includes('measured_insight')&&reloadedMagic.magicState.actionBenefits.some(row=>row.spellId==='measured_insight'&&row.status==='consumed'), "Stage 28 utility spellbook and consumed benefit survive campaign reload");
 
     const swRegistration = await devtools.evaluate(`(async()=>{
       const reg=await navigator.serviceWorker.ready;
@@ -437,7 +526,7 @@ async function main() {
     await devtools.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
 
     assert(browserErrors.length === 0, `Browser runtime has no uncaught errors (${browserErrors.length})`);
-    console.log(`Stage 23–25 browser smoke: ${checks.length}/${checks.length} PASS`);
+    console.log(`Stage 23–28 browser smoke: ${checks.length}/${checks.length} PASS`);
     for (const check of checks) console.log(`PASS ${check}`);
     console.log(`Browser: ${browserVersion.Browser}`);
   } finally {
@@ -450,7 +539,7 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error(`Stage 23–25 browser smoke FAILED: ${error.stack ?? error.message}`);
+  console.error(`Stage 23–28 browser smoke FAILED: ${error.stack ?? error.message}`);
   if (browserErrors.length) console.error("Browser errors:", browserErrors);
   process.exitCode = 1;
 });
