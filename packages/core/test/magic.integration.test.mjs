@@ -448,7 +448,14 @@ test("Round-duration wards expire after their rounds and cannot persist past enc
 });
 
 test("A non-qualifying ritual interruption does not close an open checkpoint window",async()=>{
-  const seed=successSeed(5,0,1);
+  let seed=1,matched=false;
+  for(;seed<200000;seed++) {
+    const research=resolvePoolCheck({attributeRank:5,skillRank:0,targetSuccesses:1,rngState:seed});
+    if(research.successes<1)continue;
+    const interruption=resolvePoolCheck({attributeRank:1,skillRank:0,targetSuccesses:1,rngState:research.rngState});
+    if(interruption.successes===0){matched=true;break;}
+  }
+  assert.equal(matched,true);
   const {campaignId,service,pcId}=await newMagicCampaign({seed,resolve:1});
   const spell={id:"quiet_rite",name:"Quiet Rite",grade:1,actionTime:"ritual",rangeBands:["Engaged"],targetRule:"self",effect:{type:"ward",guardBonus:1},duration:{type:"scene"},strainCost:1,components:["verbal"],concentration:false,counterable:true,surgeOptions:[],ritualPlan:{singleCasterEligible:true,stages:["research","preparation","invocation","resolution"],durationHours:4,stageHours:{research:1,preparation:1,invocation:1,resolution:1},materialCosts:0,qualifyingInterruptionTags:["disturbance"],stageLossByTag:{disturbance:["research"]},failureConsequences:"The pattern disperses."}};
   await service.dispatch(campaignId,"defineSpell",{spell});
@@ -487,4 +494,39 @@ test("A qualifying ritual interruption can force a completed stage to be repeate
   const saved=await load(service,campaignId);
   assert.equal(saved.magicState.ritualRecords[begun.ritualId].progressHours,2);
   assert.equal(saved.worldTime.elapsedHours,2);
+});
+
+test("NPC counter-magic can spend its Reaction to cancel the PC's pending hostile spell",async()=>{
+  const seed=seedForNpcCounter();
+  const {campaignId,service,pcId}=await newMagicCampaign({seed});
+  await service.dispatch(campaignId,"learnSpell",{spellId:"ember_bolt",acquisition:"The PC studied the basic ember pattern."});
+  const npc=await service.dispatch(campaignId,"addNpc",{name:"Ash Adept",willing:false,capable:true,knownSpells:["spellbreak"],combat:{rangeFromPc:"Near",passiveGuard:0,attributes:{Might:2,Agility:2,Endurance:2,Intellect:5,Awareness:1,Presence:1,Resolve:2},skills:{Spellcasting:6,Defense:0}}});
+  const npcId=npc.npc.id;
+  await service.dispatch(campaignId,"startEncounter",{});
+  let state=await load(service,campaignId);
+  while(state.encounter.activeActorId!==pcId) {
+    await service.dispatch(campaignId,"advanceCombatTurn",{});
+    state=await load(service,campaignId);
+  }
+  const cast=await service.dispatch(campaignId,"beginSpellCast",{casterId:pcId,spellId:"ember_bolt",targetId:npcId,availableComponents:["verbal","somatic"],stakes:"The bolt may strike the adept before they can react."});
+  assert.equal(cast.allowed,true,cast.message);
+  assert.equal(cast.roll.outcome,"success");
+  const counter=await service.dispatch(campaignId,"counterSpell",{countererId:npcId,spellId:"spellbreak",availableComponents:["verbal","somatic"]});
+  assert.equal(counter.code,"spell-countered",counter.message);
+  const saved=await load(service,campaignId);
+  assert.equal(saved.magicState.pendingCast,null);
+  assert.equal(saved.npcRoster[0].strain,1);
+  assert.equal(saved.encounter.participants.find(row=>row.id===npcId).actions.reactionAvailable,false);
+  assert.equal(saved.party.length,0);
+});
+
+test("Spellbook, pending cast and Strain survive a new campaign service instance",async()=>{
+  const {campaignId,service,pcId}=await newMagicCampaign({learn:["aegis_ward"]});
+  const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId:"aegis_ward",targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The pending ward must survive an app reload."});
+  assert.equal(begun.allowed,true);
+  const secondService=buildService();
+  const reopened=await secondService.load(campaignId);
+  assert.equal(reopened.state.magicState.pendingCast.id,begun.castId);
+  assert.deepEqual(reopened.state.activeCharacter.knownSpells,["aegis_ward"]);
+  assert.equal(reopened.state.activeCharacter.strain,1);
 });
