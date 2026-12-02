@@ -477,3 +477,74 @@ test("The eleven traditions retain distinct tactical families and utility domain
   const uniqueDomains=new Set(utilityCases.map(row=>row.skill));
   assert.ok(uniqueDomains.size>=5,"Specialist utility traditions address distinct Skill domains.");
 });
+
+
+test("All five builds can progress through Grade I, III, and V acquisition gates and cast each spell at its reached rank",async()=>{
+  const progression=[
+    {grade:1,requiredRank:1,tradition:"evocation",spellId:"force_dart",target:1},
+    {grade:3,requiredRank:3,tradition:"evocation",spellId:"arcane_lance",target:3},
+    {grade:5,requiredRank:6,tradition:"evocation",spellId:"worldbreaker_beam",target:4},
+  ];
+  const rows=[];
+  for(const archetype of BUILDS)for(const entry of progression) {
+    const spell=spellById(entry.spellId);
+    const probe=createCampaignState({campaignId:"stage29-progression-probe-"+archetype+"-"+entry.grade,campaignName:"Probe",characterName:"Probe",archetype,seed:1});
+    const startingRank=probe.activeCharacter.skills.Spellcasting??0;
+    const reachedRank=Math.max(startingRank,entry.requiredRank);
+    const attribute=spell.attribute??"Intellect";
+    const seed=successSequenceSeed(probe.activeCharacter.attributes[attribute],reachedRank,[entry.target]);
+    const {campaignId,service,pcId}=await newCampaign(archetype,seed,entry.requiredRank);
+    const beforeLearning=await load(service,campaignId);
+    assert.equal(beforeLearning.activeCharacter.skills.Spellcasting,reachedRank,archetype+" reaches the correct Rank for Grade "+entry.grade);
+    const purchased=await unlockAndLearn(service,campaignId,entry.tradition,entry.spellId);
+    assert.equal(purchased.grade,entry.grade);
+    const npcId=await addOpponent(service,campaignId,{name:"Progression Trial Sentry",rangeFromPc:"Near",passiveGuard:0,armorProtection:0});
+    await startEncounterWithTurn(service,campaignId,pcId);
+    const cast=await castSpell(service,campaignId,spell,npcId);
+    assert.equal(cast.begun.roll.outcome,"success",archetype+" Grade "+entry.grade+" cast succeeds at the intended progression threshold.");
+    assert.equal(cast.begun.roll.targetSuccesses,entry.target);
+    assert.equal(cast.begun.strain,entry.grade);
+    const saved=await load(service,campaignId);
+    assert.ok(saved.activeCharacter.spellAcquisitions[entry.spellId]);
+    assert.equal(saved.party.length,0);
+    rows.push({build:archetype,grade:entry.grade,startingRank,reachedRank,spellId:entry.spellId,apCost:spellLearningCostAP(entry.grade),target:cast.begun.roll.targetSuccesses,outcome:cast.begun.roll.outcome,strain:saved.activeCharacter.strain});
+  }
+  console.log("STAGE29 PROGRESSION GATES — five builds × Grades I/III/V");
+  for(const row of rows)console.log(JSON.stringify(row));
+  assert.equal(rows.length,15);
+});
+
+test("Grade V d10 utility replaces Grade IV d8 advantage instead of stacking and then applies once",async()=>{
+  const seed=successSequenceSeed(3,6,[4,4]);
+  const {campaignId,service,pcId}=await newCampaign("scholarMage",seed,6);
+  await unlockAndLearn(service,campaignId,"divination","oracles_vigil");
+  const gradeFive=spellById("thread_of_destiny");
+  const learned=await service.dispatch(campaignId,"learnSpell",{
+    spellId:gradeFive.id,sourceType:"mentor",sourceQuality:"rare",
+    acquisition:"A master diviner teaches the culminating thread of destiny.",
+  });
+  assert.equal(learned.code,"spell-learned",learned.message);
+  const gradeFour=spellById("oracles_vigil");
+  const first=await castSpell(service,campaignId,gradeFour,pcId);
+  assert.equal(first.begun.roll.outcome,"success");
+  assert.equal(first.resolved.effect.bonusDie,"d8");
+  await service.dispatch(campaignId,"recoverStrain",{hours:8,quiet:true,uninterrupted:true,safeLongRest:true});
+  const second=await castSpell(service,campaignId,gradeFive,pcId);
+  assert.equal(second.begun.gradeMasteryApplied,1);
+  assert.equal(second.begun.roll.outcome,"success");
+  assert.equal(second.resolved.effect.bonusDie,"d10");
+  let saved=await load(service,campaignId);
+  assert.equal(saved.magicState.actionBenefits.filter(row=>row.status==="available").length,1);
+  assert.equal(saved.magicState.actionBenefits.filter(row=>row.status==="superseded").length,1);
+  const action=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I follow the thread of destiny to interpret the keeper's hidden intent.",
+    stakes:"The omen may be misunderstood and the lead could disappear.",
+    check:{attribute:"Awareness",skill:"Insight",difficulty:"moderate"},
+  });
+  assert.equal(action.code,"action-resolved");
+  assert.equal(action.check.magicBenefit.bonusDie,"d10");
+  saved=await load(service,campaignId);
+  assert.equal(saved.magicState.actionBenefits.filter(row=>row.status==="available").length,0);
+  assert.equal(saved.magicState.actionBenefits.find(row=>row.spellId==="thread_of_destiny").status,"consumed");
+  assert.equal(saved.magicState.actionBenefits.find(row=>row.spellId==="oracles_vigil").status,"superseded");
+});
