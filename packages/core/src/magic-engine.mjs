@@ -189,6 +189,7 @@ function beginSpellCast(state,payload) {
   if(!state.chapter.active||!state.scene||state.scene.status!=="active")return no("scene-not-active","Spellcasting requires an active chapter and scene.");
   const casterId=payload.casterId??state.activeCharacter.id,caster=casterRecord(state,casterId);
   if(!caster)return no("spell-caster-not-found","The named caster is not present in this campaign.");
+  if(!safeText(payload.stakes,600))return no("spell-stakes-required","Declare the risk before beginning the spell.");
   if(caster.incapacitated===true||(caster.injuries??[]).some(row=>row.status==="active"&&row.severity==="Life-Threatening"))return no("spell-caster-incapacitated","An incapacitated character cannot begin a spell.");
   const combat=state.encounter?.active?state.encounter:null,actor=combat?findCombatant(combat,casterId):null;
   if(combat&&(!actor||combat.activeActorId!==casterId))return no("not-caster-turn","Only the active combatant may begin a Main Action spell.");
@@ -317,7 +318,8 @@ function interruptSpellCast(state,payload) {
   const target={minor:1,serious:2,severe:3}[payload.severity];
   if(!target)return no("invalid-interruption-severity","Choose a minor, serious, or severe interruption.");
   const result=resolvePoolCheck({attributeRank:caster.attributes.Resolve,skillRank:0,targetSuccesses:target,rngState:state.rng.state});
-  if(result.possible&&result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
+  if(!result.possible)return no("interruption-mathematically-impossible","This interruption severity exceeds the caster’s possible Resolve result; the effect remains in place.");
+  if(result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
   const maintained=result.outcome==="success"||result.outcome==="automatic";
   if(!maintained)initializeMagicState(state).pendingCast=null;
   event(state,maintained?"SpellCastInterruptionResisted":"SpellCastInterrupted",maintained?caster.name+" maintains focus despite "+payload.cause.trim()+".":pending.spell.name+" is interrupted by "+payload.cause.trim()+".",{castId:pending.id,cause:payload.cause.trim(),severity:payload.severity,roll:result,strainPaid:pending.strainPaid});
@@ -331,7 +333,8 @@ function interruptSustainedSpell(state,payload) {
   const target={minor:1,serious:2,severe:3}[payload.severity];
   if(!target)return no("invalid-interruption-severity","Choose a minor, serious, or severe interruption.");
   const result=resolvePoolCheck({attributeRank:caster.attributes.Resolve,skillRank:0,targetSuccesses:target,rngState:state.rng.state});
-  if(result.possible&&result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
+  if(!result.possible)return no("concentration-check-impossible","The Resolve pool cannot reach this interruption target; concentration remains intact.");
+  if(result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
   const maintained=result.outcome==="success"||result.outcome==="automatic";
   if(!maintained)removeSustained(state,caster,"failed concentration check: "+payload.cause.trim());
   event(state,maintained?"SustainedSpellMaintained":"SustainedSpellBroken",maintained?caster.name+" maintains concentration.":caster.name+" loses concentration after "+payload.cause.trim()+".",{casterId:caster.id,cause:payload.cause.trim(),severity:payload.severity,roll:result});
