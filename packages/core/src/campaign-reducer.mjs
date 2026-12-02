@@ -8,6 +8,7 @@ import {
   nextRangeBand, addRecoveryPoint, recoveryThreshold, weaponProfile,
 } from "./combat-injury.mjs";
 import { SKILL_DICE_BY_RANK } from "./dice.mjs";
+import { reduceMagicCommand, activeMagicGuardBonus, advanceMagicRound, addNpcMagicFields } from "./magic-engine.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -166,7 +167,8 @@ function combatantsForState(state) {
     participants.push(makeCombatant({
       id:npc.id, name:npc.name, kind:"npc", attributes:profile.attributes, skills:profile.skills,
       passiveGuard:profile.passiveGuard, shieldGuardBonus:profile.shieldGuardBonus,
-      armorProtection:profile.armorProtection, weapon:profile.weapon,
+      armorProtection:profile.armorProtection, magicalGuardBonus:activeMagicGuardBonus(npc), weapon:profile.weapon,
+      knownSpells:npc.knownSpells??[], strain:npc.strain??0, strainCapacity:npc.strainCapacity??(3+profile.attributes.Resolve), magicEffects:npc.magicEffects??[], sustainedSpell:npc.sustainedSpell??null,
       rangeFromPc:profile.rangeFromPc, behavior:profile.behavior, initiativeApproach:profile.initiativeApproach, surprised:profile.surprised,
       injuries:npc.injuries ?? [],
     }));
@@ -181,7 +183,7 @@ function advanceEncounterTurn(state) {
   const currentIndex = encounter.turnIndex ?? 0;
   const nextIndex = currentIndex + 1;
   const wrapped = nextIndex >= order.length;
-  if (wrapped) encounter.round += 1;
+  if (wrapped) { encounter.round += 1; advanceMagicRound(state); }
   encounter.turnIndex = wrapped ? 0 : nextIndex;
   const nextId = order[encounter.turnIndex];
   const next = findCombatant(encounter,nextId);
@@ -617,6 +619,9 @@ export function reduceCampaignCommand(state, command) {
       return ok("combat-profile-configured","Combat defensive profile saved.",{combatProfile:state.activeCharacter.combatProfile});
     }
     case "startEncounter": return startEncounter(state, payload);
+    case "defineSpell": case "learnSpell": case "beginSpellCast": case "resolveSpellCast":
+    case "interruptSpellCast": case "interruptSustainedSpell": case "counterSpell": case "recoverStrain":
+      return reduceMagicCommand(state,command.type,payload);
     case "combatAttack": return resolveCombatAttack(state, payload);
     case "resolveNpcTurn": return resolveNpcTurn(state, payload);
     case "moveCombatant": return moveCombatant(state, payload);
@@ -696,7 +701,9 @@ export function reduceCampaignCommand(state, command) {
     case "addNpc": {
       if (!safeText(payload.name,120)) return no("npc-name-required", "NPC name is required.");
       const capable = payload.capable === true;
-      const npc = { id: payload.id || `${state.campaignId}:npc:${state.npcRoster.length+1}`, name: payload.name.trim(), role: payload.role ?? "NPC", present: payload.present !== false, willing: payload.willing === true, capable, canActBeforeOpeningExpires: payload.canActBeforeOpeningExpires !== false, followingPlan: payload.followingPlan === true, qualifications: Array.isArray(payload.qualifications) ? payload.qualifications : [], injuries:[], combat:capable ? normalizeNpcCombatProfile(payload.combat ?? {}) : null };
+      const profile = normalizeNpcCombatProfile(payload.combat ?? {});
+      const npc = { id: payload.id || `${state.campaignId}:npc:${state.npcRoster.length+1}`, name: payload.name.trim(), role: payload.role ?? "NPC", present: payload.present !== false, willing: payload.willing === true, capable, canActBeforeOpeningExpires: payload.canActBeforeOpeningExpires !== false, followingPlan: payload.followingPlan === true, qualifications: Array.isArray(payload.qualifications) ? payload.qualifications : [], injuries:[], attributes:structuredClone(profile.attributes), skills:structuredClone(profile.skills), combat:capable ? profile : null };
+      addNpcMagicFields(state,npc,payload.knownSpells);
       state.npcRoster.push(npc);
       if (state.encounter?.active) {
         state.abilityState.actors ??= [];
