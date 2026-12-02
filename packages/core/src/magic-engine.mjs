@@ -140,7 +140,7 @@ function validateTarget(state,caster,spell,payload) {
   if(state.encounter?.active) {
     const to=findCombatant(state.encounter,target.id),from=findCombatant(state.encounter,caster.id);
     if(!to||!from)return {allowed:false,code:"spell-target-not-in-encounter",message:"The target must be present in the current encounter."};
-    if(target.id!==caster.id&&spell.targetRule!=="enemy"&&!allyTarget(state,caster,target))return {allowed:false,code:"spell-target-not-ally",message:"This spell cannot affect that combatant."};
+    if(target.id!==caster.id&&spell.targetRule!=="enemy"&&spell.targetRule!=="any"&&!allyTarget(state,caster,target))return {allowed:false,code:"spell-target-not-ally",message:"This spell cannot affect that combatant."};
     const band=caster.id===state.activeCharacter.id?to.rangeFromPc:from.rangeFromPc;
     if(target.id!==caster.id&&!spell.rangeBands.includes(band))return {allowed:false,code:"spell-target-out-of-range",message:"The target is at "+band+" range; this spell requires "+spell.rangeBands.join(", ")+ "."};
   } else if(target.id!==caster.id&&spell.targetRule!=="injury"&&!allyTarget(state,caster,target)) {
@@ -238,10 +238,13 @@ function beginSpellCast(state,payload) {
     defenseValue=(targetActor.passiveGuard??0)+(targetActor.magicalGuardBonus??0);
     if(payload.defenseMode==="active") {
       if(!targetActor.actions.reactionAvailable)return no("reaction-unavailable","The target has already spent its Reaction.");
+        const defenseModifier=injuryModifierForSkill(targetActor.injuries,"Defense");
+      if(defenseModifier.blocked)return no("active-defense-restricted",defenseModifier.reason);
       const defenseAttribute=payload.defenseAttribute==="Might"?"Might":"Agility";
       const defenseRank=targetActor.attributes?.[defenseAttribute],defenseSkill=targetActor.skills?.Defense??0;
       if(!Number.isInteger(defenseRank))return no("defense-attribute-missing","The target has no valid Defense Attribute.");
-      defenseRoll=resolvePoolCheck({attributeRank:defenseRank,skillRank:defenseSkill,targetSuccesses:1,rngState:nextRng});
+      const defenseSkillDice=defenseModifier.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[defenseSkill]):undefined;
+      defenseRoll=resolvePoolCheck({attributeRank:defenseRank,skillRank:defenseSkill,targetSuccesses:1,rngState:nextRng,skillDiceOverride:defenseSkillDice});
       nextRng=defenseRoll.rngState;drawCount+=defenseRoll.rolls.length;defenseValue=defenseRoll.successes+(targetActor.magicalGuardBonus??0);
     }
   }
@@ -415,6 +418,7 @@ function beginSpellRitual(state,payload) {
   if(!safeText(payload.stakes,600))return no("spell-stakes-required","Declare the ritual's risk before beginning the working.");
   const caster=casterRecord(state,state.activeCharacter.id);
   if(!caster)return no("spell-caster-not-found","The player character is unavailable.");
+  if(caster.incapacitated===true||(caster.injuries??[]).some(row=>row.status==="active"&&row.severity==="Life-Threatening"))return no("spell-caster-incapacitated","An incapacitated character cannot begin a ritual.");
   const spell=spellById(state,payload.spellId);
   if(!spell||!knows(caster,spell.id))return no("spell-not-known","The character has not learned this ritual spell.");
   if(spell.actionTime!=="ritual"||!spell.ritualPlan)return no("ritual-plan-required","This spell does not define a complete ritual plan.");
@@ -502,7 +506,7 @@ function completeSpellRitualStage(state,payload) {
   event(state,"SpellRitualStageCompleted",record.spell.name+" completes its "+stage+" stage.",{ritualId,stage,roll,progressHours:record.progressHours});
   journal(state,roll?"roll":"system",record.spell.name+" completes ritual stage "+stage+". Time spent: "+hours+" hour(s).",{ritualId,stage,roll,progressHours:record.progressHours});
   if(stage!=="resolution")return ok("spell-ritual-stage-completed","Ritual stage "+stage+" is complete. Protect its checkpoint or begin the next stage.",{ritualId,stage,checkpointWindowOpen:true,nextStage:instance.stageOrder[instance.currentStageIndex+1]??null,progressHours:record.progressHours});
-  if(record.progressHours!==record.ritual.durationHours)return no("ritual-duration-accounting-mismatch","The ritual stage-hour ledger does not equal its declared duration.");
+  // Repeated stages after an interruption consume additional time; they do not invalidate the ritual.
   const target=casterRecord(state,record.targetId);
   if(!target)return no("spell-target-disappeared","The ritual target is no longer present.");
   const spell=record.spell,effect=spell.effect;
@@ -570,9 +574,13 @@ function interruptSpellRitual(state,payload) {
     if(typeof tag!=="string"||!record.ritual.qualifyingInterruptionTags.includes(tag))return no("ritual-interruption-tag-required","A failed Resolve check requires an explicitly listed ritual interruption tag; the ritual remains active.");
     interruption=applyRitualInterruption(state.abilityState,record.ritual,{tag});
     const instance=state.abilityState.ritualInstances[ritualId];
-    let nextIndex=0;
-    while(nextIndex<instance.stageOrder.length&&instance.stageProgress.includes(instance.stageOrder[nextIndex]))nextIndex++;
-    instance.currentStageIndex=nextIndex;instance.lastCompletedStageId=nextIndex>0?instance.stageOrder[nextIndex-1]:null;instance.checkpointWindowOpen=false;
+    if(interruption.code!=="interruption-not-qualifying") {
+      let nextIndex=0;
+      while(nextIndex<instance.stageOrder.length&&instance.stageProgress.includes(instance.stageOrder[nextIndex]))nextIndex++;
+      instance.currentStageIndex=nextIndex;
+      instance.lastCompletedStageId=nextIndex>0?instance.stageOrder[nextIndex-1]:null;
+      instance.checkpointWindowOpen=false;
+    }
   }
   event(state,resisted?"SpellRitualInterruptionResisted":"SpellRitualInterrupted",resisted?record.spell.name+" ritual withstands "+payload.cause.trim()+".":record.spell.name+" ritual is disrupted by "+payload.cause.trim()+".",{ritualId,cause:payload.cause.trim(),severity:payload.severity,tag:payload.tag??null,roll,interruption});
   journal(state,"roll","Resolve "+(resisted?"holds":"fails to hold")+" against the ritual interruption ("+roll.successes+"/"+target+"). "+(interruption?.message??"The ritual continues."),{ritualId,roll,interruption});
