@@ -196,9 +196,11 @@ function advanceTravelWatch(state,p){
  if(state.magicState?.pendingCast||state.magicState?.pendingRitualId)return no("pending-spell-must-resolve","Resolve the pending magical working before advancing travel.");
  if(!leg||leg.status!=="in-progress")return no("travel-not-underway","Start or resume travel before advancing a Watch.");
  if((p.watches??1)!==1)return no("one-watch-at-a-time","Advance one four-hour Watch at a time so provisions and hazards are not skipped.");
+ if(!safeText(p.watchId,160))return no("travel-watch-id-required","Each Travel Watch requires a stable ID so a retried command cannot advance the route twice.");
+ if(leg.watchLog.some(row=>row.id===p.watchId))return no("travel-watch-already-recorded","This Travel Watch has already been committed.");
  const day=state.worldTime.day,provisions=applyTravelProvisions(state,leg,day),time=advanceResourceHours(state,4);
  leg.watchesCompleted+=1;leg.progress=Math.min(100,Math.round(100*leg.watchesCompleted/leg.estimatedWatches));
- const watch={number:leg.watchesCompleted,day,from:time.from,to:time.to,recordedAt:new Date().toISOString(),provisions};leg.watchLog.push(watch);
+ const watch={id:p.watchId,number:leg.watchesCompleted,day,from:time.from,to:time.to,recordedAt:new Date().toISOString(),provisions};leg.watchLog.push(watch);
  let arrived=false;if(leg.watchesCompleted>=leg.estimatedWatches){leg.status="arrived";leg.completedAt=new Date().toISOString();arrived=true;state.abilityState.travelLegStarted=false;}
  event(state,"TravelWatchAdvanced","A four-hour Travel Watch has elapsed.",{travelLegId:leg.id,watch,arrived});
  journal(state,"system","Travel Watch "+leg.watchesCompleted+"/"+leg.estimatedWatches+": "+leg.origin+" → "+leg.destination+". "+(arrived?"Arrival reached.":"Journey continues."),{travelLegId:leg.id,watch,arrived});

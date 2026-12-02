@@ -100,11 +100,12 @@ function resolveAction(state, payload) {
   if ((character.injuries ?? []).some(injury => injury.status === "active" && injury.severity === "Life-Threatening")) return no("character-incapacitated", "A Life-Threatening injury incapacitates the character; seek stabilization before taking ordinary actions.");
   const injuryModifier = injuryModifierForSkill(character.injuries, skill);
   if (injuryModifier.blocked && !safeText(payload.workaround, 400)) return no("injury-action-restricted", injuryModifier.reason, { skill });
+  const resourceModifier = resourceCheckModifier(state, skill, payload);
   const baseSkillDice = SKILL_DICE_BY_RANK[skillRank];
   const adjustedSkillDice = injuryModifier.downgradeOneDie || resourceModifier.downgradeOneDie ? skillDiceAfterSeriousInjury(baseSkillDice) : [...baseSkillDice];
   const magicBenefit = (state.magicState?.actionBenefits??[]).find(row=>row.status==="available"&&row.recipientId===character.id&&row.sceneId===state.scene.id&&row.skill===skill);
   if(magicBenefit)adjustedSkillDice.push(Number(String(magicBenefit.bonusDie).slice(1)));
-  const skillDiceOverride = magicBenefit||injuryModifier.downgradeOneDie ? adjustedSkillDice : undefined;
+  const skillDiceOverride = magicBenefit||injuryModifier.downgradeOneDie||resourceModifier.downgradeOneDie ? adjustedSkillDice : undefined;
   const result = resolvePoolCheck({ attributeRank, skillRank, difficulty, partialAllowed, rngState: state.rng.state, skillDiceOverride });
   if (result.possible && result.outcome !== "automatic") {
     state.rng.state = result.rngState;
