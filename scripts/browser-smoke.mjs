@@ -543,6 +543,30 @@ async function main() {
     assert(stage30State.chapter.id===stage30ChapterId&&stage30State.party.length===0, "Stage 30 rest does not fabricate a chapter boundary or add a second PC");
     assert(stage30State.resourceState.expeditionSupplies.food===4&&stage30State.resourceState.expeditionSupplies.water===4, "Stage 30 Short Rest does not charge Long Rest provisions");
 
+    // Stage 31 — material metadata, project reservation and completed Work Session.
+    let stage31State=(await readCampaignRecords(devtools))[0].state;
+    const stage31PcId=stage31State.activeCharacter.id;
+    const stage31ClockBefore=stage31State.worldTime.elapsedHours;
+    const stage31Seed=successfulSpellSeed(stage31State.activeCharacter.attributes.Intellect,stage31State.activeCharacter.skills.Crafting??0,1);
+    const seedWrite="(async()=>{const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)});try{await new Promise((resolve,reject)=>{const tx=db.transaction('campaigns','readwrite');const store=tx.objectStore('campaigns');const request=store.get('"+created.campaignId+"');request.onsuccess=()=>{request.result.state.rng.state="+stage31Seed+";store.put(request.result)};request.onerror=()=>reject(request.error);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}finally{db.close()}})()";
+    await devtools.evaluate(seedWrite);
+    await devtools.evaluate("(()=>{const form=document.querySelector('#inventory-add-form');form.closest('details').open=true;form.elements.name.value='Browser Wood Stock';form.elements.category.value='material';form.elements.bulk.value='1';form.elements.quantity.value='1';form.elements.quality.value='Basic';form.elements.materialType.value='wood';form.elements.materialGrade.value='Common';form.requestSubmit()})()");
+    for(let attempt=0;attempt<80;attempt++){stage31State=(await readCampaignRecords(devtools))[0].state;if(stage31State.resourceState.inventories[stage31PcId].items.some(item=>item.name==='Browser Wood Stock'&&item.materialType==='wood'&&item.materialGrade==='Common'))break;await delay(50);}
+    const browserWood=stage31State.resourceState.inventories[stage31PcId].items.find(item=>item.name==='Browser Wood Stock');
+    assert(browserWood?.materialType==='wood'&&browserWood.materialGrade==='Common', "Stage 31 material type and grade are stored through the inventory UI");
+    await devtools.evaluate("(()=>{const form=document.querySelector('#craft-project-form');form.closest('details').open=true;form.elements.recipeId.value='field_tool';form.elements.name.value='Browser Field Tool Kit';form.requestSubmit()})()");
+    for(let attempt=0;attempt<80;attempt++){stage31State=(await readCampaignRecords(devtools))[0].state;if(stage31State.projects.some(project=>project.recipeId==='field_tool'&&project.status==='prepared'))break;await delay(50);}
+    let browserProject=stage31State.projects.find(project=>project.recipeId==='field_tool');
+    assert(browserProject?.status==='prepared'&&browserWood.reservedQuantity===1, "Stage 31 project preparation reserves the exact material quantity");
+    await devtools.evaluate("document.querySelector('[data-craft-start=\""+browserProject.id+"\"]').click()");
+    for(let attempt=0;attempt<80;attempt++){stage31State=(await readCampaignRecords(devtools))[0].state;browserProject=stage31State.projects.find(project=>project.id===browserProject.id);if(browserProject?.status==='in-progress')break;await delay(50);}
+    assert(browserProject?.status==='in-progress', "Stage 31 project starts from the project control");
+    await devtools.evaluate("document.querySelector('#craft-work-form-"+browserProject.id+"').requestSubmit()");
+    for(let attempt=0;attempt<80;attempt++){stage31State=(await readCampaignRecords(devtools))[0].state;browserProject=stage31State.projects.find(project=>project.id===browserProject.id);if(browserProject?.status==='completed')break;await delay(50);}
+    assert(browserProject?.status==='completed', "Stage 31 Work Session completes the prepared field project through the player UI");
+    const craftedFieldTool=stage31State.resourceState.inventories[stage31PcId].items.find(item=>item.recipeId==='field_tool');
+    assert(craftedFieldTool?.toolKind==='field-kit'&&stage31State.resourceState.inventories[stage31PcId].items.find(item=>item.id===browserWood.id).quantity===0, "Stage 31 crafted output is added and reserved material is consumed once");
+    assert(stage31State.worldTime.elapsedHours===stage31ClockBefore+4&&stage31State.party.length===0, "Stage 31 Work Session advances four hours without adding another PC");
     const swRegistration = await devtools.evaluate(`(async()=>{
       const reg=await navigator.serviceWorker.ready;
       return {controlled:!!navigator.serviceWorker.controller,active:reg.active?.state??null};
@@ -569,7 +593,7 @@ async function main() {
     await devtools.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
 
     assert(browserErrors.length === 0, `Browser runtime has no uncaught errors (${browserErrors.length})`);
-    console.log(`Stage 23–30 browser smoke: ${checks.length}/${checks.length} PASS`);
+    console.log(`Stage 23–31 browser smoke: ${checks.length}/${checks.length} PASS`);
     for (const check of checks) console.log(`PASS ${check}`);
     console.log(`Browser: ${browserVersion.Browser}`);
   } finally {
@@ -582,7 +606,7 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error(`Stage 23–28 browser smoke FAILED: ${error.stack ?? error.message}`);
+  console.error(`Stage 23–31 browser smoke FAILED: ${error.stack ?? error.message}`);
   if (browserErrors.length) console.error("Browser errors:", browserErrors);
   process.exitCode = 1;
 });
