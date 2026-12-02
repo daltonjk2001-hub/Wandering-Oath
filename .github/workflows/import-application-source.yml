@@ -1,0 +1,43 @@
+name: Import AI Dungeon Master RPG source
+on:
+  push:
+    paths:
+      - "ai-dungeon-master-rpg-source-v0.1.0.zip"
+permissions:
+  contents: write
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify and expand source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "36ea8e092e7eb5378a7833ffb3a1357a02f1e55f74720cabbfa696ca17781d8f  ai-dungeon-master-rpg-source-v0.1.0.zip" | sha256sum --check
+          mkdir -p /tmp/app-source
+          unzip -q ai-dungeon-master-rpg-source-v0.1.0.zip -d /tmp/app-source
+          test -f /tmp/app-source/ai-dungeon-master-rpg/package.json
+          cp -a /tmp/app-source/ai-dungeon-master-rpg/. .
+          rm -f ai-dungeon-master-rpg-source-v0.1.0.zip
+      - name: Run integrated verification
+        run: |
+          npm test
+          npm run regression
+          npm run build
+      - name: Commit expanded application source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Import complete AI Dungeon Master RPG source v0.1.0"
+          git push origin HEAD:main
