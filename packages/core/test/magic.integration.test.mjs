@@ -25,6 +25,7 @@ async function newMagicCampaign(options={}) {
   state.activeCharacter.skills.Spellcasting=options.spellcasting??6;
   state.activeCharacter.strain=options.strain??0;
   state.activeCharacter.strainCapacity=3+state.activeCharacter.attributes.Resolve;
+  if(options.injuries)state.activeCharacter.injuries=structuredClone(options.injuries);
   const service=buildService();
   const created=await service.createCampaign(state);
   assert.equal(created.allowed,true);
@@ -168,7 +169,7 @@ test("quiet-hour recovery reduces Strain and a safe eight-hour rest clears it",a
 
 test("impossible spell difficulty is rejected without Strain, action or RNG expenditure",async()=>{
   const {campaignId,service,pcId}=await newMagicCampaign({intellect:1,spellcasting:0});
-  const definition={id:"impossible_flare",name:"Impossible Flare",grade:3,requiredSuccesses:6,actionTime:"main",rangeBands:["Engaged"],targetRule:"self",effect:{type:"utility",description:"A test effect."},duration:{type:"instant"},strainCost:3,components:["verbal"],concentration:false};
+  const definition={id:"impossible_flare",name:"Impossible Flare",grade:3,requiredSuccesses:6,actionTime:"main",rangeBands:["Engaged"],targetRule:"self",effect:{type:"utility",description:"A test effect."},duration:{type:"instant"},strainCost:3,components:["verbal"],concentration:false,counterable:true,surgeOptions:[]};
   assert.equal((await service.dispatch(campaignId,"defineSpell",{spell:definition})).allowed,true);
   assert.equal((await service.dispatch(campaignId,"learnSpell",{spellId:"impossible_flare",acquisition:"Created for an engine boundary test."})).allowed,true);
   const before=await load(service,campaignId),rng=before.rng.state;
@@ -277,14 +278,8 @@ test("partial spell outcomes apply only their explicitly recorded reduced effect
     if(roll.outcome==="partial"){matched=true;break;}
   }
   assert.equal(matched,true);
-  const {campaignId,service,pcId}=await newMagicCampaign({seed,learn:[]});
-  const pc=(await load(service,campaignId)).activeCharacter;
   const injury=createInjuryRecord({id:"partial-heal-injury",harm:2,bodyArea:"arm",cause:"Training accident",day:1});
-  const current=await load(service,campaignId);
-  current.activeCharacter.injuries.push(injury);
-  // Seed the test injury through an authoritative test campaign creation update.
-  const store=service.store;
-  await store.executeCommand({campaignId,commandId:"seed-test-injury",type:"testOnlySeed",payload:{}},async()=>current,()=>({allowed:true,code:"seeded"}));
+  const {campaignId,service,pcId}=await newMagicCampaign({seed,learn:[],injuries:[injury]});
   const spell={id:"measured_mending",name:"Measured Mending",grade:2,actionTime:"main",rangeBands:["Engaged"],targetRule:"injury",effect:{type:"healing",mode:"recovery",recoveryPoints:2,description:"Restore two recovery points."},partialEffect:{type:"healing",mode:"recovery",recoveryPoints:1},duration:{type:"instant"},strainCost:2,components:["verbal"],concentration:false,counterable:true,surgeOptions:[]};
   assert.equal((await service.dispatch(campaignId,"defineSpell",{spell})).allowed,true);
   assert.equal((await service.dispatch(campaignId,"learnSpell",{spellId:"measured_mending",acquisition:"A careful healer explained the measured incantation."})).allowed,true);
