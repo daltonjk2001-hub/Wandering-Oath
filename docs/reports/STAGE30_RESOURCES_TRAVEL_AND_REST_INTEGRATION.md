@@ -1,6 +1,8 @@
 # Stage 30 — Resources, Inventory, Travel, and Rest Integration
 
-**Status:** Implementation and integrated verification completed on the Stage 30 branch.  
+**Status:** COMPLETE — PR #6 merged into `main` on 2026-12-02.  
+**Pull request:** [#6 — Stage 30 — Resources, Inventory, Travel, and Rest Integration](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/6)  
+**Merge commit:** `0f9d58349fc006d6cd064c176e12ee2c417c555d`.  
 **Scope:** One player character per solo campaign; NPCs remain independently tracked and may accompany the PC only when explicitly willing.
 
 ## 1. Inventory and equipment
@@ -51,12 +53,12 @@ The complete repository workflow must also re-run all prior suites rather than o
 
 Final pre-merge verification was run against the Stage 30 PR head on 2026-12-02:
 
-- Push workflow: [46979161990](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46979161990) — passed.
-- Pull-request workflow: [46979171988](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46979171988) — passed.
+- Push workflow: [46979662133](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46979662133) — passed on the final PR head.
+- Pull-request workflow: [46979672676](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46979672676) — passed on the same final PR head.
 - Integrated Node suite: **195/195 passed** (includes the Stage 30 campaign integration tests and the full earlier subsystem suites).
 - Stage 20/21 ability regression: **64/64 passed**.
 - Production build: **passed**.
 - Real Chrome PWA smoke: **56/56 passed** in Chrome 158.0.8127.107, including the new Stage 30 inventory/equipment, supply, route/Watch, and rest browser flows.
 - Browser runtime: **0 uncaught errors**.
 
-The tests are deterministic automated campaign simulations and browser checks. They do not constitute human playtesting. PR #6 merge status and merge commit are recorded in the final report update after merge.
+The tests are deterministic automated campaign simulations and browser checks. They do not constitute human playtesting. PR #6 was squash-merged into `main` as `0f9d58349fc006d6cd064c176e12ee2c417c555d` after both final-head workflows passed.
