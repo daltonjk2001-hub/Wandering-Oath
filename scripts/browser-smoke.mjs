@@ -514,7 +514,7 @@ async function main() {
     await devtools.evaluate(`document.querySelector('[data-equip-item="${fieldKit.id}"]')?.click()`);
     await devtools.waitFor(`document.querySelector('[data-equip-item="${fieldKit.id}"]')?.dataset.equipped==='false'`, "Stage 30 equipment toggle");
     stage30State=(await readCampaignRecords(devtools))[0].state;
-    fieldKit=stage30State.resourceState.inventories[stage30State.activeCharacter.id].items.find(item=>item.id==='${fieldKit.id}');
+    fieldKit=stage30State.resourceState.inventories[stage30State.activeCharacter.id].items.find(item=>item.name==='Browser Field Kit');
     assert(fieldKit?.equipped===false, "Stage 30 equip/unequip command persists equipment changes");
     await devtools.evaluate(`(()=>{const form=document.querySelector('#currency-form');form.elements.delta.value='25';form.elements.reason.value='Browser test reward';form.requestSubmit()})()`);
     await devtools.waitFor(`document.querySelector('.resource-summary')?.innerText.includes('25 currency')`, "Stage 30 currency transaction");
@@ -522,7 +522,7 @@ async function main() {
     assert(stage30State.resourceState.inventories[stage30State.activeCharacter.id].currency===25, "Stage 30 currency ledger records the browser transaction");
     for (const supplyType of ['food','water']) {
       await devtools.evaluate(`(()=>{const form=document.querySelector('#supply-adjust-form');form.elements.supplyType.value='${supplyType}';form.elements.delta.value='5';form.requestSubmit()})()`);
-      await devtools.waitFor(`document.querySelector('.resource-supplies')?.innerText.includes('5')`, "Stage 30 " + supplyType + " stock");
+      await devtools.waitFor(`(document.querySelector('.resource-supplies')?.innerText.match(/5/g)?.length??0)>=2`, "Stage 30 " + supplyType + " stock");
     }
     stage30State=(await readCampaignRecords(devtools))[0].state;
     assert(stage30State.resourceState.expeditionSupplies.food===5&&stage30State.resourceState.expeditionSupplies.water===5, "Stage 30 food and water stock is stored independently in campaign state");
