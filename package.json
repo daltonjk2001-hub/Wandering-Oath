@@ -1,0 +1,19 @@
+{
+  "name": "ai-dungeon-master-rpg",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline-first, solo-first AI Dungeon Master RPG with mixed-dice rules, deterministic campaign commands, and durable local saves.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "start": "node scripts/dev-server.mjs --host 0.0.0.0",
+    "test": "node --test packages/abilities/test/*.test.mjs packages/persistence/test/*.test.mjs packages/core/test/*.test.mjs",
+    "regression": "node packages/abilities/scripts/run-regression.mjs",
+    "verify": "npm test && npm run regression && npm run build",
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/dev-server.mjs --dist"
+  }
+}

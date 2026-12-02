@@ -1,0 +1,746 @@
+
+> ai-dungeon-master-rpg@0.1.0 verify
+> npm test && npm run regression && npm run build
+
+
+> ai-dungeon-master-rpg@0.1.0 test
+> node --test packages/abilities/test/*.test.mjs packages/persistence/test/*.test.mjs packages/core/test/*.test.mjs
+
+TAP version 13
+# Subtest: encounter use is shared by solo and group modes in the same encounter
+ok 1 - encounter use is shared by solo and group modes in the same encounter
+  ---
+  duration_ms: 1.882283
+  type: 'test'
+  ...
+# Subtest: travel-leg use is shared by group and solo logistics modes
+ok 2 - travel-leg use is shared by group and solo logistics modes
+  ---
+  duration_ms: 0.64818
+  type: 'test'
+  ...
+# Subtest: Ritual Continuity requires complete metadata, not just a single-caster flag
+ok 3 - Ritual Continuity requires complete metadata, not just a single-caster flag
+  ---
+  duration_ms: 0.350237
+  type: 'test'
+  ...
+# Subtest: a checkpoint is consumed only by a qualifying interruption that would erase it
+ok 4 - a checkpoint is consumed only by a qualifying interruption that would erase it
+  ---
+  duration_ms: 0.423997
+  type: 'test'
+  ...
+# Subtest: Formation Commander purchase requires a matching disclosure, all ranks, prerequisite, and AP
+ok 5 - Formation Commander purchase requires a matching disclosure, all ranks, prerequisite, and AP
+  ---
+  duration_ms: 0.599975
+  type: 'test'
+  ...
+# Subtest: Battlefield Maestro cannot bypass the Formation Commander gate
+ok 6 - Battlefield Maestro cannot bypass the Formation Commander gate
+  ---
+  duration_ms: 0.260068
+  type: 'test'
+  ...
+# Subtest: Arcane Architect purchase is blocked without Ritual Authority and milestone/rank gates
+ok 7 - Arcane Architect purchase is blocked without Ritual Authority and milestone/rank gates
+  ---
+  duration_ms: 0.489485
+  type: 'test'
+  ...
+# Subtest: Ritual Authority disclosure and purchase preserves its 10 AP cost
+ok 8 - Ritual Authority disclosure and purchase preserves its 10 AP cost
+  ---
+  duration_ms: 0.195561
+  type: 'test'
+  ...
+# Subtest: disclosure for another ability cannot authorize the current purchase
+ok 9 - disclosure for another ability cannot authorize the current purchase
+  ---
+  duration_ms: 1.673986
+  type: 'test'
+  ...
+# Subtest: solo supply contingency can only be designated once before departure
+ok 10 - solo supply contingency can only be designated once before departure
+  ---
+  duration_ms: 0.402395
+  type: 'test'
+  ...
+# Subtest: ritual stage engine enforces written order and checkpoint timing
+ok 11 - ritual stage engine enforces written order and checkpoint timing
+  ---
+  duration_ms: 0.22139
+  type: 'test'
+  ...
+# Subtest: group ritual role records include contribution, stage order, and handoff metadata
+ok 12 - group ritual role records include contribution, stage order, and handoff metadata
+  ---
+  duration_ms: 1.118273
+  type: 'test'
+  ...
+# Subtest: one-role ritual is not misclassified as a multi-participant ritual
+ok 13 - one-role ritual is not misclassified as a multi-participant ritual
+  ---
+  duration_ms: 0.127523
+  type: 'test'
+  ...
+# Subtest: unscanned ritual catalogue never promises group or solo availability
+ok 14 - unscanned ritual catalogue never promises group or solo availability
+  ---
+  duration_ms: 0.074755
+  type: 'test'
+  ...
+# Subtest: Formation Commander requires purchased ability and willing capable allies, without spending their actions
+ok 15 - Formation Commander requires purchased ability and willing capable allies, without spending their actions
+  ---
+  duration_ms: 0.251907
+  type: 'test'
+  ...
+# Subtest: Formation Commander cannot compel unwilling allies or act without any ally
+ok 16 - Formation Commander cannot compel unwilling allies or act without any ally
+  ---
+  duration_ms: 0.090744
+  type: 'test'
+  ...
+# Subtest: Battlefield Maestro solo contingency requires its purchased prerequisite and pre-recorded plan
+ok 17 - Battlefield Maestro solo contingency requires its purchased prerequisite and pre-recorded plan
+  ---
+  duration_ms: 0.228792
+  type: 'test'
+  ...
+# Subtest: Battlefield Maestro group mode needs willing allies following the PC-assisted plan
+ok 18 - Battlefield Maestro group mode needs willing allies following the PC-assisted plan
+  ---
+  duration_ms: 0.214095
+  type: 'test'
+  ...
+# Subtest: Battlefield Maestro cannot invent a contingency after the obstacle is revealed
+ok 19 - Battlefield Maestro cannot invent a contingency after the obstacle is revealed
+  ---
+  duration_ms: 0.085345
+  type: 'test'
+  ...
+# Subtest: group ritual contribution enforces stage order and role handoff before advancing
+ok 20 - group ritual contribution enforces stage order and role handoff before advancing
+  ---
+  duration_ms: 0.32816
+  type: 'test'
+  ...
+# Subtest: failed group ritual contribution does not advance a stage
+ok 21 - failed group ritual contribution does not advance a stage
+  ---
+  duration_ms: 0.126609
+  type: 'test'
+  ...
+# Subtest: CA-G01 — Coordinated Assault (group)
+ok 22 - CA-G01 — Coordinated Assault (group)
+  ---
+  duration_ms: 1.77852
+  type: 'test'
+  ...
+# Subtest: CA-G02 — Coordinated Assault (group)
+ok 23 - CA-G02 — Coordinated Assault (group)
+  ---
+  duration_ms: 0.232303
+  type: 'test'
+  ...
+# Subtest: CA-G03 — Coordinated Assault (group)
+ok 24 - CA-G03 — Coordinated Assault (group)
+  ---
+  duration_ms: 0.170343
+  type: 'test'
+  ...
+# Subtest: CA-G04 — Coordinated Assault (group)
+ok 25 - CA-G04 — Coordinated Assault (group)
+  ---
+  duration_ms: 0.112733
+  type: 'test'
+  ...
+# Subtest: CA-G05 — Coordinated Assault (group)
+ok 26 - CA-G05 — Coordinated Assault (group)
+  ---
+  duration_ms: 0.109274
+  type: 'test'
+  ...
+# Subtest: CA-G06 — Coordinated Assault (group)
+ok 27 - CA-G06 — Coordinated Assault (group)
+  ---
+  duration_ms: 0.128396
+  type: 'test'
+  ...
+# Subtest: CA-S01 — Coordinated Assault (solo)
+ok 28 - CA-S01 — Coordinated Assault (solo)
+  ---
+  duration_ms: 0.195335
+  type: 'test'
+  ...
+# Subtest: CA-S02 — Coordinated Assault (solo)
+ok 29 - CA-S02 — Coordinated Assault (solo)
+  ---
+  duration_ms: 0.116035
+  type: 'test'
+  ...
+# Subtest: CA-S03 — Coordinated Assault (solo)
+ok 30 - CA-S03 — Coordinated Assault (solo)
+  ---
+  duration_ms: 0.292757
+  type: 'test'
+  ...
+# Subtest: CA-S04 — Coordinated Assault (solo)
+ok 31 - CA-S04 — Coordinated Assault (solo)
+  ---
+  duration_ms: 0.419338
+  type: 'test'
+  ...
+# Subtest: CA-S05 — Coordinated Assault (solo)
+ok 32 - CA-S05 — Coordinated Assault (solo)
+  ---
+  duration_ms: 0.274439
+  type: 'test'
+  ...
+# Subtest: CA-S06 — Coordinated Assault (solo)
+ok 33 - CA-S06 — Coordinated Assault (solo)
+  ---
+  duration_ms: 0.106885
+  type: 'test'
+  ...
+# Subtest: CA-S07 — Coordinated Assault (solo)
+ok 34 - CA-S07 — Coordinated Assault (solo)
+  ---
+  duration_ms: 0.106642
+  type: 'test'
+  ...
+# Subtest: CA-S08 — Coordinated Assault (solo)
+ok 35 - CA-S08 — Coordinated Assault (solo)
+  ---
+  duration_ms: 0.082633
+  type: 'test'
+  ...
+# Subtest: EL-G01 — Expedition Logistics (group)
+ok 36 - EL-G01 — Expedition Logistics (group)
+  ---
+  duration_ms: 1.360575
+  type: 'test'
+  ...
+# Subtest: EL-G02 — Expedition Logistics (group)
+ok 37 - EL-G02 — Expedition Logistics (group)
+  ---
+  duration_ms: 0.102427
+  type: 'test'
+  ...
+# Subtest: EL-G03 — Expedition Logistics (group)
+ok 38 - EL-G03 — Expedition Logistics (group)
+  ---
+  duration_ms: 0.074538
+  type: 'test'
+  ...
+# Subtest: EL-G04 — Expedition Logistics (group)
+ok 39 - EL-G04 — Expedition Logistics (group)
+  ---
+  duration_ms: 0.061082
+  type: 'test'
+  ...
+# Subtest: EL-G05 — Expedition Logistics (group)
+ok 40 - EL-G05 — Expedition Logistics (group)
+  ---
+  duration_ms: 0.067921
+  type: 'test'
+  ...
+# Subtest: EL-G06 — Expedition Logistics (group)
+ok 41 - EL-G06 — Expedition Logistics (group)
+  ---
+  duration_ms: 0.075082
+  type: 'test'
+  ...
+# Subtest: EL-G07 — Expedition Logistics (group)
+ok 42 - EL-G07 — Expedition Logistics (group)
+  ---
+  duration_ms: 0.077473
+  type: 'test'
+  ...
+# Subtest: EL-S01 — Expedition Logistics (solo)
+ok 43 - EL-S01 — Expedition Logistics (solo)
+  ---
+  duration_ms: 0.327277
+  type: 'test'
+  ...
+# Subtest: EL-S02 — Expedition Logistics (solo)
+ok 44 - EL-S02 — Expedition Logistics (solo)
+  ---
+  duration_ms: 0.077503
+  type: 'test'
+  ...
+# Subtest: EL-S03 — Expedition Logistics (solo)
+ok 45 - EL-S03 — Expedition Logistics (solo)
+  ---
+  duration_ms: 0.082914
+  type: 'test'
+  ...
+# Subtest: EL-S04 — Expedition Logistics (solo)
+ok 46 - EL-S04 — Expedition Logistics (solo)
+  ---
+  duration_ms: 0.066528
+  type: 'test'
+  ...
+# Subtest: EL-S05 — Expedition Logistics (solo)
+ok 47 - EL-S05 — Expedition Logistics (solo)
+  ---
+  duration_ms: 0.067608
+  type: 'test'
+  ...
+# Subtest: EL-S06 — Expedition Logistics (solo)
+ok 48 - EL-S06 — Expedition Logistics (solo)
+  ---
+  duration_ms: 0.057602
+  type: 'test'
+  ...
+# Subtest: EL-S07 — Expedition Logistics (solo)
+ok 49 - EL-S07 — Expedition Logistics (solo)
+  ---
+  duration_ms: 0.075792
+  type: 'test'
+  ...
+# Subtest: EL-S08 — Expedition Logistics (solo)
+ok 50 - EL-S08 — Expedition Logistics (solo)
+  ---
+  duration_ms: 0.057272
+  type: 'test'
+  ...
+# Subtest: EL-S09 — Expedition Logistics (solo)
+ok 51 - EL-S09 — Expedition Logistics (solo)
+  ---
+  duration_ms: 0.131754
+  type: 'test'
+  ...
+# Subtest: RA-G01 — Ritual Authority (group)
+ok 52 - RA-G01 — Ritual Authority (group)
+  ---
+  duration_ms: 0.622564
+  type: 'test'
+  ...
+# Subtest: RA-G02 — Ritual Authority (group)
+ok 53 - RA-G02 — Ritual Authority (group)
+  ---
+  duration_ms: 0.105317
+  type: 'test'
+  ...
+# Subtest: RA-G03 — Ritual Authority (group)
+ok 54 - RA-G03 — Ritual Authority (group)
+  ---
+  duration_ms: 0.080515
+  type: 'test'
+  ...
+# Subtest: RA-G04 — Ritual Authority (group)
+ok 55 - RA-G04 — Ritual Authority (group)
+  ---
+  duration_ms: 0.067949
+  type: 'test'
+  ...
+# Subtest: RA-G05 — Ritual Authority (group)
+ok 56 - RA-G05 — Ritual Authority (group)
+  ---
+  duration_ms: 0.061136
+  type: 'test'
+  ...
+# Subtest: RA-G06 — Ritual Authority (group)
+ok 57 - RA-G06 — Ritual Authority (group)
+  ---
+  duration_ms: 0.197221
+  type: 'test'
+  ...
+# Subtest: RA-G07 — Ritual Authority (group)
+ok 58 - RA-G07 — Ritual Authority (group)
+  ---
+  duration_ms: 0.178069
+  type: 'test'
+  ...
+# Subtest: RA-S01 — Ritual Authority (solo)
+ok 59 - RA-S01 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.373219
+  type: 'test'
+  ...
+# Subtest: RA-S02 — Ritual Authority (solo)
+ok 60 - RA-S02 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.069868
+  type: 'test'
+  ...
+# Subtest: RA-S03 — Ritual Authority (solo)
+ok 61 - RA-S03 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.060471
+  type: 'test'
+  ...
+# Subtest: RA-S04 — Ritual Authority (solo)
+ok 62 - RA-S04 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.070396
+  type: 'test'
+  ...
+# Subtest: RA-S05 — Ritual Authority (solo)
+ok 63 - RA-S05 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.160872
+  type: 'test'
+  ...
+# Subtest: RA-S06 — Ritual Authority (solo)
+ok 64 - RA-S06 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.20388
+  type: 'test'
+  ...
+# Subtest: RA-S07 — Ritual Authority (solo)
+ok 65 - RA-S07 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.78551
+  type: 'test'
+  ...
+# Subtest: RA-S08 — Ritual Authority (solo)
+ok 66 - RA-S08 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.126867
+  type: 'test'
+  ...
+# Subtest: RA-S09 — Ritual Authority (solo)
+ok 67 - RA-S09 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.172552
+  type: 'test'
+  ...
+# Subtest: GATE-FC01 — Purchase disclosure (Formation Commander IV)
+ok 68 - GATE-FC01 — Purchase disclosure (Formation Commander IV)
+  ---
+  duration_ms: 0.207852
+  type: 'test'
+  ...
+# Subtest: GATE-FC02 — Purchase disclosure (Battlefield Maestro V)
+ok 69 - GATE-FC02 — Purchase disclosure (Battlefield Maestro V)
+  ---
+  duration_ms: 0.097845
+  type: 'test'
+  ...
+# Subtest: GATE-FC03 — Purchase disclosure (Formation Commander IV)
+ok 70 - GATE-FC03 — Purchase disclosure (Formation Commander IV)
+  ---
+  duration_ms: 0.06775
+  type: 'test'
+  ...
+# Subtest: GATE-FC04 — Purchase disclosure (Formation Commander IV)
+ok 71 - GATE-FC04 — Purchase disclosure (Formation Commander IV)
+  ---
+  duration_ms: 0.064034
+  type: 'test'
+  ...
+# Subtest: GATE-RA01 — Purchase disclosure (Ritual Authority IV)
+ok 72 - GATE-RA01 — Purchase disclosure (Ritual Authority IV)
+  ---
+  duration_ms: 0.198047
+  type: 'test'
+  ...
+# Subtest: GATE-RA02 — Purchase disclosure (Ritual Authority IV)
+ok 73 - GATE-RA02 — Purchase disclosure (Ritual Authority IV)
+  ---
+  duration_ms: 0.096224
+  type: 'test'
+  ...
+# Subtest: GATE-RA03 — Purchase disclosure (Ritual Authority IV)
+ok 74 - GATE-RA03 — Purchase disclosure (Ritual Authority IV)
+  ---
+  duration_ms: 0.109281
+  type: 'test'
+  ...
+# Subtest: GATE-RA04 — Purchase disclosure (Ritual Authority IV)
+ok 75 - GATE-RA04 — Purchase disclosure (Ritual Authority IV)
+  ---
+  duration_ms: 0.067061
+  type: 'test'
+  ...
+# Subtest: GATE-RA05 — Purchase disclosure (Arcane Architect V)
+ok 76 - GATE-RA05 — Purchase disclosure (Arcane Architect V)
+  ---
+  duration_ms: 0.183291
+  type: 'test'
+  ...
+# Subtest: GATE-RA06 — Purchase disclosure (Ritual Authority IV)
+ok 77 - GATE-RA06 — Purchase disclosure (Ritual Authority IV)
+  ---
+  duration_ms: 0.071022
+  type: 'test'
+  ...
+# Subtest: CA-G07 — Coordinated Assault (group)
+ok 78 - CA-G07 — Coordinated Assault (group)
+  ---
+  duration_ms: 0.088043
+  type: 'test'
+  ...
+# Subtest: EL-S10 — Expedition Logistics (solo)
+ok 79 - EL-S10 — Expedition Logistics (solo)
+  ---
+  duration_ms: 0.14392
+  type: 'test'
+  ...
+# Subtest: RA-G08 — Ritual Authority (mode selection)
+ok 80 - RA-G08 — Ritual Authority (mode selection)
+  ---
+  duration_ms: 0.153865
+  type: 'test'
+  ...
+# Subtest: RA-S10 — Ritual Authority (solo)
+ok 81 - RA-S10 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.106939
+  type: 'test'
+  ...
+# Subtest: RA-S11 — Ritual Authority (solo)
+ok 82 - RA-S11 — Ritual Authority (solo)
+  ---
+  duration_ms: 0.175095
+  type: 'test'
+  ...
+# Subtest: GATE-FC05 — Purchase disclosure (Formation Commander / Battlefield Maestro)
+ok 83 - GATE-FC05 — Purchase disclosure (Formation Commander / Battlefield Maestro)
+  ---
+  duration_ms: 0.098688
+  type: 'test'
+  ...
+# Subtest: GATE-RA07 — Purchase disclosure (Ritual Authority / Arcane Architect)
+ok 84 - GATE-RA07 — Purchase disclosure (Ritual Authority / Arcane Architect)
+  ---
+  duration_ms: 0.064951
+  type: 'test'
+  ...
+# Subtest: BASE-01 — Cross-system preservation (all modes)
+ok 85 - BASE-01 — Cross-system preservation (all modes)
+  ---
+  duration_ms: 0.158674
+  type: 'test'
+  ...
+# Subtest: campaign creation stores exactly one player character and a canonical event
+ok 86 - campaign creation stores exactly one player character and a canonical event
+  ---
+  duration_ms: 16.618613
+  type: 'test'
+  ...
+# Subtest: player action, mixed-dice check, RNG checkpoint and journal survive a service reload
+ok 87 - player action, mixed-dice check, RNG checkpoint and journal survive a service reload
+  ---
+  duration_ms: 12.963674
+  type: 'test'
+  ...
+# Subtest: impossible check is rejected before consuming RNG and persists its explanation
+ok 88 - impossible check is rejected before consuming RNG and persists its explanation
+  ---
+  duration_ms: 13.955102
+  type: 'test'
+  ...
+# Subtest: chapter refresh is tied to a real chapter boundary, not reload
+ok 89 - chapter refresh is tied to a real chapter boundary, not reload
+  ---
+  duration_ms: 16.700247
+  type: 'test'
+  ...
+# Subtest: skill advancement requires rank milestone technique and spends the existing AP cost
+ok 90 - skill advancement requires rank milestone technique and spends the existing AP cost
+  ---
+  duration_ms: 27.117205
+  type: 'test'
+  ...
+# Subtest: generic ability progression and Stage 21 ability engine share one owned-ability ledger
+ok 91 - generic ability progression and Stage 21 ability engine share one owned-ability ledger
+  ---
+  duration_ms: 13.132494
+  type: 'test'
+  ...
+# Subtest: Expedition Logistics uses the Stage 21 engine through Stage 22 persisted command handling
+ok 92 - Expedition Logistics uses the Stage 21 engine through Stage 22 persisted command handling
+  ---
+  duration_ms: 16.747256
+  type: 'test'
+  ...
+# Subtest: Ritual Authority checkpoint protection persists through the same canonical campaign record
+ok 93 - Ritual Authority checkpoint protection persists through the same canonical campaign record
+  ---
+  duration_ms: 10.204558
+  type: 'test'
+  ...
+# Subtest: checks require declared stakes before any roll or journal mutation
+ok 94 - checks require declared stakes before any roll or journal mutation
+  ---
+  duration_ms: 11.597035
+  type: 'test'
+  ...
+# Subtest: a clear opening cannot be forged without a successful PC action in the current round
+ok 95 - a clear opening cannot be forged without a successful PC action in the current round
+  ---
+  duration_ms: 17.893714
+  type: 'test'
+  ...
+# Subtest: Attribute increases below the Rank 3 feature threshold do not demand a feature choice
+ok 96 - Attribute increases below the Rank 3 feature threshold do not demand a feature choice
+  ---
+  duration_ms: 11.017978
+  type: 'test'
+  ...
+# Subtest: adding an NPC during an encounter preserves their independent action state across reload
+ok 97 - adding an NPC during an encounter preserves their independent action state across reload
+  ---
+  duration_ms: 12.905316
+  type: 'test'
+  ...
+# Subtest: Coordinated Assault command replay after constructing a new service is idempotent
+ok 98 - Coordinated Assault command replay after constructing a new service is idempotent
+  ---
+  duration_ms: 13.975581
+  type: 'test'
+  ...
+# Subtest: new commandId cannot repeat the same once-per-encounter ability after reload
+ok 99 - new commandId cannot repeat the same once-per-encounter ability after reload
+  ---
+  duration_ms: 4.884296
+  type: 'test'
+  ...
+# Subtest: Expedition Logistics designation survives reload and duplicate execution cannot redirect twice
+ok 100 - Expedition Logistics designation survives reload and duplicate execution cannot redirect twice
+  ---
+  duration_ms: 13.26727
+  type: 'test'
+  ...
+# Subtest: Ritual checkpoint and protected-stage consumption survive multiple reloads
+ok 101 - Ritual checkpoint and protected-stage consumption survive multiple reloads
+  ---
+  duration_ms: 9.973325
+  type: 'test'
+  ...
+# Subtest: group ritual participants and contributions survive reload without double-counting a role
+ok 102 - group ritual participants and contributions survive reload without double-counting a role
+  ---
+  duration_ms: 13.909728
+  type: 'test'
+  ...
+# Subtest: purchase disclosure and AP deduction survive reload and cannot be replayed for a second deduction
+ok 103 - purchase disclosure and AP deduction survive reload and cannot be replayed for a second deduction
+  ---
+  duration_ms: 12.106771
+  type: 'test'
+  ...
+# Subtest: reused commandId with changed payload is rejected and cannot mutate state
+ok 104 - reused commandId with changed payload is rejected and cannot mutate state
+  ---
+  duration_ms: 3.975532
+  type: 'test'
+  ...
+# Subtest: stale expectedRevision is rejected before command execution
+ok 105 - stale expectedRevision is rejected before command execution
+  ---
+  duration_ms: 4.956195
+  type: 'test'
+  ...
+# Subtest: two service instances racing the same command commit only once
+ok 106 - two service instances racing the same command commit only once
+  ---
+  duration_ms: 9.890585
+  type: 'test'
+  ...
+# Subtest: blocked command receipt survives reload but rejected draft mutations are discarded
+ok 107 - blocked command receipt survives reload but rejected draft mutations are discarded
+  ---
+  duration_ms: 4.629017
+  type: 'test'
+  ...
+# Subtest: durable outbox replays the same commandId after a crash between commit and acknowledgement
+ok 108 - durable outbox replays the same commandId after a crash between commit and acknowledgement
+  ---
+  duration_ms: 11.411351
+  type: 'test'
+  ...
+# Subtest: outbox rejects reuse of one commandId with a changed payload
+ok 109 - outbox rejects reuse of one commandId with a changed payload
+  ---
+  duration_ms: 4.480862
+  type: 'test'
+  ...
+1..109
+# tests 109
+# suites 0
+# pass 109
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 650.934838
+
+> ai-dungeon-master-rpg@0.1.0 regression
+> node packages/abilities/scripts/run-regression.mjs
+
+Stage 21 executable regression: 64/64 PASS
+CA-G01 PASS
+CA-G02 PASS
+CA-G03 PASS
+CA-G04 PASS
+CA-G05 PASS
+CA-G06 PASS
+CA-S01 PASS
+CA-S02 PASS
+CA-S03 PASS
+CA-S04 PASS
+CA-S05 PASS
+CA-S06 PASS
+CA-S07 PASS
+CA-S08 PASS
+EL-G01 PASS
+EL-G02 PASS
+EL-G03 PASS
+EL-G04 PASS
+EL-G05 PASS
+EL-G06 PASS
+EL-G07 PASS
+EL-S01 PASS
+EL-S02 PASS
+EL-S03 PASS
+EL-S04 PASS
+EL-S05 PASS
+EL-S06 PASS
+EL-S07 PASS
+EL-S08 PASS
+EL-S09 PASS
+RA-G01 PASS
+RA-G02 PASS
+RA-G03 PASS
+RA-G04 PASS
+RA-G05 PASS
+RA-G06 PASS
+RA-G07 PASS
+RA-S01 PASS
+RA-S02 PASS
+RA-S03 PASS
+RA-S04 PASS
+RA-S05 PASS
+RA-S06 PASS
+RA-S07 PASS
+RA-S08 PASS
+RA-S09 PASS
+GATE-FC01 PASS
+GATE-FC02 PASS
+GATE-FC03 PASS
+GATE-FC04 PASS
+GATE-RA01 PASS
+GATE-RA02 PASS
+GATE-RA03 PASS
+GATE-RA04 PASS
+GATE-RA05 PASS
+GATE-RA06 PASS
+CA-G07 PASS
+EL-S10 PASS
+RA-G08 PASS
+RA-S10 PASS
+RA-S11 PASS
+GATE-FC05 PASS
+GATE-RA07 PASS
+BASE-01 PASS
+
+> ai-dungeon-master-rpg@0.1.0 build
+> node scripts/build.mjs
+
+Built ai-dungeon-master-rpg@0.1.0 to dist/

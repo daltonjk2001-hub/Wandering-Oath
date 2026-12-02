@@ -1,0 +1,654 @@
+{
+  "suite": "Stage 20 Ability Rules Regression v0.1",
+  "execution_type": "deterministic_spec_assertions",
+  "not_engine_tests": true,
+  "ap_prices_unchanged": {
+    "I": 2,
+    "II": 4,
+    "III": 7,
+    "IV": 10,
+    "V": 14
+  },
+  "cases": [
+    {
+      "test_id": "CA-G01",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "setup": "A resolved PC action creates a clear opening; one willing, capable ally can act before it expires.",
+      "action": "Designate that ally immediately.",
+      "expected_result": "Ally may use its next normal relevant action in the same encounter beat; ally spends its own action.",
+      "invariant": "No extra ally action, PC action, bonus die, or automatic success.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G02",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "setup": "Opening exists but no willing ally is present.",
+      "action": "Attempt Group Ally Exploitation.",
+      "expected_result": "BLOCK: no activation; no use spent.",
+      "invariant": "No ally is created or assumed.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G03",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "setup": "Only available ally is occupied and cannot act before the opening expires.",
+      "action": "Attempt to designate that ally.",
+      "expected_result": "BLOCK: no eligible actor before expiry; no use spent.",
+      "invariant": "NPC capability and availability are real constraints.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G04",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "setup": "Potential ally declines the order.",
+      "action": "Attempt to designate the unwilling actor.",
+      "expected_result": "BLOCK: no activation; no use spent.",
+      "invariant": "Consent is required; no NPC control.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G05",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "setup": "Opening expires before ally has a relevant action opportunity.",
+      "action": "Attempt late exploitation.",
+      "expected_result": "BLOCK: opening no longer exists.",
+      "invariant": "No retroactive exploitation.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G06",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "setup": "Ability already activated in this encounter.",
+      "action": "Attempt second activation before encounter ends.",
+      "expected_result": "BLOCK: once-per-encounter limit.",
+      "invariant": "No refresh through scene split/reload.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S01",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "setup": "PC creates clear opening; Quick Interaction unused; reachable existing feature; interaction ordinarily costs Main Action.",
+      "action": "Use Tempo Follow-Through in same round before opening expires.",
+      "expected_result": "ALLOW: perform one linked non-damaging interaction as the existing Quick Interaction.",
+      "invariant": "Quick slot is spent; no extra slot or restored Main Action.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S02",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "setup": "Opening exists but PC already spent Quick Interaction this round.",
+      "action": "Attempt Tempo Follow-Through.",
+      "expected_result": "BLOCK: no Quick Interaction available; no use spent.",
+      "invariant": "Ability never grants a second Quick Interaction.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S03",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "setup": "Opening exists but no suitable reachable environmental feature exists.",
+      "action": "Attempt environmental follow-through.",
+      "expected_result": "BLOCK: no valid feature; no use spent.",
+      "invariant": "No object, hazard, or terrain is created.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S04",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "setup": "Opening exists; proposed follow-through is an attack or harmful control effect.",
+      "action": "Attempt to use solo mode for that effect.",
+      "expected_result": "BLOCK: effect is outside solo-mode scope.",
+      "invariant": "No Harm, forced movement, harmful condition, or automatic defeat.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S05",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "setup": "Opening has expired or round has ended.",
+      "action": "Attempt Tempo Follow-Through.",
+      "expected_result": "BLOCK: timing window closed; no use spent.",
+      "invariant": "Must resolve in same round before expiry.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S06",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "setup": "Tempo Follow-Through already activated in current encounter.",
+      "action": "Attempt second activation.",
+      "expected_result": "BLOCK: once-per-encounter limit.",
+      "invariant": "Only actual encounter end/new encounter refreshes.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S07",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "setup": "Valid feature and interaction still require a check; opening and Quick slot are valid.",
+      "action": "Activate, then fail the required check.",
+      "expected_result": "ALLOW activation; interaction fails under normal check outcome; use and Quick slot are spent.",
+      "invariant": "No automatic success; failed attempt still consumes activated use.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S08",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "setup": "Opening action already consumed PC Main Action.",
+      "action": "Use valid Tempo Follow-Through.",
+      "expected_result": "ALLOW only through unused Quick slot; prior Main Action remains spent.",
+      "invariant": "No refund, duplication, or extra Main Action.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G01",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "setup": "During a travel leg, a foreseeable non-catastrophic shortage exists before consequence; willing donor carries one compatible unit.",
+      "action": "Transfer exact unit to willing recipient and record donor/recipient uses.",
+      "expected_result": "ALLOW: recipient receives one existing unit; donor loses unit and original use.",
+      "invariant": "Total group supply unchanged; donor and recipient consent recorded.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G02",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "setup": "No carried unit of the needed category exists.",
+      "action": "Attempt Group Reallocation.",
+      "expected_result": "BLOCK: no reserve to transfer.",
+      "invariant": "No resources created or duplicated.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G03",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "setup": "Potential donor is unwilling.",
+      "action": "Attempt transfer.",
+      "expected_result": "BLOCK: no activation.",
+      "invariant": "Consent required.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G04",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "setup": "Shortage is catastrophic or consequence already recorded.",
+      "action": "Attempt transfer.",
+      "expected_result": "BLOCK: cannot avert catastrophic or retroactively reverse consequence.",
+      "invariant": "No consequence erasure.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G05",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "setup": "Donor has an incompatible resource category.",
+      "action": "Attempt to convert it to the needed category.",
+      "expected_result": "BLOCK: unit is not compatible.",
+      "invariant": "No arbitrary conversion.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G06",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "setup": "Group mode already used in this travel leg.",
+      "action": "Attempt another transfer.",
+      "expected_result": "BLOCK: once-per-leg limit.",
+      "invariant": "Solo and group modes share one use per leg.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G07",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "setup": "Transfer can be performed without a separate stop.",
+      "action": "Log time result.",
+      "expected_result": "ALLOW transfer; time saved = 0 unless the baseline would otherwise require a stop solely for reallocation.",
+      "invariant": "Ability does not shorten a four-hour Travel Watch.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S01",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "setup": "Before departure, one carried Supply Unit is designated with original use and compatible fallback; need becomes foreseeable before consequence.",
+      "action": "Redirect at next four-hour Travel Watch accounting transition.",
+      "expected_result": "ALLOW: same unit changes use; no separate reorganization stop; record original use as uncovered.",
+      "invariant": "No additional unit or inventory; no Travel Watch duration reduction.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S02",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "setup": "No unit and fallback use were designated before departure.",
+      "action": "Attempt retroactive designation after shortage appears.",
+      "expected_result": "BLOCK: designation is too late.",
+      "invariant": "Cannot rewrite pre-departure record.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S03",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "setup": "Designated unit is incompatible with fallback use.",
+      "action": "Attempt reallocation.",
+      "expected_result": "BLOCK: no compatible use.",
+      "invariant": "No converting unlike goods.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S04",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "setup": "Designated unit is lost, inaccessible, or already consumed/committed.",
+      "action": "Attempt reallocation.",
+      "expected_result": "BLOCK: unit unavailable.",
+      "invariant": "No phantom inventory.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S05",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "setup": "Shortage consequence already occurred.",
+      "action": "Attempt reallocation.",
+      "expected_result": "BLOCK: no retroactive rescue.",
+      "invariant": "Previously recorded consequence remains.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S06",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "setup": "Need is catastrophic.",
+      "action": "Attempt reallocation.",
+      "expected_result": "BLOCK: catastrophic shortage excluded.",
+      "invariant": "No bypass of catastrophic consequence.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S07",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "setup": "One unit is redirected to fallback use.",
+      "action": "Inspect resource ledger.",
+      "expected_result": "ALLOW: fallback use covered; original use loses the same unit and may become unmet.",
+      "invariant": "Total Supply Units unchanged.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S08",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "setup": "Solo mode already activated this travel leg.",
+      "action": "Attempt second use.",
+      "expected_result": "BLOCK: once-per-leg limit.",
+      "invariant": "Refresh only on distinct new travel leg.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S09",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "setup": "No extra stop would have occurred in the baseline route.",
+      "action": "Compute time saved.",
+      "expected_result": "ALLOW reallocation if other gates pass; time saved = 0.",
+      "invariant": "No default four-hour saving.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G01",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "setup": "Ritual entry permits multiple participants and lists roles; every mandatory role has a willing, qualified participant.",
+      "action": "At setup, assign participant per role and record stage/handoff sequence.",
+      "expected_result": "ALLOW: coordinated group procedure begins with roles recorded.",
+      "invariant": "Each role is filled by a separate independently qualified participant where required.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G02",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "setup": "A mandatory role has no qualified participant.",
+      "action": "Attempt to begin group ritual.",
+      "expected_result": "BLOCK: ritual cannot start with unfilled mandatory role.",
+      "invariant": "Ability does not grant skills or qualification.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G03",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "setup": "Potential participant refuses.",
+      "action": "Attempt to assign them.",
+      "expected_result": "BLOCK: participant is not willing.",
+      "invariant": "No compelled consent.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G04",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "setup": "Ritual requires multiple participants but only one PC is present.",
+      "action": "Attempt to fill multiple roles with same PC.",
+      "expected_result": "BLOCK: one PC remains one participant.",
+      "invariant": "No participant multiplication.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G05",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "setup": "Ritual entry has no multi-participant roles.",
+      "action": "Attempt Group Ritual Coordination.",
+      "expected_result": "BLOCK: group mode unavailable for this ritual.",
+      "invariant": "No implied role slots.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G06",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "setup": "Roles and schedule are recorded and ritual resolves.",
+      "action": "Compare costs/results with baseline ritual entry.",
+      "expected_result": "ALLOW coordination only; all listed checks, costs, Strain, duration, targets, and effect remain.",
+      "invariant": "No time/cost/difficulty/effect bonus.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G07",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "setup": "NPC helpers are present but independently unable to perform their assigned role.",
+      "action": "Attempt to assign them anyway.",
+      "expected_result": "BLOCK: unqualified NPC cannot fill role.",
+      "invariant": "NPC presence alone is insufficient.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S01",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "Ritual explicitly single-caster eligible; ordered stages and qualifying stage-loss interruption metadata exist; a stage is completed.",
+      "action": "Before next stage, mark exactly one completed stage protected; later qualifying interruption would erase it.",
+      "expected_result": "ALLOW: designated completed stage remains; other interruption effects apply.",
+      "invariant": "One stage only; no cost/time/Strain/difficulty reduction.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S02",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "Ritual is group-only or single_caster_eligible is false.",
+      "action": "Attempt Ritual Continuity.",
+      "expected_result": "BLOCK: solo mode unavailable.",
+      "invariant": "One caster cannot replace multiple participants.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S03",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "Ritual has no sequential stages.",
+      "action": "Attempt to designate checkpoint.",
+      "expected_result": "BLOCK: no completed stage checkpoint exists.",
+      "invariant": "No fictitious stage state.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S04",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "Current stage is incomplete.",
+      "action": "Attempt to protect current stage.",
+      "expected_result": "BLOCK: only completed stage may be protected.",
+      "invariant": "Incomplete work is not preserved.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S05",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "Protected checkpoint exists but ritual finishes without qualifying interruption.",
+      "action": "Resolve ritual completion.",
+      "expected_result": "No protection benefit realized; no progress or cost is refunded.",
+      "invariant": "Protection only matters against declared stage-loss trigger.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S06",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "One stage is already protected for this ritual.",
+      "action": "Attempt to protect a second stage.",
+      "expected_result": "BLOCK: one protected stage per ritual.",
+      "invariant": "No accumulating checkpoints.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S07",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "Qualifying interruption occurs after checkpoint; interruption also imposes other listed effects.",
+      "action": "Resolve interruption.",
+      "expected_result": "Protected stage remains; every other interruption effect applies.",
+      "invariant": "No immunity, full reset cancellation, or consequence erasure.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S08",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "Interruption occurs before any completed stage was protected.",
+      "action": "Resolve interruption.",
+      "expected_result": "No protected stage is retained by this ability.",
+      "invariant": "No retroactive marking.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S09",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "Interruption event is not listed as qualifying in ritual entry.",
+      "action": "Resolve interruption.",
+      "expected_result": "Ritual Continuity does not trigger.",
+      "invariant": "DM cannot invent qualifying tag after the fact.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-FC01",
+      "subsystem": "Purchase disclosure",
+      "mode": "Formation Commander IV",
+      "setup": "Player is about to commit AP to Formation Commander.",
+      "action": "Render pre-purchase disclosure.",
+      "expected_result": "Display 10 AP, Coordinated Assault, Defense 5+ OR Melee Weapons 5+, Presence 4+, and willing/capable ally requirement.",
+      "invariant": "No hidden prerequisite.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-FC02",
+      "subsystem": "Purchase disclosure",
+      "mode": "Battlefield Maestro V",
+      "setup": "Player is considering Tier V after/before Formation Commander.",
+      "action": "Render capstone path.",
+      "expected_result": "Display 14 AP, Formation Commander prerequisite, Combat Skill 6, Might/Agility/Presence 5+, milestone; upper pair 24 AP.",
+      "invariant": "No AP purchase bypass or milestone assumption.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-FC03",
+      "subsystem": "Purchase disclosure",
+      "mode": "Formation Commander IV",
+      "setup": "Campaign has no known/planned capable NPC combat allies.",
+      "action": "Render availability indicator.",
+      "expected_result": "Display HIGH DORMANT-RISK and explain Tier IV may remain unused yet gates Tier V.",
+      "invariant": "Warning is not an automatic prohibition.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-FC04",
+      "subsystem": "Purchase disclosure",
+      "mode": "Formation Commander IV",
+      "setup": "Potential NPC allies exist but consent/capability is not yet assured.",
+      "action": "Render availability indicator.",
+      "expected_result": "Display conditional/unconfirmed support, not guaranteed use.",
+      "invariant": "NPCs remain autonomous.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA01",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority IV",
+      "setup": "Player is about to commit AP to Ritual Authority.",
+      "action": "Render pre-purchase disclosure.",
+      "expected_result": "Display 10 AP, Counterweave, Spellcasting 5+, Resolve or Presence 4+, mode requirements.",
+      "invariant": "No hidden prerequisites.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA02",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority IV",
+      "setup": "Campaign catalogue has eligible single-caster staged interruptible rituals.",
+      "action": "Render content availability.",
+      "expected_result": "Display eligible solo ritual count and SOLO MODE AVAILABLE.",
+      "invariant": "Eligibility requires all metadata fields.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA03",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority IV",
+      "setup": "Campaign has group-only rituals and willing qualified NPC ritualists, but no eligible solo rituals.",
+      "action": "Render content availability.",
+      "expected_result": "Display solo mode LOW/NO CURRENT AVAILABILITY and group support separately.",
+      "invariant": "Do not conflate group support with solo continuity.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA04",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority IV",
+      "setup": "No eligible solo rituals; no multi-participant rituals or qualified NPC ritualists.",
+      "action": "Render content availability.",
+      "expected_result": "Display VERY LOW OPERATIONAL AVAILABILITY.",
+      "invariant": "Unknown catalogue data is UNCONFIRMED, not zero/available.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA05",
+      "subsystem": "Purchase disclosure",
+      "mode": "Arcane Architect V",
+      "setup": "Player is considering Tier V.",
+      "action": "Render capstone path.",
+      "expected_result": "Display 14 AP, Ritual Authority, Spellcasting 6, Intellect or Resolve 5+, milestone; upper pair 24 AP.",
+      "invariant": "Framework proposal is not operational before validation/catalogue entry.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA06",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority IV",
+      "setup": "Ritual catalogue scan has not been performed.",
+      "action": "Render availability indicator.",
+      "expected_result": "Display UNCONFIRMED; do not infer solo or group ritual availability.",
+      "invariant": "No false availability promise.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G07",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "setup": "A willing ally accepts and begins the designated relevant action, but its required check fails.",
+      "action": "Resolve the ally action normally.",
+      "expected_result": "Activation remains spent; the ally action fails under its normal outcome.",
+      "invariant": "Coordinated Assault does not grant a hit or refund the encounter use.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S10",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "setup": "Contingency Reallocation has already redirected the designated unit this travel leg.",
+      "action": "Attempt to redirect a second unit or reuse the first designation.",
+      "expected_result": "BLOCK: no second reallocation this leg.",
+      "invariant": "One unit, one fallback, one use per travel leg.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G08",
+      "subsystem": "Ritual Authority",
+      "mode": "mode selection",
+      "setup": "A ritual contains both single-caster and multi-participant procedures, and the player selects one mode at setup.",
+      "action": "Attempt to use group coordination and solo continuity on the same ritual instance.",
+      "expected_result": "BLOCK second mode; selected mode remains locked for that ritual.",
+      "invariant": "Modes do not stack or change after setup.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S10",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "A protected checkpoint exists; an interruption occurs but its tag is not listed as qualifying.",
+      "action": "Resolve the interruption.",
+      "expected_result": "No protection effect triggers; checkpoint is not consumed by this non-qualifying event.",
+      "invariant": "Only ritual-entry-listed interruption tags qualify.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S11",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "setup": "A qualifying interruption occurs, but its listed loss rule would not erase the protected checkpoint.",
+      "action": "Resolve the interruption.",
+      "expected_result": "No checkpoint-retention benefit is needed; protection remains until a qualifying event would erase that checkpoint or ritual ends.",
+      "invariant": "No false activation or use consumption.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-FC05",
+      "subsystem": "Purchase disclosure",
+      "mode": "Formation Commander / Battlefield Maestro",
+      "setup": "Canonical Vanguard progression path is shown.",
+      "action": "Display optional route-cost context.",
+      "expected_result": "Show 24 AP for Tier IV/V ability pair and, where useful, the 93 AP canonical route benchmark including its listed rank purchases.",
+      "invariant": "93 AP is a route reference, not an extra surcharge or new price.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA07",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority / Arcane Architect",
+      "setup": "Canonical Scholar-Mage progression path is shown.",
+      "action": "Display optional route-cost context.",
+      "expected_result": "Show 24 AP for Tier IV/V ability pair and, where useful, the 92 AP canonical route benchmark including its listed rank purchases.",
+      "invariant": "92 AP is a route reference, not an extra surcharge or new price.",
+      "status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "BASE-01",
+      "subsystem": "Cross-system preservation",
+      "mode": "all modes",
+      "setup": "Compare rules v0.1 and v0.2 outside the three amended mode blocks and new disclosure text.",
+      "action": "Run preservation review.",
+      "expected_result": "All other ability effects/prerequisites, dice faces, pool rules, target numbers, action economy, Strain, crafting, injury, recovery, and AP prices remain unchanged.",
+      "invariant": "Stage 20 changes only the specified mode text, mode timing/state records, and disclosures.",
+      "status": "PASS_SPEC_ASSERTION"
+    }
+  ]
+}

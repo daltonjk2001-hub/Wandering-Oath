@@ -1,0 +1,530 @@
+{
+  "suite": "Stage 21 Executable Ability Rules Regression v0.1",
+  "sourceSuite": "Stage 20 Ability Rules Regression v0.1",
+  "executionType": "node-executable-state-transition-tests",
+  "executedAt": "2026-12-02T05:23:38.816Z",
+  "total": 64,
+  "passed": 64,
+  "failed": 0,
+  "apPrices": {
+    "tierI": 2,
+    "tierII": 4,
+    "tierIII": 7,
+    "tierIV": 10,
+    "tierV": 14
+  },
+  "cases": [
+    {
+      "test_id": "CA-G01",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G02",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G03",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G04",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G05",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G06",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S01",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S02",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S03",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S04",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S05",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S06",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S07",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-S08",
+      "subsystem": "Coordinated Assault",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G01",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G02",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G03",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G04",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G05",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G06",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-G07",
+      "subsystem": "Expedition Logistics",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S01",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S02",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S03",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S04",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S05",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S06",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S07",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S08",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S09",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G01",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G02",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G03",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G04",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G05",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G06",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G07",
+      "subsystem": "Ritual Authority",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S01",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S02",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S03",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S04",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S05",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S06",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S07",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S08",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S09",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-FC01",
+      "subsystem": "Purchase disclosure",
+      "mode": "Formation Commander IV",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-FC02",
+      "subsystem": "Purchase disclosure",
+      "mode": "Battlefield Maestro V",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-FC03",
+      "subsystem": "Purchase disclosure",
+      "mode": "Formation Commander IV",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-FC04",
+      "subsystem": "Purchase disclosure",
+      "mode": "Formation Commander IV",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA01",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority IV",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA02",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority IV",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA03",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority IV",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA04",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority IV",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA05",
+      "subsystem": "Purchase disclosure",
+      "mode": "Arcane Architect V",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA06",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority IV",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "CA-G07",
+      "subsystem": "Coordinated Assault",
+      "mode": "group",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "EL-S10",
+      "subsystem": "Expedition Logistics",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-G08",
+      "subsystem": "Ritual Authority",
+      "mode": "mode selection",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S10",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "RA-S11",
+      "subsystem": "Ritual Authority",
+      "mode": "solo",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-FC05",
+      "subsystem": "Purchase disclosure",
+      "mode": "Formation Commander / Battlefield Maestro",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "GATE-RA07",
+      "subsystem": "Purchase disclosure",
+      "mode": "Ritual Authority / Arcane Architect",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    },
+    {
+      "test_id": "BASE-01",
+      "subsystem": "Cross-system preservation",
+      "mode": "all modes",
+      "result": "PASS",
+      "runner": "executable-state-transition",
+      "originalStage20Status": "PASS_SPEC_ASSERTION"
+    }
+  ]
+}

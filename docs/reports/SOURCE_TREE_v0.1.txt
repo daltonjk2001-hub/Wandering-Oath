@@ -1,0 +1,25 @@
+ai-dungeon-master-rpg/
+├── .github/workflows/verify.yml
+├── apps/web/                         # solo-first PWA UI, manifest, styles, service worker
+├── docs/
+│   ├── architecture/APP_ARCHITECTURE.md
+│   ├── reports/                      # build report and verification logs
+│   └── rules/                        # preserved mixed-dice RPG rule specifications
+├── packages/
+│   ├── abilities/
+│   │   ├── fixtures/                 # Stage 20 JSON/CSV and catalogue v0.2
+│   │   ├── scripts/                  # 64-case regression runner
+│   │   ├── src/                      # Stage 21 executable ability engine
+│   │   └── test/                     # ability invariants and fixture tests
+│   ├── core/
+│   │   ├── src/                      # campaign state, reducer, command service, dice, progression
+│   │   └── test/                     # integrated campaign tests
+│   └── persistence/
+│       ├── src/                      # Stage 22 campaign service, IndexedDB, outbox and receipt core
+│       ├── test-support/             # JSON file store used by tests
+│       └── test/                     # persistence and replay tests
+├── scripts/
+│   ├── build.mjs                     # static deployable build to dist/
+│   └── dev-server.mjs                # source development and dist preview server
+├── package.json
+└── README.md

@@ -1,30 +1,55 @@
-# AI Dungeon Master RPG
+# AI Dungeon Master RPG — v0.1 Application Foundation
 
-The original mixed-dice, solo-first AI Dungeon Master RPG.
+A repository-ready, offline-first, solo-first PWA for the original mixed-dice RPG project. This is separate from `signal-wandering-oath`.
 
-## Import the application source
+## Run locally
 
-The repository is ready for the complete v0.1.0 source import.
+Requirements: Node.js 20 or newer. No npm dependencies are required.
 
-1. Download ai-dungeon-master-rpg-source-v0.1.0.zip from the ChatGPT handoff.
-2. Open this repository on GitHub.
-3. Select Add file → Upload files.
-4. Upload the ZIP at the repository root and commit it to main.
-5. Open Actions and watch Import AI Dungeon Master RPG source.
+```bash
+npm test
+npm run regression
+npm run dev
+```
 
-The workflow verifies the archive SHA-256, expands all application files into the repository root, runs npm test, npm run regression, and npm run build, then commits the expanded source. It removes the uploaded ZIP after successful extraction.
+Open `http://127.0.0.1:4173`. For phone testing on the same Wi-Fi, run `npm start` and open the host machine's LAN IP on port 4173. Browser IndexedDB is keyed to the origin, so changing host/port may appear as a separate local save location.
 
-Expected SHA-256:
+## Included now
 
-36ea8e092e7eb5378a7833ffb3a1357a02f1e55f74720cabbfa696ca17781d8f
+- Browser PWA shell with responsive solo play view, home/save list, campaign creation, chapter/scene lifecycle, player freeform actions with pre-declared stakes, journal, local Director fallback, and four-hour world-time advancement. Core ES modules are included in the service-worker precache for offline launch after installation.
+- Five starting archetype presets; exactly one PC per solo campaign, with NPCs kept in a separate autonomous roster. The presets are application bootstrap templates and still need a field-by-field reconciliation against the Stage 13 canonical character ledgers before being labeled exact canonical sheets.
+- Authoritative mixed-dice check resolution: Attribute Core Die + one Skill pool, die-face success/Surge rules, explicit impossible-target detection, one-below partial results only when declared, and persisted deterministic RNG stream.
+- Advancement AP awards, Attribute/Skill rank purchases with feature/technique choices at milestone ranks, and ability purchase/prerequisite checks.
+- Stage 21 ability engine as the single shared ability authority.
+- Stage 22 persistence service, IndexedDB campaign store, command receipts/fingerprints, revision checks, durable pending command outbox, and replay on startup.
+- Stage 20's original 64 fixtures and Stage 21/22 regression tests, plus new application-level campaign tests.
+- Design/rules documentation preserved under `docs/rules/`.
 
-## Project identity
+## Commands and persistence
 
-- Original mixed-dice RPG; separate from the D&D-2024 signal-wandering-oath foundation project.
-- Solo-first: one player character; NPCs remain independent actors.
-- Text/UI-driven play with theater-of-the-mind as the primary mode.
-- Local-first campaign saves with deterministic command and ability resolution.
+The UI sends every state change through `RpgCommandService`. It does not mutate campaign state directly. The command service writes the request to the pending outbox, then calls the Stage 22 service. Stage 22 commits accepted state and a command receipt together. Replays with the same ID/payload return the original result; ID reuse with another payload and stale revisions are rejected.
 
-## Current implementation baseline
+The campaign state lives locally in browser IndexedDB. It does not yet synchronize to a server or another device.
 
-The source handoff has a 109-test integrated suite, 64 Stage 21 ability fixtures, a static PWA build, and Stage 22 persistence integration. Actual application-level browser/device acceptance remains a follow-up after import.
+## Important boundaries
+
+- The local Director is a bounded rules-aware fallback, not a live LLM. No AI provider key or external provider is connected.
+- Stage 21's executable ability logic is integrated; the full twenty-five-ability catalogue remains partly descriptive. Purchase prerequisites and the four gated Stage 21 purchases are wired, but not every ability has an executable effect.
+- The app currently resolves general mixed-dice checks and the Stage 21 ability slice. Full spell execution, all combat damage/injury rules, full crafting, social/faction simulation, and co-op are not yet end-to-end implemented.
+- Repository: https://github.com/daltonjk2001-hub/Wandering-Oath. The initial source package is being published to this repository; GitHub Actions will expand the bootstrap archive into the browsable project tree and run verification.
+
+## Project layout
+
+```text
+apps/web/                 PWA interface, assets, manifest, service worker
+packages/core/             canonical campaign state, reducer, command service, dice and progression
+packages/abilities/        Stage 21 executable ability engine and Stage 20 regression fixtures
+packages/persistence/      Stage 22 persistence core, IndexedDB adapter, test file store
+scripts/                   dependency-free development server
+docs/architecture/         app architecture and authority boundaries
+docs/rules/                preserved authoritative subsystem and progression documents
+```
+
+## Verification
+
+Run `npm run verify` to execute the full Node test suite and the independent 64-case Stage 20 deterministic regression runner.

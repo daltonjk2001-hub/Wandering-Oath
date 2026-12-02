@@ -1,0 +1,11 @@
+{
+  "name": "AI Dungeon Master RPG",
+  "short_name": "AI DM RPG",
+  "description": "Solo-first offline fantasy role-playing with mixed dice pools.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#10141c",
+  "theme_color": "#171b24",
+  "icons": [{ "src": "/assets/lantern.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
