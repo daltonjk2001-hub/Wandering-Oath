@@ -13,6 +13,7 @@
     "test": "node --test packages/abilities/test/*.test.mjs packages/persistence/test/*.test.mjs packages/core/test/*.test.mjs",
     "regression": "node packages/abilities/scripts/run-regression.mjs",
     "verify": "npm test && npm run regression && npm run build",
+    "test:browser": "node scripts/browser-smoke.mjs",
     "build": "node scripts/build.mjs",
     "preview": "node scripts/dev-server.mjs --dist"
   }
