@@ -596,9 +596,14 @@ function interruptSpellRitual(state,payload) {
       instance.checkpointWindowOpen=false;
     }
   }
-  event(state,resisted?"SpellRitualInterruptionResisted":"SpellRitualInterrupted",resisted?record.spell.name+" ritual withstands "+payload.cause.trim()+".":record.spell.name+" ritual is disrupted by "+payload.cause.trim()+".",{ritualId,cause:payload.cause.trim(),severity:payload.severity,tag:payload.tag??null,roll,interruption});
-  journal(state,"roll","Resolve "+(resisted?"holds":"fails to hold")+" against the ritual interruption ("+roll.successes+"/"+target+"). "+(interruption?.message??"The ritual continues."),{ritualId,roll,interruption});
-  return ok(resisted?"spell-ritual-interruption-resisted":"spell-ritual-interrupted",resisted?"The ritual remains on its current stage.":"The listed interruption effects apply; resume from the earliest lost stage.",{roll,interruption,ritualId});
+  const nonQualifying=!resisted&&interruption?.code==="interruption-not-qualifying";
+  const eventType=resisted?"SpellRitualInterruptionResisted":nonQualifying?"SpellRitualInterruptionNotQualifying":"SpellRitualInterrupted";
+  const summary=resisted?record.spell.name+" ritual withstands "+payload.cause.trim()+".":nonQualifying?payload.cause.trim()+" does not meet the ritual's recorded qualifying interruption conditions.":record.spell.name+" ritual is disrupted by "+payload.cause.trim()+".";
+  event(state,eventType,summary,{ritualId,cause:payload.cause.trim(),severity:payload.severity,tag:payload.tag??null,roll,interruption});
+  journal(state,"roll","Resolve "+(resisted?"holds":"fails to hold")+" against the ritual interruption ("+roll.successes+"/"+target+" successes). "+(interruption?.message??"The ritual continues."),{ritualId,roll,interruption});
+  const code=resisted?"spell-ritual-interruption-resisted":nonQualifying?"spell-ritual-nonqualifying-interruption":"spell-ritual-interrupted";
+  const message=resisted?"The ritual remains on its current stage.":nonQualifying?"The tag does not qualify; ritual progress and its open checkpoint remain unchanged.":"The listed interruption effects apply; resume from the earliest lost stage.";
+  return ok(code,message,{roll,interruption,ritualId});
 }
 
 function abandonSpellRitual(state,payload) {
