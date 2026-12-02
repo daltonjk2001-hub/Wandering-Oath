@@ -2,7 +2,7 @@ import { resolvePoolCheck, buildPool, SKILL_DICE_BY_RANK } from "./dice.mjs";
 import { beginSoloRitual, recordCompletedRitualStage, beginNextRitualStage, protectRitualCheckpoint, applyRitualInterruption, endRitualInstance } from "../../abilities/src/ability-engine.mjs";
 import {
   findCombatant, createInjuryRecord, injuryModifierForSkill,
-  skillDiceAfterSeriousInjury, impactBonusForMargin, addRecoveryPoint,
+  skillDiceAfterSeriousInjury, addRecoveryPoint,
 } from "./combat-injury.mjs";
 import {
   CORE_SPELL_LIBRARY, normalizeSpellDefinition,
@@ -101,11 +101,13 @@ function spellById(state,id) {
   return initializeMagicState(state).spellLibrary.find(spell=>spell.id===id)??null;
 }
 function knows(caster,id){return (caster?.knownSpells??[]).includes(id);}
-function permissionFor(caster,spell) {
+function permissionFor(caster,spell,payload={}) {
   if(spell.grade<4)return {allowed:true};
   const p=spell.permission;
   if(!p||!safeText(p.details,300))return {allowed:false,code:"high-grade-permission-required",message:"Grade IV–V magic requires explicit permission recorded in the spell definition."};
   if(p.kind==="ability"&&!(caster.ownedAbilities??[]).includes(p.abilityId))return {allowed:false,code:"spell-ability-gate-missing",message:"The caster does not own the ability required by this spell."};
+  if(p.kind==="ritual"&&spell.actionTime!=="ritual")return {allowed:false,code:"spell-ritual-permission-required",message:"This Grade IV–V spell has ritual-only permission and cannot be cast as a Main Action."};
+  if(p.kind==="special-opportunity"&&payload.permissionSatisfied!==true)return {allowed:false,code:"spell-opportunity-not-confirmed",message:"The recorded special opportunity must be explicitly present before this spell can be attempted."};
   return {allowed:true};
 }
 function missingComponents(spell,available) {
@@ -170,7 +172,7 @@ function removeSustained(state,caster,reason) {
   if(!caster?.sustainedSpell)return null;
   const prior=caster.sustainedSpell,target=casterRecord(state,prior.targetId);
   if(target)target.magicEffects=(target.magicEffects??[]).filter(effect=>effect.id!==prior.effectId);
-  caster.sustainedSpell=null;syncActor(state,prior.targetId);
+  caster.sustainedSpell=null;syncActor(state,prior.targetId);syncActor(state,caster.id);
   event(state,"SustainedSpellEnded",prior.spellName+" ends: "+reason+".",{casterId:caster.id,effectId:prior.effectId,targetId:prior.targetId,reason});
   return prior;
 }
@@ -214,7 +216,7 @@ function beginSpellCast(state,payload) {
   const spell=spellById(state,payload.spellId);
   if(!spell||!knows(caster,spell.id))return no("spell-not-known","The caster has not learned this spell.");
   if(spell.actionTime!=="main")return no("spell-action-type-mismatch","Reaction and ritual spells cannot be started as ordinary Main Action casts.");
-  const permission=permissionFor(caster,spell);if(!permission.allowed)return no(permission.code,permission.message);
+  const permission=permissionFor(caster,spell,payload);if(!permission.allowed)return no(permission.code,permission.message);
   const missing=missingComponents(spell,payload.availableComponents);
   if(missing.length)return no("spell-components-missing","Required components are unavailable: "+missing.join(", ")+".",{missingComponents:missing});
   const pool=casterPool(state,caster,spell);if(!pool.allowed)return no(pool.code,pool.message);
@@ -292,7 +294,7 @@ function resolveSpellCast(state,payload) {
     const defender=findCombatant(state.encounter,pending.targetId);
     if(!defender||defender.incapacitated)return no("spell-target-incapacitated","The target is no longer a valid combatant; the cast remains pending.");
     const hit=roll.successes>pending.defenseValue,margin=hit?roll.successes-pending.defenseValue:0;
-    const impactBonus=hit?impactBonusForMargin(margin):0,harm=hit?Math.max(0,effect.impact+impactBonus+impactSurge):0;
+    const impactBonus=0,harm=hit?Math.max(0,effect.impact+impactSurge):0;
     let injury=null;
     if(harm>0) {
       const injuryId=state.campaignId+":injury:"+(state.eventSequence+1);
@@ -340,9 +342,8 @@ function interruptSpellCast(state,payload) {
   const target={minor:1,serious:2,severe:3}[payload.severity];
   if(!target)return no("invalid-interruption-severity","Choose a minor, serious, or severe interruption.");
   const result=resolvePoolCheck({attributeRank:caster.attributes.Resolve,skillRank:0,targetSuccesses:target,rngState:state.rng.state});
-  if(!result.possible)return no("interruption-mathematically-impossible","This interruption severity exceeds the caster’s possible Resolve result; the effect remains in place.");
-  if(result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
-  const maintained=result.outcome==="success"||result.outcome==="automatic";
+  if(result.possible&&result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
+  const maintained=result.possible&&(result.outcome==="success"||result.outcome==="automatic");
   if(!maintained)initializeMagicState(state).pendingCast=null;
   event(state,maintained?"SpellCastInterruptionResisted":"SpellCastInterrupted",maintained?caster.name+" maintains focus despite "+payload.cause.trim()+".":pending.spell.name+" is interrupted by "+payload.cause.trim()+".",{castId:pending.id,cause:payload.cause.trim(),severity:payload.severity,roll:result,strainPaid:pending.strainPaid});
   journal(state,"roll","Resolve "+(maintained?"resists":"fails to resist")+" the interruption ("+result.successes+"/"+target+"). "+(maintained?"The spell remains pending.":"The spell is lost; Strain is not refunded."),{rolls:result.rolls,successes:result.successes,targetSuccesses:target});
@@ -355,9 +356,8 @@ function interruptSustainedSpell(state,payload) {
   const target={minor:1,serious:2,severe:3}[payload.severity];
   if(!target)return no("invalid-interruption-severity","Choose a minor, serious, or severe interruption.");
   const result=resolvePoolCheck({attributeRank:caster.attributes.Resolve,skillRank:0,targetSuccesses:target,rngState:state.rng.state});
-  if(!result.possible)return no("concentration-check-impossible","The Resolve pool cannot reach this interruption target; concentration remains intact.");
-  if(result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
-  const maintained=result.outcome==="success"||result.outcome==="automatic";
+  if(result.possible&&result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
+  const maintained=result.possible&&(result.outcome==="success"||result.outcome==="automatic");
   if(!maintained)removeSustained(state,caster,"failed concentration check: "+payload.cause.trim());
   event(state,maintained?"SustainedSpellMaintained":"SustainedSpellBroken",maintained?caster.name+" maintains concentration.":caster.name+" loses concentration after "+payload.cause.trim()+".",{casterId:caster.id,cause:payload.cause.trim(),severity:payload.severity,roll:result});
   journal(state,"roll","Concentration "+(maintained?"holds":"breaks")+" ("+result.successes+"/"+target+" successes).",{rolls:result.rolls,successes:result.successes,targetSuccesses:target});
@@ -558,12 +558,12 @@ function interruptSpellRitual(state,payload) {
   const record=ritualRecord(state,ritualId),caster=record?casterRecord(state,record.casterId):null;
   if(!record||!caster)return no("spell-ritual-not-active","The ritual or its caster is unavailable.");
   if(!safeText(payload.cause,300))return no("interruption-cause-required","Describe the concrete event that interrupts the ritual.");
+  if(!safeText(payload.tag,80))return no("ritual-interruption-tag-required","Select an explicit interruption tag before resolving the Resolve check.");
   const target={minor:1,serious:2,severe:3}[payload.severity];
   if(!target)return no("invalid-interruption-severity","Choose minor, serious, or severe interruption.");
   const roll=resolvePoolCheck({attributeRank:caster.attributes.Resolve,skillRank:0,targetSuccesses:target,rngState:state.rng.state});
-  if(!roll.possible)return no("ritual-interruption-impossible","The Resolve pool cannot reach this interruption target; ritual progress remains intact.");
-  if(roll.outcome!=="automatic"){state.rng.state=roll.rngState;state.rng.drawCount+=roll.rolls.length;}
-  const resisted=roll.outcome==="success"||roll.outcome==="automatic";
+  if(roll.possible&&roll.outcome!=="automatic"){state.rng.state=roll.rngState;state.rng.drawCount+=roll.rolls.length;}
+  const resisted=roll.possible&&(roll.outcome==="success"||roll.outcome==="automatic");
   let interruption=null;
   if(!resisted) {
     const tag=payload.tag;
