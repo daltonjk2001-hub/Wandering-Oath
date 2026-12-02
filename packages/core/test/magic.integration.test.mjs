@@ -947,15 +947,23 @@ test("High-grade counter-magic obeys setting ceilings, licensing, and the reacti
 });
 
 test("Warding and utility combinations preserve one sustained ward and one non-stacking Skill benefit",async()=>{
+  // Find one deterministic seed that succeeds for all four sequential casts:
+  // Grade I ward, Grade II ward, Grade I utility, then Grade II utility.
+  const targetSequence=[1,2,1,2];
   let seed=1,matched=false;
   for(;seed<200000;seed++) {
-    const first=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:1,rngState:seed});
-    if(first.outcome!=="success")continue;
-    const second=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:2,rngState:first.rngState});
-    if(second.outcome==="success"){matched=true;break;}
+    let rngState=seed,allSuccessful=true;
+    for(const targetSuccesses of targetSequence) {
+      const result=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses,rngState});
+      if(result.outcome!=="success"){allSuccessful=false;break;}
+      rngState=result.rngState;
+    }
+    if(allSuccessful){matched=true;break;}
   }
   assert.equal(matched,true);
-  const {campaignId,service,pcId}=await newMagicCampaign({seed,ap:80,spellcasting:6,strictMagic:true});
+  // The four casts cost six Strain total; Resolve 5 gives Capacity 8 so this
+  // combination test isolates effect stacking from the separate capacity gate.
+  const {campaignId,service,pcId}=await newMagicCampaign({seed,ap:80,spellcasting:6,resolve:5,strictMagic:true});
   await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
   await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"warding"});
   await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"divination"});
@@ -967,7 +975,8 @@ test("Warding and utility combinations preserve one sustained ward and one non-s
     const spell=CORE_SPELL_LIBRARY.find(row=>row.id===spellId);
     const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId,targetId:pcId,availableComponents:spell.components,stakes:"The protective ward may fail."});
     assert.equal(begun.allowed,true,begun.message);
-    await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
+    const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
+    assert.equal(resolved.code,"spell-cast-resolved",spellId);
   }
   let saved=await load(service,campaignId);
   assert.equal(saved.activeCharacter.magicEffects.length,1,"The second sustained ward replaces the first rather than stacking concentration.");
@@ -975,7 +984,8 @@ test("Warding and utility combinations preserve one sustained ward and one non-s
   for(const spellId of ["whisper_of_direction","echo_of_evidence"]) {
     const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId,targetId:pcId,availableComponents:CORE_SPELL_LIBRARY.find(row=>row.id===spellId).components,stakes:"The utility reading may be incomplete."});
     assert.equal(begun.allowed,true,begun.message);
-    await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
+    const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
+    assert.equal(resolved.code,"spell-cast-resolved",spellId);
   }
   saved=await load(service,campaignId);
   assert.equal(saved.magicState.actionBenefits.filter(row=>row.status==="available").length,1);
