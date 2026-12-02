@@ -25,13 +25,14 @@ async function newMagicCampaign(options={}) {
   state.activeCharacter.skills.Spellcasting=options.spellcasting??6;
   if(options.defense!=null)state.activeCharacter.skills.Defense=options.defense;
   state.activeCharacter.ap=options.ap??100;
+  state.activeCharacter.knownSpells=[...(options.learn??[])];
   state.activeCharacter.strain=options.strain??0;
   state.activeCharacter.strainCapacity=3+state.activeCharacter.attributes.Resolve;
   if(options.injuries)state.activeCharacter.injuries=structuredClone(options.injuries);
   const service=buildService();
   const rawDispatch=service.dispatch.bind(service);
   service.dispatch=async(id,type,payload={})=>{
-    if(type==="learnSpell"){
+    if(type==="learnSpell"&&!options.strictMagic){
       const current=(await service.load(id)).state;
       const spell=current.magicState.spellLibrary.find(row=>row.id===payload.spellId);
       const tradition=spell?magicTraditionByName(spell.tradition):null;
@@ -46,10 +47,6 @@ async function newMagicCampaign(options={}) {
   const created=await service.createCampaign(state);
   assert.equal(created.allowed,true);
   await service.dispatch(campaignId,"startSession");
-  for(const spellId of options.learn??[]) {
-    const result=await service.dispatch(campaignId,"learnSpell",{spellId,acquisition:"Learned during a recorded magical study."});
-    assert.equal(result.allowed,true,result.message);
-  }
   return {campaignId,service,pcId:state.activeCharacter.id};
 }
 async function load(service,id){return (await service.load(id)).state;}
@@ -184,7 +181,7 @@ test("quiet-hour recovery reduces Strain and a safe eight-hour rest clears it",a
 });
 
 test("impossible spell difficulty is rejected without Strain, action or RNG expenditure",async()=>{
-  const {campaignId,service,pcId}=await newMagicCampaign({intellect:1,spellcasting:0});
+  const {campaignId,service,pcId}=await newMagicCampaign({intellect:1,spellcasting:3});
   const definition={id:"impossible_flare",name:"Impossible Flare",grade:3,requiredSuccesses:6,actionTime:"main",rangeBands:["Engaged"],targetRule:"self",effect:{type:"utility",description:"A test effect."},duration:{type:"instant"},strainCost:3,components:["verbal"],concentration:false,counterable:true,surgeOptions:[]};
   assert.equal((await service.dispatch(campaignId,"defineSpell",{spell:definition})).allowed,true);
   assert.equal((await service.dispatch(campaignId,"learnSpell",{spellId:"impossible_flare",acquisition:"Created for an engine boundary test."})).allowed,true);
@@ -594,7 +591,7 @@ test("Stage 27 publishes stable tradition, spell, and setting costs",()=>{
 });
 
 test("A tradition must be purchased before learning a spell and individual spell costs are paid once",async()=>{
-  const {campaignId,service}=await newMagicCampaign({ap:10});
+  const {campaignId,service}=await newMagicCampaign({ap:10,strictMagic:true});
   const before=await load(service,campaignId);
   const blocked=await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"A keeper teaches the ward.",sourceType:"mentor",sourceQuality:"rare"});
   assert.equal(blocked.code,"magic-tradition-not-unlocked");
@@ -617,7 +614,7 @@ test("A tradition must be purchased before learning a spell and individual spell
 });
 
 test("Spellcasting rank gates Grade I–V learning without spending AP on a rejected purchase",async()=>{
-  const {campaignId,service}=await newMagicCampaign({ap:20,spellcasting:1});
+  const {campaignId,service}=await newMagicCampaign({ap:20,spellcasting:1,strictMagic:true});
   await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"warding"});
   const grade2={
     id:"grade_two_ward",name:"Grade Two Ward",tradition:"Warding",grade:2,actionTime:"main",
@@ -634,7 +631,7 @@ test("Spellcasting rank gates Grade I–V learning without spending AP on a reje
 });
 
 test("Setting-level visibility, source scarcity, licensing, and forbidden exceptions are enforced",async()=>{
-  const {campaignId,service}=await newMagicCampaign({ap:30});
+  const {campaignId,service}=await newMagicCampaign({ap:30,strictMagic:true});
   await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"warding"});
   assert.equal((await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"licensed"})).allowed,true);
   const noLicense=await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"A mentor taught the ward.",sourceType:"mentor",sourceQuality:"common"});
@@ -677,9 +674,9 @@ test("Legacy Stage 26 spellbooks migrate without retroactive AP costs or lost ac
   const service=buildService();
   assert.equal((await service.createCampaign(state)).allowed,true);
   await service.dispatch(campaignId,"startSession");
-  const before=state.activeCharacter.ap;
-  const rested=await service.dispatch(campaignId,"recoverStrain",{hours:1,quiet:true,uninterrupted:true});
-  assert.equal(rested.allowed,true);
+  const before=(await load(service,campaignId)).activeCharacter.ap;
+  const initialized=await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"veiled"});
+  assert.equal(initialized.code,"magic-setting-profile-changed");
   const migrated=await load(service,campaignId);
   assert.ok(migrated.activeCharacter.magicTraditions.includes("warding"));
   assert.equal(migrated.activeCharacter.spellAcquisitions.aegis_ward.legacy,true);
