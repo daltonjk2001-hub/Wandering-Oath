@@ -110,6 +110,14 @@ export function normalizeSpellDefinition(input) {
   if (surgeOptions.some(value => !SPELL_SURGE_OPTIONS.includes(value))) throw new RangeError("Spell contains an unsupported Surge option.");
   if (surgeOptions.includes("increaseImpact") && effectType !== "damage") throw new RangeError("increaseImpact is only valid for a magical damage spell.");
   if (surgeOptions.includes("extendDuration") && (effectType !== "ward" || duration.type !== "rounds")) throw new RangeError("extendDuration requires a fixed-round ward spell.");
+  const marginEnhancements=input.marginEnhancements==null?{}:structuredClone(input.marginEnhancements);
+  if(!marginEnhancements||typeof marginEnhancements!=="object"||Array.isArray(marginEnhancements)||Object.keys(marginEnhancements).some(key=>!["strong","exceptional"].includes(key)))throw new TypeError("Margin enhancements must use only strong and exceptional outcome entries.");
+  for(const [tier,option] of Object.entries(marginEnhancements)) {
+    if(!["increaseImpact","extendDuration"].includes(option))throw new RangeError("Margin enhancement must be increaseImpact or extendDuration.");
+    if(option==="increaseImpact"&&effectType!=="damage")throw new RangeError("increaseImpact margin enhancement requires a magical damage spell.");
+    if(option==="extendDuration"&&(effectType!=="ward"||duration.type!=="rounds"))throw new RangeError("extendDuration margin enhancement requires a fixed-round ward.");
+  }
+
   let partialEffect = input.partialEffect == null ? null : structuredClone(input.partialEffect);
   if (partialEffect) {
     if(actionTime==="ritual")throw new RangeError("Ritual stages do not yet support a partial spell effect; use a bounded full ritual effect.");
@@ -156,7 +164,7 @@ export function normalizeSpellDefinition(input) {
     area:textOk(input.area,200)?input.area.trim():null,
     effect:{...effect,description:textOk(effect.description,500)?effect.description.trim():"A defined magical effect."},
     duration, strainCost, components, concentration, counterable:input.counterable, ritualPlan,
-    surgeOptions, partialEffect, permission,
+    surgeOptions, marginEnhancements, partialEffect, permission,
     attribute:["Intellect","Presence","Resolve","Awareness"].includes(input.attribute)?input.attribute:"Intellect",
     partialResult:Boolean(partialEffect),
   };
