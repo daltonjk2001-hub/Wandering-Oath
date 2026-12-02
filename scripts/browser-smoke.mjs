@@ -128,6 +128,7 @@ async function main() {
     `);
     await cdp.wait("!!document.querySelector('#start-session')", "new campaign view");
     assert(await cdp.eval("document.body.innerText.includes('Browser Scout')"), "Campaign creation renders the player character");
+    assert(await cdp.eval("!document.querySelector('#start-session').disabled"), "Campaign controls are enabled after initial save completes");
     const campaignRows = await cdp.eval(`(async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)})}finally{db.close()}})()`);
     assert(campaignRows.length === 1, "New campaign is written as one IndexedDB campaign record");
     const campaignId = campaignRows[0].campaignId;
@@ -136,6 +137,7 @@ async function main() {
     await cdp.eval("document.querySelector('#start-session').click()");
     await cdp.wait("!!document.querySelector('#end-session')", "chapter start");
     assert(await cdp.eval("document.querySelector('.scene-state')?.innerText.includes('In play')"), "Chapter start updates the play state");
+    assert(await cdp.eval("!document.querySelector('#advance-watch').disabled"), "Controls are re-enabled after a saved command completes");
     await cdp.eval(`
       document.querySelector('[name=action]').value='I follow the wet footprints toward the harbor bell.';
       document.querySelector('[name=stakes]').value='The rising tide may erase the trail.';
