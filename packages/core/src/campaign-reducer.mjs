@@ -8,7 +8,7 @@ import {
   nextRangeBand, addRecoveryPoint, recoveryThreshold, weaponProfile,
 } from "./combat-injury.mjs";
 import { SKILL_DICE_BY_RANK } from "./dice.mjs";
-import { reduceMagicCommand, activeMagicGuardBonus, advanceMagicRound, advanceMagicScene, addNpcMagicFields } from "./magic-engine.mjs";
+import { reduceMagicCommand, activeMagicGuardBonus, advanceMagicRound, advanceMagicScene, endMagicEncounter, addNpcMagicFields } from "./magic-engine.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -586,6 +586,7 @@ function endEncounter(state) {
   if (state.magicState?.pendingCast || state.magicState?.pendingRitualId) return no("pending-spell-must-resolve", "Resolve, counter, interrupt, or abandon the pending magical working before ending the encounter.");
   if (!state.encounter?.active) return no("no-active-encounter", "There is no active encounter.");
   state.encounter.active = false; state.encounter.status = "ended";
+  endMagicEncounter(state);
   if (state.abilityState.opening) state.abilityState.opening.active = false;
   pushEvent(state, "EncounterEnded", "The encounter ends; encounter-limited abilities can refresh in a genuinely new encounter.");
   appendJournal(state, "system", "The encounter ends. Encounter-limited uses remain in their historical ledger.");
