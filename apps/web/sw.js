@@ -1,4 +1,4 @@
-const CACHE = "ai-dm-rpg-shell-v0.1.2";
+const CACHE = "ai-dm-rpg-shell-v0.1.3";
 const CORE = [
   "/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest", "/assets/lantern.svg",
   "/packages/core/src/dice.mjs", "/packages/core/src/magic.mjs", "/packages/core/src/magic-engine.mjs", "/packages/core/src/campaign-state.mjs",
