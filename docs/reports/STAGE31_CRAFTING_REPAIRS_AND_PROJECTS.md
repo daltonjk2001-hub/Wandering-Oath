@@ -1,6 +1,7 @@
 # Stage 31 — Crafting, Repairs, Materials, and Projects
 
-**Status:** Implementation and integrated verification on the Stage 31 branch; final PR and merge identifiers are recorded after the complete workflow passes.
+**Status:** Final implementation and integrated verification completed on the Stage 31 PR head; merge status and commit are recorded after merge.  
+**Pull request:** [#7 — Stage 31 — Crafting, Repairs, Materials, and Projects](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/7)
 
 ## 1. System authority
 
@@ -63,6 +64,17 @@ Quality is item-specific and never grants a generic bonus die or success. The av
 
 The Stage 31 tests exercise all five canonical archetypes on the common field recipe, and additionally test recipe knowledge, grade/tool/workspace/Skill gates, reserved material protection, failure without material loss, interruption and reload, resumed repair completion, abandonment, exactly-once Work Session retries, combat/travel gates, Masterwork requirements and quality caps, research archive output, construction output, and the browser-driven material-to-finished-item crafting flow.
 
-The complete repository workflow must also rerun the previous subsystem suites: core mixed-dice and campaign commands; all 64 Stage 20/21 ability regressions; Stage 22 persistence and outbox; Stage 25 combat/injuries; Stage 26 spellcasting/Strain; Stage 27 acquisition and setting rules; Stage 28 spell catalogue; Stage 29 balance simulations; Stage 30 inventory/travel/rest; production build; and real Chrome PWA smoke checks. Final exact-head counts and run links are added after the final workflow passes.
+The complete repository workflow reran the previous subsystem suites: core mixed-dice and campaign commands; all 64 Stage 20/21 ability regressions; Stage 22 persistence and outbox; Stage 25 combat/injuries; Stage 26 spellcasting/Strain; Stage 27 acquisition and setting rules; Stage 28 spell catalogue; Stage 29 balance simulations; Stage 30 inventory/travel/rest; production build; and real Chrome PWA smoke checks.
+
+Final exact-head verification on 2026-12-02:
+
+- Push workflow: [46995596091](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46995596091) — passed.
+- Pull-request workflow: [46995606209](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46995606209) — passed on the same head.
+- Integrated Node suite: **202/202 passed** (all existing subsystem suites plus Stage 31).
+- Stage 20/21 executable ability regressions: **64/64 passed**.
+- Production build: **passed**.
+- Real Chrome PWA smoke suite: **62/62 passed**, including Stage 31 material/project/Work Session UI assertions.
+- Chrome: **158.0.8127.107**.
+- Uncaught browser runtime errors: **0**.
 
 Automated deterministic campaign simulations and browser checks do not constitute human playtesting.
