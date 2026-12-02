@@ -293,6 +293,8 @@ test("Grade I–V counter-magic has distinct thresholds against magical opponent
     const comparisons=[];
     const seed=counterSeedForBuild(archetype);
     for(const gap of [1,2,3]) {
+      let counterSeedForGap=null;
+      let hostileSuccessesForGap=null;
       for(const entry of cases) {
         const {campaignId,service,pcId}=await newCampaign(archetype,seed,6);
         const counterSpell=await unlockAndLearn(service,campaignId,"counter-magic",entry.spellId);
@@ -311,10 +313,15 @@ test("Grade I–V counter-magic has distinct thresholds against magical opponent
         assert.equal(hostile.allowed,true,hostile.message);
         assert.equal(hostile.roll.outcome,"success");
         assert.ok(hostile.roll.successes>=gap,"The hostile spell must have enough successes for the tested counter gap.");
-        const current=(await service.load(campaignId)).state;
-        const counterSeed=counterResultSeed(current.activeCharacter.attributes.Intellect,hostile.roll.successes,hostile.roll.successes-gap);
+        if(counterSeedForGap===null) {
+          const current=(await service.load(campaignId)).state;
+          counterSeedForGap=counterResultSeed(current.activeCharacter.attributes.Intellect,hostile.roll.successes,hostile.roll.successes-gap);
+          hostileSuccessesForGap=hostile.roll.successes;
+        } else {
+          assert.equal(hostile.roll.successes,hostileSuccessesForGap,"The same build/gap fixture must reproduce the same incoming spell roll.");
+        }
         const stored=await service.store.readRecord(campaignId);
-        stored.state.rng.state=normalizeSeed(counterSeed);
+        stored.state.rng.state=normalizeSeed(counterSeedForGap);
         await writeFile(service.store.pathFor(campaignId),JSON.stringify(stored,null,2),"utf8");
         const counter=await service.dispatch(campaignId,"counterSpell",{
           countererId:pcId,spellId:counterSpell.id,availableComponents:counterSpell.components,
