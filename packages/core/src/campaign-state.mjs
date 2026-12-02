@@ -1,5 +1,6 @@
 import { createEncounterState, createTravelState, createRitualState } from "../../abilities/src/ability-engine.mjs";
 import { normalizeSeed } from "./dice.mjs";
+import { CORE_SPELL_LIBRARY, strainCapacityForResolve } from "./magic.mjs";
 
 // These five templates are the authoritative Stage 13 Early checkpoint sheets (12 AP),
 // not the earlier unpriced Stage 4 Advanced snapshots.
@@ -481,7 +482,7 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
     setupAPLedger,
     ownedAbilities: [template.startingAbilityId],
     purchaseDisclosuresShown: {},
-    majorCampaignMilestone: false, strain: 0, strainCapacity: 6, injuries: [],
+    majorCampaignMilestone: false, strain: 0, strainCapacity: strainCapacityForResolve(attributes.Resolve), knownSpells: [], magicEffects: [], sustainedSpell: null, injuries: [],
     combatProfile: { passiveGuard:1, shieldGuardBonus:0, armorProtection:0, gearDescription:"Unarmored baseline" },
     specializations: structuredClone(template.specializations),
     skillTechniques: structuredClone(template.skillTechniques),
@@ -500,6 +501,7 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
   };
   return {
     schemaVersion: 1, campaignId,
+    magicState: { spellLibrary: structuredClone(CORE_SPELL_LIBRARY), pendingCast: null, castSequence: 0 },
     meta: { name: campaignName?.trim() || `${characterName.trim()}'s Chronicle`, setting: setting.trim(), createdAt: now, updatedAt: now, status: "active", rulesVersion: "mixed-dice-v1" },
     activeCharacter,
     party: [], // Solo mode starts with exactly one PC; NPCs live in the world roster, never the PC party.
