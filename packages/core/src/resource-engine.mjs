@@ -1,5 +1,6 @@
 import { resolvePoolCheck, SKILL_DICE_BY_RANK } from "./dice.mjs";
 import { injuryModifierForSkill, skillDiceAfterSeriousInjury, addRecoveryPoint } from "./combat-injury.mjs";
+import { createTravelState } from "../../abilities/src/ability-engine.mjs";
 
 const SUPPLY_TYPES=["food","water","fuel","medicine"];
 const ITEM_CATEGORIES=["weapon","armor","tool","ammunition","consumable","gear","material","treasure","other"];
@@ -102,7 +103,21 @@ function prepareTravelLeg(state,p){
  initializeResourceState(state);const current=state.travel.activeLeg;
  if(current&&["prepared","in-progress","paused"].includes(current.status))return no("travel-leg-already-active","Finish or abandon the current travel leg before preparing another.");
  const id=p.travelLegId??(state.campaignId+":travel:"+(state.eventSequence??0)+1);
- if(!safeText(id,120)||!safeText(p.origin,120)||!safeText(p.destination,120))return no("travel-route-required","A route needs a stable ID, origin, and destination.");
+ if(!safeText(id,120))return no("travel-route-required","A travel leg needs a stable ID.");
+ // Preserve the Stage 21 metadata-only prepareTravelLeg shape used by Expedition Logistics.
+ // Stage 30 full routes must provide origin, destination and estimated Watches.
+ const legacySupplySetup=Array.isArray(p.supplyUnits)&&p.origin===undefined&&p.destination===undefined&&p.estimatedWatches===undefined;
+ if(legacySupplySetup){
+  const actors=(state.npcRoster??[]).filter(x=>x.present!==false).map(x=>({id:x.id,willing:x.willing===true}));
+  const prior=state.abilityState??{};
+  const stage21=createTravelState({pcId:state.activeCharacter.id,travelLegId:id,travelLegStarted:false,actors,supplyUnits:structuredClone(p.supplyUnits),useLedger:structuredClone(prior.useLedger??createTravelState().useLedger)});
+  state.abilityState={...prior,...stage21,encounterId:state.encounter?.id??null,sessionId:state.chapter?.id??prior.sessionId??null,ritualInstances:prior.ritualInstances??{}};
+  state.travel.activeLeg={id,started:false,status:"prepared",legacyAbilityOnly:true,supplyUnits:structuredClone(p.supplyUnits)};
+  event(state,"TravelLegPrepared","Legacy travel supply metadata prepared for Stage 21 travel abilities.",{travelLegId:id,supplyUnits:p.supplyUnits});
+  journal(state,"system","Travel supply metadata prepared for the existing Expedition Logistics ability.",{travelLegId:id});
+  return ok("travel-leg-prepared","Travel leg and Stage 21 supply metadata prepared.",{travelLegId:id,legacyAbilityOnly:true});
+ }
+ if(!safeText(p.origin,120)||!safeText(p.destination,120))return no("travel-route-required","A route needs an origin and destination.");
  if(!Number.isInteger(p.estimatedWatches)||p.estimatedWatches<1||p.estimatedWatches>100)return no("invalid-travel-duration","Travel duration must be 1–100 four-hour Watches.");
  const multiplier=p.dailySupplyMultiplier??(p.harshConditions===true?2:1);
  if(![1,2].includes(multiplier))return no("invalid-travel-supply-rate","Daily provisions are one unit per traveler normally or two in harsh conditions.");
@@ -110,12 +125,12 @@ function prepareTravelLeg(state,p){
  if(!travelerIds.includes(state.activeCharacter.id)||travelerIds.length>10)return no("invalid-travel-party","The sole PC must travel; up to nine accompanying NPCs may be included.");
  for(const npcId of travelerIds){if(npcId===state.activeCharacter.id)continue;const npc=(state.npcRoster??[]).find(x=>x.id===npcId&&x.present!==false);if(!npc||npc.willing!==true)return no("travel-ally-not-willing","Only present, willing NPCs may accompany the PC.");}
  const leg={id,origin:p.origin.trim(),destination:p.destination.trim(),estimatedWatches:p.estimatedWatches,watchesCompleted:0,progress:0,terrain:safeText(p.terrain,100)?p.terrain.trim():"Mixed terrain",weather:safeText(p.weather,100)?p.weather.trim():"Fair",pace:["cautious","normal","fast"].includes(p.pace)?p.pace:"normal",dailySupplyMultiplier:multiplier,travelerIds,travelerCount:travelerIds.length,status:"prepared",started:false,preparedAt:new Date().toISOString(),startedAt:null,completedAt:null,pausedReason:null,watchLog:[],checks:[],hazards:[],complications:[]};
- state.travel.activeLeg=leg;state.abilityState??={};state.abilityState.travelLegId=id;state.abilityState.travelLegStarted=false;state.abilityState.pcId=state.activeCharacter.id;
- // Preserve Stage 21 discrete supply-unit records for Expedition Logistics. They remain
- // metadata for the existing ability engine; the Stage 30 aggregate stock ledger stays authoritative.
- if(Array.isArray(p.supplyUnits))state.abilityState.supplyUnits=structuredClone(p.supplyUnits);else state.abilityState.supplyUnits??=[];
- state.abilityState.useLedger??={encounter:{},travelLeg:{},ritual:{},session:{}};state.abilityState.useLedger.travelLeg??={};state.abilityState.useLedger.travelLeg[id]={};
- state.abilityState.actors=(state.npcRoster??[]).filter(x=>x.present!==false).map(x=>({id:x.id,willing:x.willing===true}));
+ state.travel.activeLeg=leg;
+ const priorAbilityState=state.abilityState??{};
+ const actors=(state.npcRoster??[]).filter(x=>x.present!==false).map(x=>({id:x.id,willing:x.willing===true}));
+ const stage21=createTravelState({pcId:state.activeCharacter.id,travelLegId:id,travelLegStarted:false,actors,supplyUnits:structuredClone(Array.isArray(p.supplyUnits)?p.supplyUnits:(priorAbilityState.supplyUnits??[])),useLedger:structuredClone(priorAbilityState.useLedger??createTravelState().useLedger)});
+ stage21.useLedger.travelLeg??={};stage21.useLedger.travelLeg[id]??={};
+ state.abilityState={...priorAbilityState,...stage21,encounterId:state.encounter?.id??null,sessionId:state.chapter?.id??priorAbilityState.sessionId??null,ritualInstances:priorAbilityState.ritualInstances??{}};
  event(state,"TravelLegPrepared","Route prepared from "+leg.origin+" to "+leg.destination+".",{leg});
  journal(state,"system","Travel prepared: "+leg.origin+" → "+leg.destination+" · "+leg.estimatedWatches+" Watches · "+leg.terrain+" · "+leg.weather+".",{travelLegId:id});
  return ok("travel-leg-prepared","Route and travel accounting are prepared.",{travelLeg:structuredClone(leg)});

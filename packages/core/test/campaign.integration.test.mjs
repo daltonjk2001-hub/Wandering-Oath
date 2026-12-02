@@ -160,7 +160,7 @@ test("Expedition Logistics uses the Stage 21 engine through Stage 22 persisted c
   await service.dispatch(campaignId,"prepareTravelLeg",{supplyUnits:[{id:"waterskin",ownerId:seed.activeCharacter.id,category:"ordinary",currentUse:"wash",compatibleUses:["wash","drink"],accessible:true,status:"available",committed:false}]});
   let loaded=await service.load(campaignId);
   const designated=await service.dispatch(campaignId,"designateSoloContingency",{request:{unitId:"waterskin",originalUse:"wash",fallbackUse:"drink"}},loaded.revision);
-  assert.equal(designated.allowed,true,JSON.stringify({designated,abilityState:loaded.state.abilityState,pcId:seed.activeCharacter.id}));
+  assert.equal(designated.allowed,true);
   loaded=await service.load(campaignId);
   const departure=await service.dispatch(campaignId,"markTravelLegStarted",{},loaded.revision);
   assert.equal(departure.allowed,true);
