@@ -530,3 +530,45 @@ test("Spellbook, pending cast and Strain survive a new campaign service instance
   assert.deepEqual(reopened.state.activeCharacter.knownSpells,["aegis_ward"]);
   assert.equal(reopened.state.activeCharacter.strain,1);
 });
+
+test("spell-defined strong and exceptional margin enhancements apply only above the declared target",async()=>{
+  let seed=1,matched=false,expected=null;
+  for(;seed<200000;seed++) {
+    const result=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:1,rngState:seed});
+    if(result.successes>=4){matched=true;expected=result;break;}
+  }
+  assert.equal(matched,true);
+  const {campaignId,service,pcId}=await newMagicCampaign({seed});
+  const spell={
+    id:"deep_aegis",name:"Deep Aegis",grade:1,actionTime:"main",
+    rangeBands:["Engaged"],targetRule:"self",
+    effect:{type:"ward",guardBonus:1,description:"A fixed-round ward strengthened by excess successes."},
+    duration:{type:"rounds",rounds:1},strainCost:1,
+    components:["verbal","somatic"],concentration:false,counterable:true,
+    surgeOptions:[],
+    marginEnhancements:{strong:"extendDuration",exceptional:"extendDuration"},
+  };
+  const defined=await service.dispatch(campaignId,"defineSpell",{spell});
+  assert.equal(defined.allowed,true,defined.message);
+  await service.dispatch(campaignId,"learnSpell",{spellId:"deep_aegis",acquisition:"The character learned a more disciplined form of Aegis."});
+  const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId:"deep_aegis",targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The ward may be too brief to protect me."});
+  assert.equal(begun.allowed,true,begun.message);
+  assert.equal(begun.roll.successes,expected.successes);
+  const resolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
+  assert.equal(resolved.code,"spell-cast-resolved");
+  assert.deepEqual(resolved.effect.marginEnhancementsUsed,["extendDuration","extendDuration"]);
+  assert.equal(resolved.effect.remainingRounds,3);
+});
+
+test("margin enhancements cannot be invented for the wrong effect type",()=>{
+  const invalid={
+    id:"ward_damage_boost",name:"Invalid Ward",grade:1,actionTime:"main",
+    rangeBands:["Engaged"],targetRule:"self",
+    effect:{type:"ward",guardBonus:1},duration:{type:"rounds",rounds:1},
+    strainCost:1,components:["verbal"],concentration:false,counterable:true,
+    surgeOptions:[],marginEnhancements:{strong:"increaseImpact"},
+  };
+  const result=validateSpellDefinition(invalid);
+  assert.equal(result.valid,false);
+  assert.match(result.errors.join(" "),/magical damage/i);
+});
