@@ -3,7 +3,6 @@ on:
   push:
     paths:
       - "ai-dungeon-master-rpg-source-v0.1.0.zip"
-      - ".import-source-retry"
 permissions:
   contents: write
 jobs:
