@@ -1,4 +1,5 @@
 import { resolvePoolCheck, buildPool, SKILL_DICE_BY_RANK } from "./dice.mjs";
+import { beginSoloRitual, recordCompletedRitualStage, beginNextRitualStage, protectRitualCheckpoint, applyRitualInterruption, endRitualInstance } from "../../abilities/src/ability-engine.mjs";
 import {
   findCombatant, createInjuryRecord, injuryModifierForSkill,
   skillDiceAfterSeriousInjury, impactBonusForMargin, addRecoveryPoint,
@@ -17,6 +18,8 @@ export function initializeMagicState(state) {
   state.magicState.spellLibrary??=structuredClone(CORE_SPELL_LIBRARY);
   state.magicState.castSequence??=0;
   if(!Object.hasOwn(state.magicState,"pendingCast")) state.magicState.pendingCast=null;
+  state.magicState.ritualRecords??={};
+  if(!Object.hasOwn(state.magicState,"pendingRitualId"))state.magicState.pendingRitualId=null;
   return state.magicState;
 }
 
@@ -390,8 +393,206 @@ function counterSpell(state,payload) {
   journal(state,"roll","Counter-magic "+(cancelled?"succeeds":"fails")+" ("+result.successes+"/"+pending.roll.successes+"); "+spell.strainCost+" Strain is spent.",{rolls:result.rolls,successes:result.successes,targetSuccesses:pending.roll.successes});
   return ok(cancelled?"spell-countered":"spell-counter-failed",cancelled?"The pending spell is cancelled.":"The counter fails; the pending spell remains available to resolve.",{cancelled,roll:result,strain:counterer.strain});
 }
+
+function advanceRitualTime(state,hours) {
+  if(!Number.isInteger(hours)||hours<0||hours>72)throw new RangeError("Ritual time increment must be 0–72 hours.");
+  state.worldTime.elapsedHours+=hours;
+  state.worldTime.hour+=hours;
+  while(state.worldTime.hour>=24){state.worldTime.hour-=24;state.worldTime.day+=1;}
+  state.worldTime.watch=Math.floor(state.worldTime.hour/4)+1;
+}
+
+function ritualRecord(state,ritualId) {
+  initializeMagicState(state);
+  return state.magicState.ritualRecords[ritualId]??null;
+}
+
+function beginSpellRitual(state,payload) {
+  const magic=initializeMagicState(state);
+  if(magic.pendingCast||magic.pendingRitualId)return no("magic-work-already-pending","Resolve or interrupt the current magical action before beginning another.");
+  if(state.encounter?.active)return no("ritual-during-encounter","A staged solo ritual cannot begin during structured combat.");
+  if(!state.chapter.active||!state.scene||state.scene.status!=="active")return no("scene-not-active","The ritual requires an active chapter and scene.");
+  if(!safeText(payload.stakes,600))return no("spell-stakes-required","Declare the ritual's risk before beginning the working.");
+  const caster=casterRecord(state,state.activeCharacter.id);
+  if(!caster)return no("spell-caster-not-found","The player character is unavailable.");
+  const spell=spellById(state,payload.spellId);
+  if(!spell||!knows(caster,spell.id))return no("spell-not-known","The character has not learned this ritual spell.");
+  if(spell.actionTime!=="ritual"||!spell.ritualPlan)return no("ritual-plan-required","This spell does not define a complete ritual plan.");
+  const permission=permissionFor(caster,spell);if(!permission.allowed)return no(permission.code,permission.message);
+  const missing=missingComponents(spell,payload.availableComponents);
+  if(missing.length)return no("spell-components-missing","Required ritual components are unavailable: "+missing.join(", ")+".",{missingComponents:missing});
+  const targetCheck=validateTarget(state,caster,spell,payload);
+  if(!targetCheck.allowed)return no(targetCheck.code,targetCheck.message,targetCheck);
+  if(spell.effect.type==="healing") {
+    const wound=(targetCheck.target.injuries??[]).find(row=>row.id===payload.injuryId&&row.status==="active");
+    if(!wound||wound.severity==="Life-Threatening")return no("healing-target-no-longer-eligible","The ritual cannot stabilize a Life-Threatening injury; select an eligible active injury.");
+  }
+  const pool=casterPool(state,caster,spell);if(!pool.allowed)return no(pool.code,pool.message);
+  if((caster.strain??0)>=pool.capacity)return no("caster-overloaded","The caster is Overloaded and must reduce Strain below Capacity before beginning another working.");
+  if((caster.strain??0)+spell.strainCost>pool.capacity)return no("strain-capacity-exceeded","The ritual would exceed the caster's Strain Capacity.",{strain:caster.strain??0,strainCost:spell.strainCost,capacity:pool.capacity});
+  magic.castSequence+=1;
+  const ritualId=state.campaignId+":spell-ritual:"+magic.castSequence;
+  const plan=spell.ritualPlan;
+  const ritual={
+    id:ritualId,name:spell.name,singleCasterEligible:true,stages:[...plan.stages],
+    qualifyingInterruptionTags:[...plan.qualifyingInterruptionTags],
+    stageLossByTag:structuredClone(plan.stageLossByTag),
+    durationHours:plan.durationHours,strain:spell.strainCost,components:[...spell.components],
+    materialCosts:plan.materialCosts,targetSuccesses:spell.requiredSuccesses,difficulty:"spell-grade-"+spell.grade,
+    effect:spell.effect.description??spell.name,
+  };
+  const begun=beginSoloRitual(state.abilityState,ritual);
+  if(!begun.allowed)return no(begun.code,begun.message,begun);
+  payStrain(state,caster,spell);
+  magic.ritualRecords[ritualId]={
+    id:ritualId,casterId:caster.id,spellId:spell.id,spell:structuredClone(spell),
+    targetId:targetCheck.targetId,injuryId:payload.injuryId??null,stakes:payload.stakes.trim(),
+    ritual,progressHours:0,status:"active",startedAt:new Date().toISOString(),
+  };
+  magic.pendingRitualId=ritualId;
+  event(state,"SpellRitualBegun",caster.name+" begins the solo ritual "+spell.name+".",{ritualId,casterId:caster.id,spellId:spell.id,strainPaid:spell.strainCost,strain:caster.strain,ritualPlan:ritual});
+  journal(state,"system",caster.name+" begins "+spell.name+" as a staged solo ritual. "+spell.strainCost+" Strain is committed; its cost is not refunded if the working fails.");
+  return ok("spell-ritual-begun","The solo ritual begins. Research, preparation, invocation, and resolution must be completed in order.",{ritualId,currentStage:"research",strain:caster.strain,strainCapacity:pool.capacity,durationHours:plan.durationHours});
+}
+
+function completeSpellRitualStage(state,payload) {
+  const magic=initializeMagicState(state),ritualId=payload.ritualId??magic.pendingRitualId;
+  if(!ritualId||ritualId!==magic.pendingRitualId)return no("no-pending-spell-ritual","There is no active spell ritual to advance.");
+  const record=ritualRecord(state,ritualId),caster=record?casterRecord(state,record.casterId):null;
+  if(!record||record.status!=="active"||!caster)return no("spell-ritual-not-active","The recorded spell ritual or its caster is unavailable.");
+  const instance=state.abilityState?.ritualInstances?.[ritualId];
+  if(!instance||instance.ended)return no("spell-ritual-not-active","The solo ritual stage tracker is no longer active.");
+  const stage=instance.stageOrder?.[instance.currentStageIndex];
+  if(!stage)return no("ritual-stages-complete","All ritual stages are already complete.");
+  if(instance.checkpointWindowOpen)return no("ritual-checkpoint-window-open","Protect or close the completed stage checkpoint before attempting the next stage.");
+  let roll=null;
+  if(stage==="preparation") {
+    if(payload.sitePrepared!==true)return no("ritual-site-not-prepared","Record that the required site and safeguards are prepared before completing this stage.");
+    if(record.ritual.materialCosts>0&&payload.materialsProvided!==true)return no("ritual-materials-missing","The recorded material costs must be provided; a roll cannot substitute for missing components.");
+  } else if(stage==="research"||stage==="invocation") {
+    const skillName=stage==="research"?"Arcane Lore":"Spellcasting";
+    const attributeName=stage==="research"?"Intellect":record.spell.attribute??"Intellect";
+    const skillRank=caster.skills?.[skillName]??0,attributeRank=caster.attributes?.[attributeName];
+    if(!Number.isInteger(attributeRank)||!Number.isInteger(skillRank))return no("ritual-check-traits-missing","The caster lacks a valid Attribute or Skill rank for this ritual stage.");
+    const injury=injuryModifierForSkill(caster.injuries,skillName);
+    if(injury.blocked)return no("ritual-check-injury-restricted",injury.reason);
+    let skillDice=[...SKILL_DICE_BY_RANK[skillRank]];
+    if(injury.downgradeOneDie)skillDice=skillDiceAfterSeriousInjury(skillDice);
+    if(stage==="invocation") {
+      const pool=casterPool(state,caster,record.spell);
+      if(!pool.allowed)return no(pool.code,pool.message);
+      skillDice=pool.skillDice;
+    }
+    roll=resolvePoolCheck({attributeRank,skillRank,targetSuccesses:record.spell.requiredSuccesses,rngState:state.rng.state,skillDiceOverride:skillDice});
+    if(!roll.possible)return no("ritual-stage-mathematically-impossible","The current ritual stage cannot reach its recorded target; no time or RNG is spent.",{stage,maximumPossibleSuccesses:roll.maximumPossibleSuccesses,targetSuccesses:record.spell.requiredSuccesses});
+  }
+  const hours=record.spell.ritualPlan.stageHours[stage];
+  if(roll&&roll.outcome!=="automatic"){state.rng.state=roll.rngState;state.rng.drawCount+=roll.rolls.length;}
+  advanceRitualTime(state,hours);
+  record.progressHours+=hours;
+  if(roll&&(roll.outcome!=="success"&&roll.outcome!=="automatic")) {
+    record.status="failed";record.failedStage=stage;record.completedAt=new Date().toISOString();
+    endRitualInstance(state.abilityState,ritualId);magic.pendingRitualId=null;
+    event(state,"SpellRitualFailed",record.spell.name+" fails during "+stage+".",{ritualId,stage,roll,strainPaid:record.spell.strainCost,consequences:record.spell.ritualPlan.failureConsequences});
+    journal(state,"director","The "+record.spell.name+" ritual fails during "+stage+". "+record.spell.ritualPlan.failureConsequences+" Strain and spent time are not refunded.");
+    return ok("spell-ritual-failed","The ritual fails during "+stage+". Strain, consumed materials, and spent time are not refunded.",{stage,roll,strain:caster.strain,progressHours:record.progressHours});
+  }
+  const progress=recordCompletedRitualStage(state.abilityState,ritualId,stage);
+  if(!progress.allowed)return no(progress.code,progress.message,progress);
+  event(state,"SpellRitualStageCompleted",record.spell.name+" completes its "+stage+" stage.",{ritualId,stage,roll,progressHours:record.progressHours});
+  journal(state,roll?"roll":"system",record.spell.name+" completes ritual stage "+stage+". Time spent: "+hours+" hour(s).",{ritualId,stage,roll,progressHours:record.progressHours});
+  if(stage!=="resolution")return ok("spell-ritual-stage-completed","Ritual stage "+stage+" is complete. Protect its checkpoint or begin the next stage.",{ritualId,stage,checkpointWindowOpen:true,nextStage:instance.stageOrder[instance.currentStageIndex+1]??null,progressHours:record.progressHours});
+  if(record.progressHours!==record.ritual.durationHours)return no("ritual-duration-accounting-mismatch","The ritual stage-hour ledger does not equal its declared duration.");
+  const target=casterRecord(state,record.targetId);
+  if(!target)return no("spell-target-disappeared","The ritual target is no longer present.");
+  const spell=record.spell,effect=spell.effect;
+  let effectResult;
+  if(effect.type==="ward") {
+    if(spell.concentration)removeSustained(state,caster,"new ritual ward");
+    const effectId=ritualId+":effect",remainingRounds=spell.duration.type==="rounds"?spell.duration.rounds:null;
+    target.magicEffects??=[];
+    target.magicEffects.push({id:effectId,type:"ward",sourceCasterId:caster.id,spellId:spell.id,spellName:spell.name,targetId:target.id,guardBonus:effect.guardBonus,remainingRounds,durationType:spell.duration.type,active:true,concentration:spell.concentration});
+    if(spell.concentration)caster.sustainedSpell={effectId,spellId:spell.id,spellName:spell.name,targetId:target.id,startedRound:null};
+    syncActor(state,target.id);syncActor(state,caster.id);
+    effectResult={type:"ward",guardBonus:effect.guardBonus,durationType:spell.duration.type,remainingRounds};
+  } else if(effect.type==="healing") {
+    const wound=(target.injuries??[]).find(row=>row.id===record.injuryId&&row.status==="active");
+    if(!wound||wound.severity==="Life-Threatening")return no("healing-target-no-longer-eligible","The injury changed during the ritual and cannot receive this recovery effect.");
+    effectResult={type:"healing",...addRecoveryPoint(wound,effect.recoveryPoints,state.worldTime.day)};
+  } else if(effect.type==="utility")effectResult={type:"utility",description:effect.description};
+  else return no("ritual-effect-not-supported","The ritual effect is outside the bounded solo ritual implementation.");
+  record.status="resolved";record.completedAt=new Date().toISOString();record.effect=structuredClone(effectResult);
+  endRitualInstance(state.abilityState,ritualId);magic.pendingRitualId=null;
+  const summary=record.spell.name+" ritual resolves: "+effectResult.type+".";
+  event(state,"SpellRitualResolved",summary,{ritualId,casterId:caster.id,targetId:target.id,spellId:spell.id,effect:effectResult,progressHours:record.progressHours});
+  journal(state,"director",summary,{ritualId,effect:effectResult});
+  return ok("spell-ritual-resolved",summary,{effect:effectResult,progressHours:record.progressHours});
+}
+
+function beginNextSpellRitualStage(state,payload) {
+  const magic=initializeMagicState(state),ritualId=payload.ritualId??magic.pendingRitualId;
+  if(!ritualId||ritualId!==magic.pendingRitualId)return no("no-pending-spell-ritual","There is no active spell ritual.");
+  const record=ritualRecord(state,ritualId),instance=state.abilityState?.ritualInstances?.[ritualId];
+  if(!record||record.status!=="active"||!instance)return no("spell-ritual-not-active","The ritual stage tracker is unavailable.");
+  const begun=beginNextRitualStage(state.abilityState,ritualId);
+  if(!begun.allowed)return no(begun.code,begun.message,begun);
+  event(state,"SpellRitualStageBegun",record.spell.name+" begins "+begun.nextStageId+".",{ritualId,stage:begun.nextStageId});
+  return ok("spell-ritual-next-stage",begun.message,{ritualId,currentStage:begun.nextStageId});
+}
+
+function protectSpellRitualCheckpoint(state,payload) {
+  const magic=initializeMagicState(state),ritualId=payload.ritualId??magic.pendingRitualId;
+  if(!ritualId||ritualId!==magic.pendingRitualId)return no("no-pending-spell-ritual","There is no active spell ritual.");
+  const record=ritualRecord(state,ritualId),instance=state.abilityState?.ritualInstances?.[ritualId];
+  if(!record||!instance)return no("spell-ritual-not-active","The ritual stage tracker is unavailable.");
+  const stageId=payload.stageId??instance.lastCompletedStageId;
+  const protectedResult=protectRitualCheckpoint(state.abilityState,record.ritual,{stageId,afterStageBeforeNext:true});
+  if(!protectedResult.allowed)return no(protectedResult.code,protectedResult.message,protectedResult);
+  event(state,"SpellRitualCheckpointProtected",record.spell.name+" protects its "+stageId+" checkpoint.",{ritualId,stageId});
+  return ok("spell-ritual-checkpoint-protected",protectedResult.message,{ritualId,stageId});
+}
+
+function interruptSpellRitual(state,payload) {
+  const magic=initializeMagicState(state),ritualId=payload.ritualId??magic.pendingRitualId;
+  if(!ritualId||ritualId!==magic.pendingRitualId)return no("no-pending-spell-ritual","There is no active spell ritual.");
+  const record=ritualRecord(state,ritualId),caster=record?casterRecord(state,record.casterId):null;
+  if(!record||!caster)return no("spell-ritual-not-active","The ritual or its caster is unavailable.");
+  if(!safeText(payload.cause,300))return no("interruption-cause-required","Describe the concrete event that interrupts the ritual.");
+  const target={minor:1,serious:2,severe:3}[payload.severity];
+  if(!target)return no("invalid-interruption-severity","Choose minor, serious, or severe interruption.");
+  const roll=resolvePoolCheck({attributeRank:caster.attributes.Resolve,skillRank:0,targetSuccesses:target,rngState:state.rng.state});
+  if(!roll.possible)return no("ritual-interruption-impossible","The Resolve pool cannot reach this interruption target; ritual progress remains intact.");
+  if(roll.outcome!=="automatic"){state.rng.state=roll.rngState;state.rng.drawCount+=roll.rolls.length;}
+  const resisted=roll.outcome==="success"||roll.outcome==="automatic";
+  let interruption=null;
+  if(!resisted) {
+    const tag=payload.tag;
+    if(typeof tag!=="string"||!record.ritual.qualifyingInterruptionTags.includes(tag))return no("ritual-interruption-tag-required","A failed Resolve check requires an explicitly listed ritual interruption tag; the ritual remains active.");
+    interruption=applyRitualInterruption(state.abilityState,record.ritual,{tag});
+    const instance=state.abilityState.ritualInstances[ritualId];
+    let nextIndex=0;
+    while(nextIndex<instance.stageOrder.length&&instance.stageProgress.includes(instance.stageOrder[nextIndex]))nextIndex++;
+    instance.currentStageIndex=nextIndex;instance.lastCompletedStageId=nextIndex>0?instance.stageOrder[nextIndex-1]:null;instance.checkpointWindowOpen=false;
+  }
+  event(state,resisted?"SpellRitualInterruptionResisted":"SpellRitualInterrupted",resisted?record.spell.name+" ritual withstands "+payload.cause.trim()+".":record.spell.name+" ritual is disrupted by "+payload.cause.trim()+".",{ritualId,cause:payload.cause.trim(),severity:payload.severity,tag:payload.tag??null,roll,interruption});
+  journal(state,"roll","Resolve "+(resisted?"holds":"fails to hold")+" against the ritual interruption ("+roll.successes+"/"+target+"). "+(interruption?.message??"The ritual continues."),{ritualId,roll,interruption});
+  return ok(resisted?"spell-ritual-interruption-resisted":"spell-ritual-interrupted",resisted?"The ritual remains on its current stage.":"The listed interruption effects apply; resume from the earliest lost stage.",{roll,interruption,ritualId});
+}
+
+function abandonSpellRitual(state,payload) {
+  const magic=initializeMagicState(state),ritualId=payload.ritualId??magic.pendingRitualId;
+  if(!ritualId||ritualId!==magic.pendingRitualId)return no("no-pending-spell-ritual","There is no active spell ritual to abandon.");
+  const record=ritualRecord(state,ritualId);
+  if(!safeText(payload.reason,300))return no("ritual-abandon-reason-required","Record why the ritual is being abandoned.");
+  endRitualInstance(state.abilityState,ritualId);magic.pendingRitualId=null;
+  record.status="abandoned";record.completedAt=new Date().toISOString();
+  event(state,"SpellRitualAbandoned",record.spell.name+" ritual is abandoned.",{ritualId,reason:payload.reason.trim(),strainPaid:record.spell.strainCost});
+  journal(state,"system",record.spell.name+" ritual is abandoned: "+payload.reason.trim()+". Spent time and Strain are not refunded.");
+  return ok("spell-ritual-abandoned","Ritual abandoned; time and Strain are not refunded.");
+}
+
 function recoverStrain(state,payload) {
-  if(state.magicState?.pendingCast)return no("pending-spell-must-resolve","Resolve or interrupt the pending spell before resting or recovering Strain.");
+  if(state.magicState?.pendingCast||state.magicState?.pendingRitualId)return no("pending-spell-must-resolve","Resolve or abandon the pending magical working before resting or recovering Strain.");
   if(state.encounter?.active)return no("strain-recovery-during-combat","Strain recovery requires time outside structured combat.");
   const caster=casterRecord(state,payload.casterId??state.activeCharacter.id);
   if(!caster)return no("strain-caster-not-found","Choose a present character whose Strain can recover.");
@@ -415,6 +616,12 @@ export function reduceMagicCommand(state,type,payload={}) {
     case "defineSpell":return defineSpell(state,payload);
     case "learnSpell":return learnSpell(state,payload);
     case "beginSpellCast":return beginSpellCast(state,payload);
+    case "beginSpellRitual":return beginSpellRitual(state,payload);
+    case "completeSpellRitualStage":return completeSpellRitualStage(state,payload);
+    case "beginNextSpellRitualStage":return beginNextSpellRitualStage(state,payload);
+    case "protectSpellRitualCheckpoint":return protectSpellRitualCheckpoint(state,payload);
+    case "interruptSpellRitual":return interruptSpellRitual(state,payload);
+    case "abandonSpellRitual":return abandonSpellRitual(state,payload);
     case "resolveSpellCast":return resolveSpellCast(state,payload);
     case "interruptSpellCast":return interruptSpellCast(state,payload);
     case "interruptSustainedSpell":return interruptSustainedSpell(state,payload);
