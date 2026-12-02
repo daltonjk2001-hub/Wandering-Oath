@@ -252,7 +252,7 @@ function beginSpellCast(state,payload) {
     defenseValue=(targetActor.passiveGuard??0)+(targetActor.magicalGuardBonus??0);
     if(payload.defenseMode==="active") {
       if(!targetActor.actions.reactionAvailable)return no("reaction-unavailable","The target has already spent its Reaction.");
-        const defenseModifier=injuryModifierForSkill(targetActor.injuries,"Defense");
+      const defenseModifier=injuryModifierForSkill(targetActor.injuries,"Defense");
       if(defenseModifier.blocked)return no("active-defense-restricted",defenseModifier.reason);
       const defenseAttribute=payload.defenseAttribute==="Might"?"Might":"Agility";
       const defenseRank=targetActor.attributes?.[defenseAttribute],defenseSkill=targetActor.skills?.Defense??0;
