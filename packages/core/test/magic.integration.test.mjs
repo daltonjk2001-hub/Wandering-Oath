@@ -641,6 +641,9 @@ test("Setting-level visibility, source scarcity, licensing, and forbidden except
   assert.equal(noLicense.code,"magic-license-required");
   const licensed=await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"A registered tutor teaches the ward.",sourceType:"mentor",sourceQuality:"common",authorizationConfirmed:true});
   assert.equal(licensed.code,"spell-learned");
+  const authorizedCast=await service.dispatch(campaignId,"beginSpellCast",{spellId:"aegis_ward",targetId:(await load(service,campaignId)).activeCharacter.id,availableComponents:["verbal","somatic"],stakes:"The licensed ward may fail to protect the caster."});
+  assert.equal(authorizedCast.allowed,true,authorizedCast.message);
+  assert.equal((await service.dispatch(campaignId,"resolveSpellCast",{castId:authorizedCast.castId})).allowed,true);
   assert.equal((await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"forbidden"})).allowed,true);
   const forbidden=await service.dispatch(campaignId,"learnSpell",{spellId:"mending_light",acquisition:"A forbidden relic revealed the restoration pattern.",sourceType:"artifact",sourceQuality:"unique"});
   assert.equal(forbidden.code,"magic-tradition-not-unlocked");
@@ -702,6 +705,9 @@ test("Failed spellcasting creates a persistent setting-risk record without autom
   assert.equal(saved.magicState.riskLedger[0].scope,"scene");
   assert.equal(saved.activeCharacter.strain,1);
   assert.equal(saved.activeCharacter.injuries.length,0);
+  const addressed=await service.dispatch(campaignId,"resolveMagicRisk",{riskId:saved.magicState.riskLedger[0].id,resolution:"The caster traced the residue to a false sigil and safely dispelled it."});
+  assert.equal(addressed.code,"magic-risk-resolved");
+  assert.equal((await load(service,campaignId)).magicState.riskLedger[0].status,"resolved");
 });
 
 test("Campaign risk escalation is predictable by profile and spell Grade",()=>{
