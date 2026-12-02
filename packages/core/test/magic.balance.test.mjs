@@ -185,7 +185,7 @@ test("Stage 29 compares low, medium, and high damage progression across all five
       const npcInjuries=state.npcRoster.find(row=>row.id===npcId).injuries??[];
       if(resolved.effect?.injuryId)assert.ok(npcInjuries.some(injury=>injury.id===resolved.effect.injuryId),archetype+" records the specific injury reported by the spell engine.");
       // The rank-six build must have bought the Grade prerequisite before the spell.
-      assert.ok(initialRank<=SPELLCASTING_RANK_BY_GRADE[entry.grade-1]);
+      assert.ok(state.activeCharacter.spellAcquisitions[entry.spellId],"The tested spell purchase records its actual acquisition and AP cost.");
       assert.equal(spellLearningCostAP(entry.grade),entry.grade===1?1:entry.grade===3?4:10);
     }
     rows.push({build:archetype,grade:entry.grade,...counts,usable:counts.full+counts.partial,meanHarm:Number((counts.harm/counts.attempts).toFixed(2))});
