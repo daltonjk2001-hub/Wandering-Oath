@@ -13,7 +13,7 @@ export const SPELL_COMPONENTS = Object.freeze(["verbal","somatic","material","fo
 export const SPELL_PERMISSION_KINDS = Object.freeze(["ability","ritual","special-opportunity","setting-rule"]);
 export const SPELL_SURGE_OPTIONS = Object.freeze(["increaseImpact","extendDuration"]);
 export const MAGIC_UTILITY_SKILLS = Object.freeze(["Animal Handling","Arcane Lore","Athletics","Crafting","Deception","Defense","History","Insight","Investigation","Medicine","Melee Weapons","Navigation","Persuasion","Ranged Weapons","Sleight of Hand","Spellcasting","Stealth","Survival","Tracking"]);
-export const MAGIC_UTILITY_BONUS_DICE = Object.freeze(["d4","d6"]);
+export const MAGIC_UTILITY_BONUS_DICE = Object.freeze(["d4","d6","d8","d10"]);
 export const MAGIC_TRADITIONS = Object.freeze([
  Object.freeze({id:"unaligned",name:"Unaligned",scope:"Independent or uncategorized workings.",effectTypes:["damage","ward","healing","counter","utility"]}),
  Object.freeze({id:"elemental",name:"Elemental",scope:"Fire, ice, wind, stone, water, and other natural forces.",effectTypes:["damage","utility"]}),
@@ -121,10 +121,10 @@ export function normalizeSpellDefinition(input) {
   const effect = structuredClone(input.effect);
   const effectType = effect.type;
   const allowedEffectKeys = {
-    damage:["type","impact","damageType","description"],
+    damage:["type","impact","damageType","wardPierce","description"],
     ward:["type","guardBonus","description"],
     healing:["type","mode","recoveryPoints","description"],
-    counter:["type","description"],
+    counter:["type","counterBonus","description"],
     utility:["type","description","bonusSkill","bonusDie"],
   };
   if(allowedEffectKeys[effectType] && Object.keys(effect).some(key=>!allowedEffectKeys[effectType].includes(key)))throw new RangeError("The spell effect contains fields that are not implemented for its effect type.");
@@ -133,10 +133,13 @@ export function normalizeSpellDefinition(input) {
   const traditionRecord=magicTraditionByName(traditionName);
   if(!traditionRecord)throw new RangeError("Spell tradition must be one of the published traditions.");
   if(!traditionRecord.effectTypes.includes(effectType))throw new RangeError("The "+traditionName+" tradition does not support "+effectType+" effects.");
-  if (effectType === "damage" && (!Number.isInteger(effect.impact) || effect.impact < 1 || effect.impact > 3 || (effect.damageType??"magical") !== "magical")) throw new RangeError("Magical damage must define Impact 1–3 and damageType magical.");
-  if (effectType === "ward" && (!Number.isInteger(effect.guardBonus) || effect.guardBonus < 1 || effect.guardBonus > 2)) throw new RangeError("Ward Guard bonus must be 1–2.");
-  if (effectType === "healing" && (effect.mode !== "recovery" || !Number.isInteger(effect.recoveryPoints) || effect.recoveryPoints < 1 || effect.recoveryPoints > 2)) throw new RangeError("Healing currently supports only a defined 1–2 point recovery effect.");
-  if(effectType==="utility"&&((effect.bonusSkill!==undefined&&!MAGIC_UTILITY_SKILLS.includes(effect.bonusSkill))||(effect.bonusDie!==undefined&&!MAGIC_UTILITY_BONUS_DICE.includes(effect.bonusDie))||(effect.bonusSkill===undefined)!==(effect.bonusDie===undefined)))throw new RangeError("A mechanical utility effect must pair a valid bonusSkill with a d4 or d6 bonusDie.");
+  if (effectType === "damage" && (!Number.isInteger(effect.impact) || effect.impact < 1 || effect.impact > 3 || (effect.damageType??"magical") !== "magical" || (effect.wardPierce!==undefined&&(!Number.isInteger(effect.wardPierce)||effect.wardPierce<0||effect.wardPierce>2)))) throw new RangeError("Magical damage must define Impact 1–3, magical damageType, and optional wardPierce 0–2.");
+  if (effectType === "ward" && (!Number.isInteger(effect.guardBonus) || effect.guardBonus < 1 || effect.guardBonus > 3)) throw new RangeError("Ward Guard bonus must be 1–3.");
+  if (effectType === "healing" && (effect.mode !== "recovery" || !Number.isInteger(effect.recoveryPoints) || effect.recoveryPoints < 1 || effect.recoveryPoints > 3)) throw new RangeError("Healing currently supports only a defined 1–3 point recovery effect.");
+  if(effectType==="utility"&&((effect.bonusSkill!==undefined&&!MAGIC_UTILITY_SKILLS.includes(effect.bonusSkill))||(effect.bonusDie!==undefined&&!MAGIC_UTILITY_BONUS_DICE.includes(effect.bonusDie))||(effect.bonusSkill===undefined)!==(effect.bonusDie===undefined)))throw new RangeError("A mechanical utility effect must pair a valid bonusSkill with a d4, d6, d8, or d10 bonusDie.");
+  if(effectType==="counter"&&(effect.counterBonus!==undefined&&(!Number.isInteger(effect.counterBonus)||effect.counterBonus<0||effect.counterBonus>3)))throw new RangeError("Counter-magic counterBonus must be 0–3.");
+  if(effectType==="counter"&&effect.counterBonus===undefined)effect.counterBonus=0;
+  if(effectType==="damage"&&effect.wardPierce===undefined)effect.wardPierce=0;
   if (effectType === "counter" && actionTime !== "reaction") throw new RangeError("Counter-magic must use a Reaction.");
   if (effectType !== "counter" && actionTime === "reaction") throw new RangeError("Only counter-magic may currently be authored as a Reaction spell.");
   if (effectType === "counter" && targetRule !== "enemy") throw new RangeError("Counter-magic must target a hostile caster.");

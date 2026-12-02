@@ -42,7 +42,7 @@ function spell({id,name,tradition,grade,description,effect,actionTime="main",ran
 }
 const utility=(id,name,tradition,grade,bonusSkill,description,options={})=>spell({
   id,name,tradition,grade,description,
-  effect:{type:"utility",bonusSkill,bonusDie:"d6"},
+  effect:{type:"utility",bonusSkill,bonusDie:options.bonusDie??(grade>=5?"d10":grade>=4?"d8":"d6")},
   targetRule:options.targetRule??"selfOrAlly",
   rangeBands:options.rangeBands??["Engaged","Close"],
   actionTime:options.actionTime??"main",
@@ -52,7 +52,7 @@ const utility=(id,name,tradition,grade,bonusSkill,description,options={})=>spell
   ...options,
 });
 const damage=(id,name,tradition,grade,impact,description,options={})=>spell({
-  id,name,tradition,grade,description,effect:{type:"damage",impact,damageType:"magical"},
+  id,name,tradition,grade,description,effect:{type:"damage",impact,damageType:"magical",wardPierce:options.wardPierce??0},
   targetRule:"enemy",rangeBands:options.rangeBands??["Close","Near","Far"],
   components:options.components??["verbal","somatic"],
   attribute:options.attribute??"Intellect",
@@ -75,7 +75,7 @@ const healing=(id,name,tradition,grade,recoveryPoints,description,options={})=>s
 });
 const counter=(id,name,grade,description,options={})=>spell({
   id,name,tradition:"Counter-magic",grade,description,
-  effect:{type:"counter"},actionTime:"reaction",targetRule:"enemy",
+  effect:{type:"counter",counterBonus:options.counterBonus??0},actionTime:"reaction",targetRule:"enemy",
   rangeBands:options.rangeBands??["Engaged","Close","Near","Far"],
   duration:{type:"instant"},components:options.components??["verbal","somatic"],
   concentration:false,counterable:false,attribute:options.attribute??"Intellect",
@@ -94,31 +94,31 @@ export const STAGE28_SPELL_LIBRARY = Object.freeze([
   utility("gale_step","Gale Step","Elemental",2,"Athletics","A controlled current carries the caster through difficult footing and steadies the next Athletics attempt.",{attribute:"Agility",components:["verbal","somatic","environmental"]}),
   damage("rime_lance","Rime Lance","Elemental",3,2,"A spear of compressed frost strikes one visible enemy and can inflict magical Harm.",{components:["verbal","somatic","material"]}),
   utility("tempest_compass_rite","Tempest Compass","Elemental",4,"Navigation","A focused reading of wind, pressure, and distant weather prepares one reliable route-finding attempt.",{actionTime:"main",targetRule:"self",rangeBands:["Engaged"],components:["verbal","environmental","focus"]}),
-  damage("starfall_conduit","Starfall Conduit","Elemental",5,3,"A rare alignment channels a falling star's force into one hostile target.",{attribute:"Resolve",components:["verbal","somatic","material","environmental"],permission:{kind:"setting-rule",details:"The campaign must permit Grade V magic and establish a visible celestial or elemental source for the conduit."}}),
+  damage("starfall_conduit","Starfall Conduit","Elemental",5,3,"A rare alignment channels a falling star's force through one layer of magical protection into one hostile target.",{attribute:"Resolve",wardPierce:1,components:["verbal","somatic","material","environmental"],permission:{kind:"setting-rule",details:"The campaign must permit Grade V magic and establish a visible celestial or elemental source for the conduit."}}),
 
   // Evocation — force shaped into a deliberate impact.
   damage("force_dart","Force Dart","Evocation",1,1,"A compact impulse of force strikes one enemy at short range."),
   damage("rupture_bolt","Rupture Bolt","Evocation",2,2,"A tightly compressed bolt bursts against one enemy with increased magical Impact."),
   damage("sundering_ray","Sundering Ray","Evocation",4,3,"A focused beam of force overwhelms a single target's defense with major magical Impact.",{attribute:"Resolve",components:["verbal","somatic","focus"],permission:{kind:"setting-rule",details:"The campaign must permit Grade IV magic and record the source of authority for this exceptional evocation."}}),
-  damage("worldbreaker_beam","Worldbreaker Beam","Evocation",5,3,"A legendary line of force strikes one enemy; only its bounded damage and listed margin enhancements apply.",{attribute:"Resolve",components:["verbal","somatic","material","focus"],permission:{kind:"setting-rule",details:"The campaign must permit Grade V magic and the Director must establish a campaign-scale source or event that makes this beam possible."}}),
+  damage("worldbreaker_beam","Worldbreaker Beam","Evocation",5,3,"A legendary line of force pierces up to two points of magical warding before striking a hostile target.",{attribute:"Resolve",wardPierce:2,components:["verbal","somatic","material","focus"],permission:{kind:"setting-rule",details:"The campaign must permit Grade V magic and the Director must establish a campaign-scale source or event that makes this beam possible."}}),
 
   // Warding — barriers and defensive patterns.
   ward("hearthveil","Hearthveil","Warding",2,1,3,"A steady protective veil surrounds one willing recipient for three combat rounds.",{concentration:true,components:["verbal","somatic","focus"]}),
   ward("sanctuary_sigil","Sanctuary Sigil","Warding",3,2,2,"A prepared sigil grants a stronger short-lived Guard bonus to one willing recipient.",{concentration:true,components:["somatic","material","focus"]}),
   ward("citadel_rite","Citadel Barrier","Warding",4,2,0,"A layered barrier protects one willing recipient until the current scene ends.",{actionTime:"main",duration:{type:"scene"},targetRule:"selfOrAlly",rangeBands:["Engaged","Close"],components:["verbal","somatic","material","focus"]}),
-  ward("unbroken_bastion","Unbroken Bastion","Warding",5,2,8,"An exceptional ritual establishes a long fixed-duration bastion for one willing recipient.",{actionTime:"main",duration:{type:"rounds",rounds:8},targetRule:"selfOrAlly",rangeBands:["Engaged","Close"],components:["verbal","somatic","material","focus"]}),
+  ward("unbroken_bastion","Unbroken Bastion","Warding",5,3,0,"An exceptional bastion establishes a stronger scene-long protection for one willing recipient.",{actionTime:"main",duration:{type:"scene"},targetRule:"selfOrAlly",rangeBands:["Engaged","Close"],components:["verbal","somatic","material","focus"]}),
 
   // Restoration — recovery and preservation of living systems.
   healing("stitching_grace","Stitching Grace","Restoration",1,1,"A gentle restorative touch advances one Recovery Point on an eligible injury."),
   healing("staunching_grace","Staunching Grace","Restoration",3,2,"A deep restorative working advances up to two Recovery Points on one eligible injury.",{components:["verbal","somatic","material","focus"]}),
-  healing("deep_restoration_rite","Deep Restoration","Restoration",4,2,"An advanced restorative working advances two Recovery Points on an eligible injury without stabilizing Life-Threatening harm.",{actionTime:"main",components:["verbal","somatic","material","focus"]}),
-  ward("lifespring_ward","Lifespring Ward","Restoration",5,2,0,"A long restorative rite establishes a scene-long protective ward around an injured but conscious ally.",{actionTime:"main",duration:{type:"scene"},components:["verbal","somatic","material","focus"]}),
+  healing("deep_restoration_rite","Deep Restoration","Restoration",4,3,"An advanced restorative working advances three Recovery Points on an eligible injury without stabilizing Life-Threatening harm.",{actionTime:"main",components:["verbal","somatic","material","focus"]}),
+  ward("lifespring_ward","Lifespring Ward","Restoration",5,3,0,"A long restorative rite establishes a powerful scene-long protective ward around an injured but conscious ally.",{actionTime:"main",duration:{type:"scene"},components:["verbal","somatic","material","focus"]}),
 
   // Counter-magic — reactions against a currently resolving hostile spell.
   counter("sever_thread","Sever Thread",1,"A quick counter-pattern contests one currently resolving hostile spell."),
-  counter("null_weave","Null Weave",3,"A practiced counter-weave can cancel a more demanding hostile spell.",{rangeBands:["Engaged","Close","Near","Far"]}),
-  counter("grand_counterseal","Grand Counterseal",4,"A rare counterseal contests high-grade hostile magic with a disciplined reaction.",{rangeBands:["Engaged","Close","Near","Far"],permission:{kind:"setting-rule",details:"The campaign must permit Grade IV counter-magic and identify a recognized counter-seal tradition or institution."}}),
-  counter("absolute_censure","Absolute Censure",5,"A legendary counter-pattern contests a resolving hostile working; it cannot reverse completed magic.",{rangeBands:["Close","Near","Far","Distant"],attribute:"Resolve",permission:{kind:"setting-rule",details:"The campaign must permit Grade V counter-magic and establish a unique source of authority or an exceptional counter-magic tradition."}}),
+  counter("null_weave","Null Weave",3,"A practiced counter-weave can cancel a more demanding hostile spell.",{counterBonus:1,rangeBands:["Engaged","Close","Near","Far"]}),
+  counter("grand_counterseal","Grand Counterseal",4,"A rare counterseal contests high-grade hostile magic with a disciplined reaction.",{counterBonus:2,rangeBands:["Engaged","Close","Near","Far"],permission:{kind:"setting-rule",details:"The campaign must permit Grade IV counter-magic and identify a recognized counter-seal tradition or institution."}}),
+  counter("absolute_censure","Absolute Censure",5,"A legendary counter-pattern contests a resolving hostile working with exceptional reliability; it cannot reverse completed magic.",{counterBonus:3,rangeBands:["Close","Near","Far","Distant"],attribute:"Resolve",permission:{kind:"setting-rule",details:"The campaign must permit Grade V counter-magic and establish a unique source of authority or an exceptional counter-magic tradition."}}),
 
   // Divination — perception, evidence, and routes.
   utility("whisper_of_direction","Whisper of Direction","Divination",1,"Navigation","A brief omen points toward the most promising route through the immediate area."),

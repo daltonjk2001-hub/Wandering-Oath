@@ -782,7 +782,7 @@ test("Stage 28 catalogue contains exactly one validated spell per grade in all e
     if(spell.grade>=4)assert.ok(spell.permission?.details,spell.id+" records its high-grade permission.");
     if(spell.effect.type==="utility") {
       assert.ok(MAGIC_UTILITY_SKILLS.includes(spell.effect.bonusSkill),spell.id+" grants a defined Skill benefit.");
-      assert.equal(spell.effect.bonusDie,"d6",spell.id+" grants one bounded d6.");
+      assert.equal(spell.effect.bonusDie,spell.grade>=5?"d10":spell.grade>=4?"d8":"d6",spell.id+" scales utility die by grade.");
       assert.equal(spell.duration.type,"instant",spell.id+" resolves an immediate one-use benefit.");
       assert.equal(spell.partialEffect?.bonusDie??"none",spell.partialEffect?"d4":"none");
     }
