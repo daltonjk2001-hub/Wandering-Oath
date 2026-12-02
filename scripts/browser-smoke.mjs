@@ -569,7 +569,7 @@ async function main() {
     await devtools.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
 
     assert(browserErrors.length === 0, `Browser runtime has no uncaught errors (${browserErrors.length})`);
-    console.log(`Stage 23–28 browser smoke: ${checks.length}/${checks.length} PASS`);
+    console.log(`Stage 23–30 browser smoke: ${checks.length}/${checks.length} PASS`);
     for (const check of checks) console.log(`PASS ${check}`);
     console.log(`Browser: ${browserVersion.Browser}`);
   } finally {

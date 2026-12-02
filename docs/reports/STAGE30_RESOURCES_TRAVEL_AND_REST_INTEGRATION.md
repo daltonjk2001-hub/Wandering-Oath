@@ -49,4 +49,14 @@ The complete repository workflow must also re-run all prior suites rather than o
 
 ## 8. Verification
 
-Final PR-head workflow and merge identifiers are recorded after the complete repository verification passes.
+Final pre-merge verification was run against the Stage 30 PR head on 2026-12-02:
+
+- Push workflow: [46979161990](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46979161990) — passed.
+- Pull-request workflow: [46979171988](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46979171988) — passed.
+- Integrated Node suite: **195/195 passed** (includes the Stage 30 campaign integration tests and the full earlier subsystem suites).
+- Stage 20/21 ability regression: **64/64 passed**.
+- Production build: **passed**.
+- Real Chrome PWA smoke: **56/56 passed** in Chrome 158.0.8127.107, including the new Stage 30 inventory/equipment, supply, route/Watch, and rest browser flows.
+- Browser runtime: **0 uncaught errors**.
+
+The tests are deterministic automated campaign simulations and browser checks. They do not constitute human playtesting. PR #6 merge status and merge commit are recorded in the final report update after merge.
