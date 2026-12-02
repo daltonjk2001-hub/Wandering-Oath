@@ -511,6 +511,7 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
     scene: { id: `scene-${campaignId}-1`, number: 1, title: "The Bell at Lantern Quay", location: "Lantern Quay", objective: "Find out why the harbor bell is ringing out of sequence.", pressure: "A crowd is gathering as the tide turns.", status: "ready", startedAt: null, endedAt: null },
     encounter: null,
     travel: { activeLeg: null, supplyLedger: [] },
+    resourceState: { inventories: { [`pc-${campaignId}`]: { ownerId:`pc-${campaignId}`, ownerName:characterName.trim(), items:[], currency:0 } }, expeditionSupplies:{food:0,water:0,fuel:0,medicine:0}, operationLedger:{}, travelProvisionLedger:{}, restLedger:{}, fatigue:{level:"none",cause:null,updatedAt:null} },
     projects: [], relationships: [], factions: [], clocks: [],
     journal: [], domainEvents: [], eventSequence: 0,
     rng: { algorithm: "xorshift32", state: normalizeSeed(seed), drawCount: 0 },

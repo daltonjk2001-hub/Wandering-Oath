@@ -9,6 +9,7 @@ import {
 } from "./combat-injury.mjs";
 import { SKILL_DICE_BY_RANK } from "./dice.mjs";
 import { reduceMagicCommand, activeMagicGuardBonus, advanceMagicRound, advanceMagicScene, endMagicEncounter, addNpcMagicFields } from "./magic-engine.mjs";
+import { initializeResourceState, reduceResourceCommand, resourceCheckModifier, advanceResourceHours, addRestRecoveryAfterTime } from "./resource-engine.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -100,7 +101,7 @@ function resolveAction(state, payload) {
   const injuryModifier = injuryModifierForSkill(character.injuries, skill);
   if (injuryModifier.blocked && !safeText(payload.workaround, 400)) return no("injury-action-restricted", injuryModifier.reason, { skill });
   const baseSkillDice = SKILL_DICE_BY_RANK[skillRank];
-  const adjustedSkillDice = injuryModifier.downgradeOneDie ? skillDiceAfterSeriousInjury(baseSkillDice) : [...baseSkillDice];
+  const adjustedSkillDice = injuryModifier.downgradeOneDie || resourceModifier.downgradeOneDie ? skillDiceAfterSeriousInjury(baseSkillDice) : [...baseSkillDice];
   const magicBenefit = (state.magicState?.actionBenefits??[]).find(row=>row.status==="available"&&row.recipientId===character.id&&row.sceneId===state.scene.id&&row.skill===skill);
   if(magicBenefit)adjustedSkillDice.push(Number(String(magicBenefit.bonusDie).slice(1)));
   const skillDiceOverride = magicBenefit||injuryModifier.downgradeOneDie ? adjustedSkillDice : undefined;
@@ -126,6 +127,7 @@ function resolveAction(state, payload) {
     successes: result.successes, surgePoints: result.surgePoints, dice: result.dice, rolls: result.rolls,
     maximumPossibleSuccesses: result.maximumPossibleSuccesses,
     injuryModifier: injuryModifier.downgradeOneDie ? "one-skill-die-downgraded" : null,
+    resourceModifier: resourceModifier.downgradeOneDie ? structuredClone(resourceModifier) : null,
     workaround: safeText(payload.workaround,400) ? payload.workaround.trim() : null,
     magicBenefit:magicBenefit&&result.possible?{spellId:magicBenefit.spellId,spellName:magicBenefit.spellName,bonusDie:magicBenefit.bonusDie,skill}:null,
   };
@@ -145,6 +147,7 @@ function localDirectorResponse(result, scene) {
 }
 
 function advanceWatch(state, payload) {
+  if(state.travel?.activeLeg?.status==="in-progress") return reduceResourceCommand(state,"advanceTravelWatch",payload);
   if(state.magicState?.pendingCast||state.magicState?.pendingRitualId) return no("pending-spell-must-resolve","Resolve, interrupt, or abandon the pending magical working before advancing world time.");
   if(state.encounter?.active) return no("time-advance-during-encounter","World time cannot advance while structured combat is active.");
   const count = payload.watches ?? 1;
@@ -580,6 +583,39 @@ function applyMedicineRecovery(state,payload) {
   return ok("medicine-recovery-no-progress","No additional Recovery Point gained; today's check is used.",{outcome:result.outcome,recoveryPoints:injury.treatment.recoveryPoints});
 }
 
+function takeRest(state,payload) {
+  if(state.encounter?.active)return no("rest-during-encounter","Rest cannot begin during structured combat.");
+  if(state.magicState?.pendingCast||state.magicState?.pendingRitualId)return no("pending-spell-must-resolve","Resolve, interrupt, or abandon pending magic before resting.");
+  const restId=payload.restId??payload.operationId;
+  if(!safeText(restId,160))return no("rest-id-required","A stable Rest ID is required so this rest cannot be applied twice.");
+  const resources=initializeResourceState(state);
+  if(resources.restLedger[restId])return no("rest-already-recorded","This rest operation has already been committed.");
+  const hours=payload.hours;
+  if(![1,8,24].includes(hours))return no("invalid-rest-duration","Choose a one-hour Short Rest, eight-hour Long Rest, or twenty-four-hour Recovery Day.");
+  if(payload.safe!==true||payload.uninterrupted!==true)return no("safe-uninterrupted-rest-required","This recovery requires safe, uninterrupted rest.");
+  const dayAtStart=state.worldTime.day,foodSource=payload.foodSource??"settlement";
+  if(hours>=8&&!["carried","settlement","none"].includes(foodSource))return no("invalid-rest-provision-source","Choose carried, settlement, or no provisions.");
+  if(hours>=8&&foodSource==="carried"){
+    const count=state.travel?.activeLeg&&["in-progress","paused"].includes(state.travel.activeLeg.status)?state.travel.activeLeg.travelerCount:1;
+    if(resources.expeditionSupplies.food<count||resources.expeditionSupplies.water<count)return no("rest-provisions-insufficient","A carried-provision Long Rest requires one food and one water per traveler.");
+    resources.expeditionSupplies.food-=count;resources.expeditionSupplies.water-=count;
+  }
+  const magicResult=reduceMagicCommand(state,"recoverStrain",{casterId:state.activeCharacter.id,hours:Math.min(hours,8),quiet:true,uninterrupted:true,safeLongRest:hours>=8});
+  if(!magicResult.allowed)return magicResult;
+  const extraHours=hours-8,extraTime=extraHours>0?advanceResourceHours(state,extraHours):null;
+  const adequatelyProvisioned=hours<8||foodSource!=="none";
+  const injuryRecovery=hours>=8&&payload.basicCare===true&&adequatelyProvisioned?addRestRecoveryAfterTime(state,dayAtStart):[];
+  const fatigue=resources.fatigue;let fatigueCleared=false;
+  if(adequatelyProvisioned&&((fatigue.level==="fatigued"&&hours>=8)||(fatigue.level==="exhausted"&&hours>=24))){
+    fatigue.level="none";fatigue.cause=null;fatigue.updatedAt=new Date().toISOString();fatigueCleared=true;
+  }
+  const row={restId,hours,dayAtStart,foodSource,adequatelyProvisioned,basicCare:payload.basicCare===true,strainAfter:state.activeCharacter.strain,injuryRecovery,fatigueLevel:fatigue.level,fatigueCleared,worldTime:structuredClone(state.worldTime)};
+  resources.restLedger[restId]={...row,recordedAt:new Date().toISOString()};
+  pushEvent(state,"RestCompleted",hours+" hours of safe rest completed.",{...row,extraTime});
+  appendJournal(state,"system",hours+" hours of safe rest completed. Strain: "+state.activeCharacter.strain+"; injury recovery entries: "+injuryRecovery.length+"; fatigue "+(fatigueCleared?"cleared":"unchanged")+".",row);
+  return ok("rest-completed","Rest and recovery committed through campaign time.",row);
+}
+
 function createOpening(state, payload) {
   if (!state.encounter?.active) return no("no-active-encounter", "A clear opening can only be recorded during an active encounter.");
   const priorAction = state.abilityState.lastResolvedPcAction;
@@ -615,6 +651,7 @@ function prepareTravelLeg(state, payload) {
 
 export function reduceCampaignCommand(state, command) {
   const payload = command.payload ?? {};
+  initializeResourceState(state);
   switch (command.type) {
     case "initializeCampaign":
       if (state.initialized) return no("campaign-already-initialized", "Campaign initialization has already been recorded.");
@@ -654,7 +691,10 @@ export function reduceCampaignCommand(state, command) {
     case "applyMedicineRecovery": return applyMedicineRecovery(state, payload);
     case "createOpening": return createOpening(state, payload);
     case "endEncounter": return endEncounter(state);
-    case "prepareTravelLeg": return prepareTravelLeg(state, payload);
+    case "prepareTravelLeg": case "startTravelLeg": case "advanceTravelWatch": case "resolveTravelCheck": case "recordTravelHazard": case "resolveTravelComplication": case "interruptTravel": case "resumeTravel": case "completeTravelLeg":
+    case "addInventoryItem": case "consumeInventoryItem": case "adjustCurrency": case "adjustExpeditionSupply":
+      return reduceResourceCommand(state,command.type,payload);
+    case "takeRest": return takeRest(state,payload);
     case "markMilestone":
       if (payload.confirmed !== true) return no("milestone-confirmation-required", "A major milestone must be explicitly confirmed in the fiction.");
       state.activeCharacter.majorCampaignMilestone = true;
