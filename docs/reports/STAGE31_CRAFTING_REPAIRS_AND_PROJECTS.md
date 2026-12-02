@@ -1,7 +1,8 @@
 # Stage 31 — Crafting, Repairs, Materials, and Projects
 
-**Status:** Final implementation and integrated verification completed on the Stage 31 PR head; merge status and commit are recorded after merge.  
-**Pull request:** [#7 — Stage 31 — Crafting, Repairs, Materials, and Projects](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/7)
+**Status:** COMPLETE — PR #7 merged into `main` on 2026-12-02.  
+**Pull request:** [#7 — Stage 31 — Crafting, Repairs, Materials, and Projects](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/7)  
+**Merge commit:** `8db81d4e7878f358e7f1aa33cd124da25eaef251`.
 
 ## 1. System authority
 
@@ -68,8 +69,8 @@ The complete repository workflow reran the previous subsystem suites: core mixed
 
 Final exact-head verification on 2026-12-02:
 
-- Push workflow: [46995596091](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46995596091) — passed.
-- Pull-request workflow: [46995606209](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46995606209) — passed on the same head.
+- Push workflow: [46995985806](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46995985806) — passed on the final report-bearing PR head.
+- Pull-request workflow: [46995995625](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46995995625) — passed on the same final PR head.
 - Integrated Node suite: **202/202 passed** (all existing subsystem suites plus Stage 31).
 - Stage 20/21 executable ability regressions: **64/64 passed**.
 - Production build: **passed**.
@@ -77,4 +78,4 @@ Final exact-head verification on 2026-12-02:
 - Chrome: **158.0.8127.107**.
 - Uncaught browser runtime errors: **0**.
 
-Automated deterministic campaign simulations and browser checks do not constitute human playtesting.
+PR #7 was squash-merged as `8db81d4e7878f358e7f1aa33cd124da25eaef251`. Automated deterministic campaign simulations and browser checks do not constitute human playtesting.
