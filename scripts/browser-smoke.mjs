@@ -500,6 +500,49 @@ async function main() {
     const reloadedMagic=(await readCampaignRecords(devtools))[0].state;
     assert(reloadedMagic.activeCharacter.knownSpells.includes('measured_insight')&&reloadedMagic.magicState.actionBenefits.some(row=>row.spellId==='measured_insight'&&row.status==='consumed'), "Stage 28 utility spellbook and consumed benefit survive campaign reload");
 
+    // Stage 30 resource, inventory, travel, and rest UI integration.
+    assert(await devtools.evaluate(`document.querySelectorAll('.resource-panel').length===4`), "Stage 30 inventory, supplies, travel, and rest panels render in the solo campaign UI");
+    const stage30Before=(await readCampaignRecords(devtools))[0].state;
+    const stage30ElapsedBefore=stage30Before.worldTime.elapsedHours;
+    const stage30ChapterId=stage30Before.chapter.id;
+    const stage30StrainBefore=stage30Before.activeCharacter.strain;
+    await devtools.evaluate(`(()=>{const form=document.querySelector('#inventory-add-form');form.closest('details').open=true;form.elements.name.value='Browser Field Kit';form.elements.category.value='tool';form.elements.bulk.value='1';form.elements.quantity.value='1';form.elements.quality.value='Fine';form.elements.description.value='A compact tool kit for the browser verification.';form.elements.equipped.checked=true;form.requestSubmit()})()`);
+    await devtools.waitFor(`document.querySelector('.resource-panel')?.innerText.includes('Browser Field Kit')`, "Stage 30 inventory item render");
+    let stage30State=(await readCampaignRecords(devtools))[0].state;
+    let fieldKit=stage30State.resourceState.inventories[stage30State.activeCharacter.id].items.find(item=>item.name==='Browser Field Kit');
+    assert(fieldKit?.bulk===1&&fieldKit.quantity===1&&fieldKit.equipped===true, "Stage 30 inventory item, quality, Bulk, and equipped state persist through the browser UI");
+    await devtools.evaluate(`document.querySelector('[data-equip-item="${fieldKit.id}"]')?.click()`);
+    await devtools.waitFor(`document.querySelector('[data-equip-item="${fieldKit.id}"]')?.dataset.equipped==='false'`, "Stage 30 equipment toggle");
+    stage30State=(await readCampaignRecords(devtools))[0].state;
+    fieldKit=stage30State.resourceState.inventories[stage30State.activeCharacter.id].items.find(item=>item.name==='Browser Field Kit');
+    assert(fieldKit?.equipped===false, "Stage 30 equip/unequip command persists equipment changes");
+    await devtools.evaluate(`(()=>{const form=document.querySelector('#currency-form');form.elements.delta.value='25';form.elements.reason.value='Browser test reward';form.requestSubmit()})()`);
+    await devtools.waitFor(`document.querySelector('.resource-summary')?.innerText.includes('25 currency')`, "Stage 30 currency transaction");
+    stage30State=(await readCampaignRecords(devtools))[0].state;
+    assert(stage30State.resourceState.inventories[stage30State.activeCharacter.id].currency===25, "Stage 30 currency ledger records the browser transaction");
+    for (const supplyType of ['food','water']) {
+      await devtools.evaluate(`(()=>{const form=document.querySelector('#supply-adjust-form');form.elements.supplyType.value='${supplyType}';form.elements.delta.value='5';form.requestSubmit()})()`);
+      await devtools.waitFor(`document.querySelectorAll('.resource-supplies strong')[${supplyType==='food'?0:1}]?.innerText==='5'`, "Stage 30 " + supplyType + " stock");
+    }
+    stage30State=(await readCampaignRecords(devtools))[0].state;
+    assert(stage30State.resourceState.expeditionSupplies.food===5&&stage30State.resourceState.expeditionSupplies.water===5, "Stage 30 food and water stock is stored independently in campaign state");
+    await devtools.evaluate(`(()=>{const form=document.querySelector('#travel-prepare-form');form.closest('details').open=true;form.elements.origin.value='Lantern Quay';form.elements.destination.value='Mossbridge';form.elements.estimatedWatches.value='1';form.elements.dailySupplyMultiplier.value='1';form.elements.terrain.value='Woodland track';form.elements.weather.value='Rain';form.elements.pace.value='normal';form.requestSubmit()})()`);
+    await devtools.waitFor(`!!document.querySelector('#start-travel')`, "Stage 30 route preparation");
+    await devtools.evaluate(`document.querySelector('#start-travel').click()`);
+    await devtools.waitFor(`document.querySelector('#advance-travel-watch')&&document.body.innerText.includes('in-progress')`, "Stage 30 route departure");
+    await devtools.evaluate(`document.querySelector('#advance-travel-watch').click()`);
+    for(let attempt=0;attempt<80;attempt++){stage30State=(await readCampaignRecords(devtools))[0].state;if(stage30State.travel.activeLeg?.status==='arrived')break;await new Promise(resolve=>setTimeout(resolve,50));}
+    assert(stage30State.travel.activeLeg?.status==='arrived', "Stage 30 four-hour Travel Watch command commits its arrival state");
+    assert(stage30State.worldTime.elapsedHours===stage30ElapsedBefore+4&&stage30State.travel.activeLeg.watchLog.length===1, "Stage 30 route progress and four-hour world-time advance commit together");
+    assert(stage30State.resourceState.expeditionSupplies.food===4&&stage30State.resourceState.expeditionSupplies.water===4, "Stage 30 daily food and water provisions are consumed once during the route Watch");
+    await devtools.evaluate(`(()=>{const form=document.querySelector('#take-rest-form');form.elements.hours.value='1';form.elements.foodSource.value='settlement';form.elements.safe.checked=true;form.elements.uninterrupted.checked=true;form.elements.basicCare.checked=true;form.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){stage30State=(await readCampaignRecords(devtools))[0].state;if(Object.values(stage30State.resourceState.restLedger??{}).some(row=>row.hours===1))break;await new Promise(resolve=>setTimeout(resolve,50));}
+    assert(Object.values(stage30State.resourceState.restLedger??{}).some(row=>row.hours===1), "Stage 30 one-hour Short Rest is committed to the persistent rest ledger");
+    assert(stage30State.worldTime.elapsedHours===stage30ElapsedBefore+5, "Stage 30 one-hour Short Rest advances actual campaign time");
+    assert(stage30State.activeCharacter.strain===Math.max(0,stage30StrainBefore-1), "Stage 30 Short Rest recovers one point of Strain through the existing magic engine");
+    assert(stage30State.chapter.id===stage30ChapterId&&stage30State.party.length===0, "Stage 30 rest does not fabricate a chapter boundary or add a second PC");
+    assert(stage30State.resourceState.expeditionSupplies.food===4&&stage30State.resourceState.expeditionSupplies.water===4, "Stage 30 Short Rest does not charge Long Rest provisions");
+
     const swRegistration = await devtools.evaluate(`(async()=>{
       const reg=await navigator.serviceWorker.ready;
       return {controlled:!!navigator.serviceWorker.controller,active:reg.active?.state??null};
@@ -526,7 +569,7 @@ async function main() {
     await devtools.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
 
     assert(browserErrors.length === 0, `Browser runtime has no uncaught errors (${browserErrors.length})`);
-    console.log(`Stage 23–28 browser smoke: ${checks.length}/${checks.length} PASS`);
+    console.log(`Stage 23–30 browser smoke: ${checks.length}/${checks.length} PASS`);
     for (const check of checks) console.log(`PASS ${check}`);
     console.log(`Browser: ${browserVersion.Browser}`);
   } finally {

@@ -1,4 +1,5 @@
 import { resolvePoolCheck, buildPool, SKILL_DICE_BY_RANK } from "./dice.mjs";
+import { advanceResourceHours } from "./resource-engine.mjs";
 import { beginSoloRitual, recordCompletedRitualStage, beginNextRitualStage, protectRitualCheckpoint, applyRitualInterruption, endRitualInstance } from "../../abilities/src/ability-engine.mjs";
 import {
   findCombatant, createInjuryRecord, injuryModifierForSkill,
@@ -785,11 +786,8 @@ function recoverStrain(state,payload) {
   if(caster.incapacitated===true)return no("incapacitated-caster-rest","An incapacitated caster must first receive appropriate care.");
   const before=caster.strain??0,cleared=hours>=8&&payload.safeLongRest===true;
   caster.strain=cleared?0:Math.max(0,before-hours);caster.strainCapacity=strainCapacityForResolve(caster.attributes.Resolve);
-  const from=structuredClone(state.worldTime);
-  state.worldTime.elapsedHours+=hours;state.worldTime.hour+=hours;
-  while(state.worldTime.hour>=24){state.worldTime.hour-=24;state.worldTime.day+=1;}
-  state.worldTime.watch=Math.floor(state.worldTime.hour/4)+1;syncActor(state,caster.id);
-  event(state,"StrainRecovered",caster.name+" recovers "+(before-caster.strain)+" Strain over "+hours+" quiet hour(s).",{casterId:caster.id,before,after:caster.strain,hours,cleared,from,to:state.worldTime});
+  const time=advanceResourceHours(state,hours);syncActor(state,caster.id);
+  event(state,"StrainRecovered",caster.name+" recovers "+(before-caster.strain)+" Strain over "+hours+" quiet hour(s).",{casterId:caster.id,before,after:caster.strain,hours,cleared,from:time.from,to:time.to});
   journal(state,"system",cleared?caster.name+" completes a safe long rest; Strain is fully cleared.":caster.name+" recovers "+(before-caster.strain)+" Strain after "+hours+" quiet hour(s).");
   return ok("strain-recovered",cleared?"Safe long rest clears all Strain.":(before-caster.strain)+" Strain recovered.",{strain:caster.strain,strainCapacity:caster.strainCapacity,worldTime:state.worldTime});
 }
