@@ -610,7 +610,7 @@ function takeRest(state,payload) {
   }
   const extraHours=hours-8,extraTime=extraHours>0?advanceResourceHours(state,extraHours):null;
   const adequatelyProvisioned=hours<8||foodSource!=="none";
-  const injuryRecovery=hours>=8&&payload.basicCare===true&&adequatelyProvisioned?addRestRecoveryAfterTime(state,dayAtStart):[];
+  const injuryRecovery=hours>=8&&payload.basicCare===true&&adequatelyProvisioned?addRestRecoveryAfterTime(state,state.worldTime.day):[];
   if(injuryRecovery.some(row=>row.healed))syncPcIncapacitation(state);
   const fatigue=resources.fatigue;let fatigueCleared=false;
   if(adequatelyProvisioned&&((fatigue.level==="fatigued"&&hours>=8)||(fatigue.level==="exhausted"&&hours>=24))){
