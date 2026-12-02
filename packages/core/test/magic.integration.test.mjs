@@ -386,19 +386,13 @@ test("Resolve advancement recalculates persistent Strain Capacity without changi
 
 test("Active magical Defense applies Serious injury downgrade and a magical ward bonus",async()=>{
   const injury=createInjuryRecord({id:"defense-arm-injury",harm:2,bodyArea:"arm",cause:"A cracked shield",affectedSkills:["Defense"],day:1});
-  let seed=1,matched=false;
-  for(;seed<200000;seed++) {
-    const initiativePool=[5,6];
-    const init=resolvePoolCheck({attributeRank:2,skillRank:0,targetSuccesses:1,rngState:seed});
-    const cast=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:1,rngState:init.rngState});
-    if(cast.successes>=1){matched=true;break;}
-  }
-  assert.equal(matched,true);
+  const seed=successSeed(5,6,1);
   const {campaignId,service,pcId}=await newMagicCampaign({seed,resolve:2,defense:3,injuries:[injury]});
   await service.dispatch(campaignId,"learnSpell",{spellId:"aegis_ward",acquisition:"The PC learned a simple personal ward."});
   const ward=await service.dispatch(campaignId,"beginSpellCast",{spellId:"aegis_ward",targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The ward may blunt an incoming spell."});
   assert.equal(ward.allowed,true);
-  await service.dispatch(campaignId,"resolveSpellCast",{castId:ward.castId});
+  const wardResolved=await service.dispatch(campaignId,"resolveSpellCast",{castId:ward.castId});
+  assert.equal(wardResolved.code,"spell-cast-resolved");
   const npc=await service.dispatch(campaignId,"addNpc",{name:"Ash Adept",capable:true,knownSpells:["ember_bolt"],combat:{rangeFromPc:"Near",passiveGuard:0,attributes:{Might:2,Agility:2,Endurance:2,Intellect:5,Awareness:1,Presence:1,Resolve:2},skills:{Spellcasting:6,Defense:0}}});
   const npcId=npc.npc.id;
   await service.dispatch(campaignId,"startEncounter",{});
