@@ -66,6 +66,14 @@ export function normalizeSpellDefinition(input) {
   if (!input.effect || typeof input.effect !== "object" || Array.isArray(input.effect)) throw new TypeError("Spell effect must be an explicitly bounded effect object.");
   const effect = structuredClone(input.effect);
   const effectType = effect.type;
+  const allowedEffectKeys = {
+    damage:["type","impact","damageType","description"],
+    ward:["type","guardBonus","description"],
+    healing:["type","mode","recoveryPoints","description"],
+    counter:["type","description"],
+    utility:["type","description"],
+  };
+  if(allowedEffectKeys[effectType] && Object.keys(effect).some(key=>!allowedEffectKeys[effectType].includes(key)))throw new RangeError("The spell effect contains fields that are not implemented for its effect type.");
   if (!["damage","ward","healing","counter","utility"].includes(effectType)) throw new RangeError("Spell effect type must be damage, ward, healing, counter, or utility.");
   if (effectType === "damage" && (!Number.isInteger(effect.impact) || effect.impact < 1 || effect.impact > 3 || (effect.damageType??"magical") !== "magical")) throw new RangeError("Magical damage must define Impact 1–3 and damageType magical.");
   if (effectType === "ward" && (!Number.isInteger(effect.guardBonus) || effect.guardBonus < 1 || effect.guardBonus > 2)) throw new RangeError("Ward Guard bonus must be 1–2.");
@@ -73,6 +81,7 @@ export function normalizeSpellDefinition(input) {
   if (effectType === "counter" && actionTime !== "reaction") throw new RangeError("Counter-magic must use a Reaction.");
   if (effectType !== "counter" && actionTime === "reaction") throw new RangeError("Only counter-magic may currently be authored as a Reaction spell.");
   if (effectType === "counter" && targetRule !== "enemy") throw new RangeError("Counter-magic must target a hostile caster.");
+  if(effectType==="utility"&&input.duration?.type!=="instant")throw new RangeError("The current utility effect slice is instantaneous; persistent utility effects need a dedicated effect handler.");
   if (!input.duration || typeof input.duration !== "object" || Array.isArray(input.duration)) throw new TypeError("Spell duration must be explicitly defined.");
   const duration = structuredClone(input.duration);
   if (duration.type === "rounds") {
@@ -91,6 +100,7 @@ export function normalizeSpellDefinition(input) {
   if (!Array.isArray(input.rangeBands)) throw new TypeError("Spell rangeBands must be an explicit array.");
   const rangeBands = [...new Set(input.rangeBands)];
   if (rangeBands.some(value => !RANGE_BANDS.includes(value)) || rangeBands.length === 0) throw new RangeError("Spell must define one or more valid range bands.");
+  if(input.area!=null&&input.area!=="")throw new RangeError("Area-targeted spells are outside the current single-target Stage 26 implementation; define a single target instead.");
   if (typeof input.counterable !== "boolean") throw new TypeError("Spell counterable must be explicitly true or false.");
   const requiredSuccesses = input.requiredSuccesses ?? SPELL_GRADES[grade].successes;
   if (!Number.isInteger(requiredSuccesses) || requiredSuccesses < SPELL_GRADES[grade].successes || requiredSuccesses > 6) throw new RangeError("Required successes must be at least the grade target and no more than 6.");
@@ -102,6 +112,7 @@ export function normalizeSpellDefinition(input) {
   if (surgeOptions.includes("extendDuration") && (effectType !== "ward" || duration.type !== "rounds")) throw new RangeError("extendDuration requires a fixed-round ward spell.");
   let partialEffect = input.partialEffect == null ? null : structuredClone(input.partialEffect);
   if (partialEffect) {
+    if(actionTime==="ritual")throw new RangeError("Ritual stages do not yet support a partial spell effect; use a bounded full ritual effect.");
     if (effectType === "damage" && (partialEffect.type !== "damage" || !Number.isInteger(partialEffect.impact) || partialEffect.impact < 1 || partialEffect.impact >= effect.impact)) throw new RangeError("A partial damage result must define lower Impact than the full spell.");
     else if (effectType === "ward" && (partialEffect.type !== "ward" || !Number.isInteger(partialEffect.guardBonus) || partialEffect.guardBonus < 1 || partialEffect.guardBonus > effect.guardBonus)) throw new RangeError("A partial ward result must define a bounded Guard bonus no greater than the full effect.");
     else if (effectType === "healing" && (partialEffect.type !== "healing" || partialEffect.mode !== "recovery" || !Number.isInteger(partialEffect.recoveryPoints) || partialEffect.recoveryPoints < 1 || partialEffect.recoveryPoints > effect.recoveryPoints)) throw new RangeError("A partial healing result must define fewer or equal Recovery Points.");
