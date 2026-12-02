@@ -465,7 +465,7 @@ test("A non-qualifying ritual interruption does not close an open checkpoint win
   await service.dispatch(campaignId,"completeSpellRitualStage",{ritualId:begun.ritualId});
   const before=await load(service,campaignId);
   const interrupted=await service.dispatch(campaignId,"interruptSpellRitual",{ritualId:begun.ritualId,severity:"minor",tag:"noise",cause:"A distant shout breaks concentration."});
-  assert.equal(interrupted.code,"spell-ritual-interrupted");
+  assert.equal(interrupted.code,"spell-ritual-nonqualifying-interruption");
   const after=await load(service,campaignId);
   assert.equal(after.abilityState.ritualInstances[begun.ritualId].checkpointWindowOpen,true);
   assert.deepEqual(after.abilityState.ritualInstances[begun.ritualId].stageProgress,before.abilityState.ritualInstances[begun.ritualId].stageProgress);
