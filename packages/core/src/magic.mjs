@@ -59,34 +59,53 @@ export function normalizeSpellDefinition(input) {
   const id = textOk(input.id,64) ? input.id.trim().toLowerCase().replace(/[^a-z0-9_-]/g,"_") : "";
   if (!id) throw new TypeError("Spell ID must contain 1–64 safe characters.");
   if (!textOk(input.name,80)) throw new TypeError("Spell name is required (maximum 80 characters).");
-  const actionTime = input.actionTime ?? "main";
-  if (!["main","reaction","ritual"].includes(actionTime)) throw new RangeError("Spell actionTime must be main, reaction, or ritual.");
-  const targetRule = input.targetRule ?? "self";
-  if (!["enemy","self","ally","selfOrAlly","injury","any"].includes(targetRule)) throw new RangeError("Spell targetRule is not supported.");
-  const effect = structuredClone(input.effect ?? {});
+  if (!["main","reaction","ritual"].includes(input.actionTime)) throw new RangeError("Spell actionTime must be explicitly main, reaction, or ritual.");
+  const actionTime = input.actionTime;
+  if (!["enemy","self","ally","selfOrAlly","injury","any"].includes(input.targetRule)) throw new RangeError("Spell targetRule must be explicitly defined.");
+  const targetRule = input.targetRule;
+  if (!input.effect || typeof input.effect !== "object" || Array.isArray(input.effect)) throw new TypeError("Spell effect must be an explicitly bounded effect object.");
+  const effect = structuredClone(input.effect);
   const effectType = effect.type;
   if (!["damage","ward","healing","counter","utility"].includes(effectType)) throw new RangeError("Spell effect type must be damage, ward, healing, counter, or utility.");
-  if (effectType === "damage" && (!Number.isInteger(effect.impact) || effect.impact < 1 || effect.impact > 3)) throw new RangeError("Magical damage Impact must be 1–3.");
+  if (effectType === "damage" && (!Number.isInteger(effect.impact) || effect.impact < 1 || effect.impact > 3 || (effect.damageType??"magical") !== "magical")) throw new RangeError("Magical damage must define Impact 1–3 and damageType magical.");
   if (effectType === "ward" && (!Number.isInteger(effect.guardBonus) || effect.guardBonus < 1 || effect.guardBonus > 2)) throw new RangeError("Ward Guard bonus must be 1–2.");
   if (effectType === "healing" && (effect.mode !== "recovery" || !Number.isInteger(effect.recoveryPoints) || effect.recoveryPoints < 1 || effect.recoveryPoints > 2)) throw new RangeError("Healing currently supports only a defined 1–2 point recovery effect.");
   if (effectType === "counter" && actionTime !== "reaction") throw new RangeError("Counter-magic must use a Reaction.");
   if (effectType !== "counter" && actionTime === "reaction") throw new RangeError("Only counter-magic may currently be authored as a Reaction spell.");
-  const duration = structuredClone(input.duration ?? {type:"instant"});
+  if (effectType === "counter" && targetRule !== "enemy") throw new RangeError("Counter-magic must target a hostile caster.");
+  if (!input.duration || typeof input.duration !== "object" || Array.isArray(input.duration)) throw new TypeError("Spell duration must be explicitly defined.");
+  const duration = structuredClone(input.duration);
   if (duration.type === "rounds") {
     if (!Number.isInteger(duration.rounds) || duration.rounds < 1 || duration.rounds > 10) throw new RangeError("Round duration must be 1–10 rounds.");
   } else if (duration.type !== "instant" && duration.type !== "scene") {
     throw new RangeError("Duration must be instant, scene, or a fixed number of rounds.");
   }
-  const concentration = input.concentration === true;
+  if (typeof input.concentration !== "boolean") throw new TypeError("Spell concentration must be explicitly true or false.");
+  const concentration = input.concentration;
   if (concentration && (effectType !== "ward" || duration.type !== "rounds")) throw new RangeError("Concentration currently applies to fixed-duration ward spells only.");
-  const components = [...new Set(Array.isArray(input.components) ? input.components : [])];
+  if (!Array.isArray(input.components)) throw new TypeError("Spell components must be an explicit array (use [] when none are required).");
+  const components = [...new Set(input.components)];
   if (components.some(value => !SPELL_COMPONENTS.includes(value))) throw new RangeError("Spell contains an unsupported component tag.");
-  const rangeBands = [...new Set(Array.isArray(input.rangeBands) ? input.rangeBands : [])];
+  if (!Array.isArray(input.rangeBands)) throw new TypeError("Spell rangeBands must be an explicit array.");
+  const rangeBands = [...new Set(input.rangeBands)];
   if (rangeBands.some(value => !RANGE_BANDS.includes(value)) || rangeBands.length === 0) throw new RangeError("Spell must define one or more valid range bands.");
+  if (typeof input.counterable !== "boolean") throw new TypeError("Spell counterable must be explicitly true or false.");
   const requiredSuccesses = input.requiredSuccesses ?? SPELL_GRADES[grade].successes;
   if (!Number.isInteger(requiredSuccesses) || requiredSuccesses < SPELL_GRADES[grade].successes || requiredSuccesses > 6) throw new RangeError("Required successes must be at least the grade target and no more than 6.");
   const strainCost = input.strainCost ?? SPELL_GRADES[grade].strain;
-  if (!Number.isInteger(strainCost) || strainCost < 1 || strainCost > 10) throw new RangeError("Strain cost must be at least the grade cost and no more than 10.");
+  if (!Number.isInteger(strainCost) || strainCost < 1 || strainCost > 10) throw new RangeError("Strain cost must be 1–10.");
+  const surgeOptions = [...new Set(Array.isArray(input.surgeOptions) ? input.surgeOptions : [])];
+  if (surgeOptions.some(value => !SPELL_SURGE_OPTIONS.includes(value))) throw new RangeError("Spell contains an unsupported Surge option.");
+  if (surgeOptions.includes("increaseImpact") && effectType !== "damage") throw new RangeError("increaseImpact is only valid for a magical damage spell.");
+  if (surgeOptions.includes("extendDuration") && (effectType !== "ward" || duration.type !== "rounds")) throw new RangeError("extendDuration requires a fixed-round ward spell.");
+  let partialEffect = input.partialEffect == null ? null : structuredClone(input.partialEffect);
+  if (partialEffect) {
+    if (effectType === "damage" && (partialEffect.type !== "damage" || !Number.isInteger(partialEffect.impact) || partialEffect.impact < 1 || partialEffect.impact >= effect.impact)) throw new RangeError("A partial damage result must define lower Impact than the full spell.");
+    else if (effectType === "ward" && (partialEffect.type !== "ward" || !Number.isInteger(partialEffect.guardBonus) || partialEffect.guardBonus < 1 || partialEffect.guardBonus > effect.guardBonus)) throw new RangeError("A partial ward result must define a bounded Guard bonus no greater than the full effect.");
+    else if (effectType === "healing" && (partialEffect.type !== "healing" || partialEffect.mode !== "recovery" || !Number.isInteger(partialEffect.recoveryPoints) || partialEffect.recoveryPoints < 1 || partialEffect.recoveryPoints > effect.recoveryPoints)) throw new RangeError("A partial healing result must define fewer or equal Recovery Points.");
+    else if (effectType === "utility" && (partialEffect.type !== "utility" || !textOk(partialEffect.description,500))) throw new RangeError("A partial utility result must define its limited effect.");
+    else if (effectType === "counter") throw new RangeError("Counter-magic cannot define a partial cancellation unless a dedicated counter ability is authored.");
+  }
   const permission = input.permission == null ? null : structuredClone(input.permission);
   if (grade >= 4) {
     if (!permission || !SPELL_PERMISSION_KINDS.includes(permission.kind) || !textOk(permission.details,300)) {
@@ -102,9 +121,9 @@ export function normalizeSpellDefinition(input) {
     area:textOk(input.area,200)?input.area.trim():null,
     effect:{...effect,description:textOk(effect.description,500)?effect.description.trim():"A defined magical effect."},
     duration, strainCost, components, concentration, counterable:input.counterable!==false,
-    surgeOptions, permission,
+    surgeOptions, partialEffect, permission,
     attribute:["Intellect","Presence","Resolve","Awareness"].includes(input.attribute)?input.attribute:"Intellect",
-    partialResult:input.partialResult===true,
+    partialResult:Boolean(partialEffect),
   };
 }
 
