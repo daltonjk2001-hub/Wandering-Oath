@@ -4,15 +4,22 @@ A repository-ready, offline-first, solo-first PWA for the original mixed-dice RP
 
 ## Run locally
 
-Requirements: Node.js 20 or newer. No npm dependencies are required.
+Requirements: Node.js 20 or newer. The application has no runtime npm dependencies.
 
 ```bash
-npm test
-npm run regression
 npm run dev
 ```
 
 Open `http://127.0.0.1:4173`. For phone testing on the same Wi-Fi, run `npm start` and open the host machine's LAN IP on port 4173. Browser IndexedDB is keyed to the origin, so changing host/port may appear as a separate local save location.
+
+For automated verification:
+
+```bash
+npm run verify
+npm run test:browser
+```
+
+The browser test requires Chrome or Chromium. Set `CHROME_PATH` if its executable is not on `PATH`. GitHub Actions installs Chrome and runs both verification commands automatically.
 
 ## Included now
 
@@ -22,7 +29,7 @@ Open `http://127.0.0.1:4173`. For phone testing on the same Wi-Fi, run `npm star
 - Advancement AP awards, Attribute/Skill rank purchases with feature/technique choices at milestone ranks, and ability purchase/prerequisite checks.
 - Stage 21 ability engine as the single shared ability authority.
 - Stage 22 persistence service, IndexedDB campaign store, command receipts/fingerprints, revision checks, durable pending command outbox, and replay on startup.
-- Stage 20's original 64 fixtures and Stage 21/22 regression tests, plus new application-level campaign tests.
+- Stage 20's original 64 fixtures and Stage 21/22 regression tests, plus application-level campaign tests and a real-Chrome browser smoke suite.
 - Design/rules documentation preserved under `docs/rules/`.
 
 ## Commands and persistence
@@ -36,7 +43,8 @@ The campaign state lives locally in browser IndexedDB. It does not yet synchroni
 - The local Director is a bounded rules-aware fallback, not a live LLM. No AI provider key or external provider is connected.
 - Stage 21's executable ability logic is integrated; the full twenty-five-ability catalogue remains partly descriptive. Purchase prerequisites and the four gated Stage 21 purchases are wired, but not every ability has an executable effect.
 - The app currently resolves general mixed-dice checks and the Stage 21 ability slice. Full spell execution, all combat damage/injury rules, full crafting, social/faction simulation, and co-op are not yet end-to-end implemented.
-- Repository: https://github.com/daltonjk2001-hub/Wandering-Oath. The initial source package is being published to this repository; GitHub Actions will expand the bootstrap archive into the browsable project tree and run verification.
+- Campaign saves are local to the current browser origin/profile. Cloud sync, multiplayer transport, server authority, save import/export, backup/restore UX, and schema migration beyond the current version are not implemented.
+- Repository: https://github.com/daltonjk2001-hub/Wandering-Oath. The full source tree is committed to `main`; GitHub Actions verifies each push.
 
 ## Project layout
 
@@ -45,11 +53,15 @@ apps/web/                 PWA interface, assets, manifest, service worker
 packages/core/             canonical campaign state, reducer, command service, dice and progression
 packages/abilities/        Stage 21 executable ability engine and Stage 20 regression fixtures
 packages/persistence/      Stage 22 persistence core, IndexedDB adapter, test file store
-scripts/                   dependency-free development server
+scripts/                   dependency-free development server and browser smoke harness
 docs/architecture/         app architecture and authority boundaries
 docs/rules/                preserved authoritative subsystem and progression documents
+docs/reports/              build, syntax and validation reports
 ```
 
 ## Verification
 
-Run `npm run verify` to execute the full Node test suite and the independent 64-case Stage 20 deterministic regression runner.
+- `npm run verify` runs the integrated Node test suite, the independent 64-case Stage 20/21 deterministic ability regression, and the production build. The latest Stage 23 run passed **109/109 Node tests**, **64/64 ability regression cases**, and the build.
+- `npm run test:browser` runs **24 real-browser assertions** in headless Chrome, covering campaign creation, PC/solo structure, chapter start, a mixed-dice action, IndexedDB persistence, world-time advancement, reopen/hard reload, service-worker control, and offline shell restoration.
+
+See [the Stage 23 validation report](docs/reports/STAGE23_BROWSER_AND_SAVE_VALIDATION.md) and the [successful GitHub Actions run](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46818314101).
