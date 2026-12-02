@@ -482,6 +482,7 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
     ownedAbilities: [template.startingAbilityId],
     purchaseDisclosuresShown: {},
     majorCampaignMilestone: false, strain: 0, strainCapacity: 6, injuries: [],
+    combatProfile: { passiveGuard:1, shieldGuardBonus:0, armorProtection:0, gearDescription:"Unarmored baseline" },
     specializations: structuredClone(template.specializations),
     skillTechniques: structuredClone(template.skillTechniques),
     attributeFeatures: structuredClone(template.attributeFeatures),

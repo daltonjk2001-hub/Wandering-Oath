@@ -4,6 +4,7 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCampaignState } from "../src/campaign-state.mjs";
+import { createInjuryRecord } from "../src/combat-injury.mjs";
 import { RpgCommandService } from "../src/command-service.mjs";
 import { JsonFileCampaignStore } from "../../persistence/test-support/json-file-campaign-store.mjs";
 import { createEligibleSoloRitual } from "../../../packages/abilities/src/ability-engine.mjs";
@@ -249,4 +250,420 @@ test("adding an NPC during an encounter preserves their independent action state
   assert.ok(actor);
   assert.equal(actor.actionAvailable,true);
   assert.equal(loaded.state.party.length,0);
+});
+
+
+async function addCombatNpc(service,campaignId,name="Bandit",combat={}) {
+  const result=await service.dispatch(campaignId,"addNpc",{name,capable:true,combat});
+  assert.equal(result.allowed,true);
+  return result.npc.id;
+}
+
+async function startCombatFor(service,campaignId,npcId) {
+  assert.equal((await service.dispatch(campaignId,"startSession")).allowed,true);
+  const started=await service.dispatch(campaignId,"startEncounter",{});
+  assert.equal(started.allowed,true);
+  const loaded=await service.load(campaignId);
+  assert.ok(loaded.state.encounter.participants.some(row=>row.id===npcId));
+  return loaded;
+}
+
+async function advanceToActor(service,campaignId,actorId,maxTurns=5) {
+  let loaded=await service.load(campaignId);
+  for(let i=0;i<maxTurns&&loaded.state.encounter.activeActorId!==actorId;i++){
+    const result=await service.dispatch(campaignId,"advanceCombatTurn",{});
+    assert.equal(result.allowed,true);
+    loaded=await service.load(campaignId);
+  }
+  assert.equal(loaded.state.encounter.activeActorId,actorId,"requested combatant should become active within the bounded turn order");
+  return loaded;
+}
+
+test("structured initiative includes one PC and only capable present NPCs, preserving the solo roster",async()=>{
+  const {campaignId,service}=await newCampaign("vanguard");
+  const capable=await addCombatNpc(service,campaignId,"Guard",{attributes:{Awareness:4}});
+  await service.dispatch(campaignId,"addNpc",{name:"Bystander",capable:false});
+  await service.dispatch(campaignId,"addNpc",{name:"Absent Guard",capable:true,present:false});
+  const started=await startCombatFor(service,campaignId,capable);
+  const encounter=started.state.encounter;
+  assert.equal(encounter.participants.length,2);
+  assert.deepEqual(new Set(encounter.turnOrder),new Set([started.state.activeCharacter.id,capable]));
+  assert.deepEqual(started.state.party,[]);
+  assert.equal(started.state.npcRoster.length,3);
+  assert.equal(encounter.initiative.length,2);
+  assert.ok(encounter.initiative.every(row=>row.outcome!=="impossible"));
+});
+
+test("PC attack applies opposed hit margin, armor, injury severity, and persists to the NPC record",async()=>{
+  const {campaignId,service}=await newCampaign("vanguard",{seed:1});
+  const npcId=await addCombatNpc(service,campaignId,"Armored Bandit",{passiveGuard:1,armorProtection:1,rangeFromPc:"Engaged"});
+  await startCombatFor(service,campaignId,npcId);
+  await advanceToActor(service,campaignId,(await service.load(campaignId)).state.activeCharacter.id);
+  const attack=await service.dispatch(campaignId,"combatAttack",{
+    targetId:npcId,weapon:{name:"Heavy axe",impact:3,damageType:"physical",range:"melee"},
+    attribute:"Might",skill:"Melee Weapons",stakes:"I risk being struck in return and suffering a serious wound.",
+    bodyArea:"arm",affectedSkills:["Melee Weapons"],
+  });
+  assert.equal(attack.allowed,true);
+  assert.equal(attack.attack.hit,true);
+  assert.equal(attack.attack.margin,2);
+  assert.equal(attack.attack.impactBonus,0);
+  assert.equal(attack.attack.armorProtection,1);
+  assert.equal(attack.attack.harm,2);
+  assert.equal(attack.injury.severity,"Serious");
+  assert.equal(attack.attack.automaticCritical,false,"a Surge must not become an automatic critical hit");
+  assert.equal(attack.attack.surgePointsExpired,attack.attack.attackRoll.surgePoints);
+  const reloaded=await buildService().load(campaignId);
+  const npc=reloaded.state.npcRoster.find(row=>row.id===npcId);
+  assert.equal(npc.injuries[0].id,attack.injury.id);
+  assert.equal(reloaded.state.encounter.combatLog.length,1);
+  assert.equal(reloaded.state.encounter.participants.find(row=>row.id===npcId).actions.mainActionAvailable,true);
+});
+
+test("melee range, one Move, one Quick Interaction, one Main Action, and next-turn refresh are enforced",async()=>{
+  const {campaignId,service}=await newCampaign("vanguard",{seed:1});
+  const npcId=await addCombatNpc(service,campaignId,"Distant Guard",{rangeFromPc:"Close"});
+  await startCombatFor(service,campaignId,npcId);
+  await advanceToActor(service,campaignId,(await service.load(campaignId)).state.activeCharacter.id);
+  const invalid=await service.dispatch(campaignId,"combatAttack",{
+    targetId:npcId,weapon:{name:"Sword",impact:2,damageType:"physical",range:"melee"},
+    attribute:"Might",skill:"Melee Weapons",stakes:"I could be hurt by the guard.",
+  });
+  assert.equal(invalid.allowed,false);
+  assert.equal(invalid.code,"target-out-of-range");
+  const pc=(await service.load(campaignId)).state.activeCharacter;
+  assert.equal((await service.dispatch(campaignId,"moveCombatant",{actorId:pc.id,targetId:npcId,direction:"closer"})).allowed,true);
+  const repeatedMove=await service.dispatch(campaignId,"moveCombatant",{actorId:pc.id,targetId:npcId,direction:"closer"});
+  assert.equal(repeatedMove.allowed,false);
+  assert.equal(repeatedMove.code,"move-already-spent");
+  assert.equal((await service.dispatch(campaignId,"combatQuickInteraction",{actorId:pc.id,description:"Draw my sword"})).allowed,true);
+  const repeatedQuick=await service.dispatch(campaignId,"combatQuickInteraction",{actorId:pc.id,description:"Draw a second sword"});
+  assert.equal(repeatedQuick.allowed,false);
+  assert.equal(repeatedQuick.code,"quick-interaction-spent");
+  assert.equal((await service.dispatch(campaignId,"combatAttack",{
+    targetId:npcId,weapon:{name:"Sword",impact:2,damageType:"physical",range:"melee"},
+    attribute:"Might",skill:"Melee Weapons",stakes:"The guard may wound me if I miss.",
+  })).allowed,true);
+  const spent=(await service.load(campaignId)).state.encounter.participants.find(row=>row.id===pc.id);
+  assert.equal(spent.actions.mainActionAvailable,false);
+  assert.equal(spent.actions.moveAvailable,false);
+  assert.equal(spent.actions.quickInteractionAvailable,false);
+  await service.dispatch(campaignId,"advanceCombatTurn",{});
+  const npcTurn=await service.load(campaignId);
+  assert.equal(npcTurn.state.encounter.activeActorId,npcId);
+  const npcResult=await service.dispatch(campaignId,"resolveNpcTurn",{stakes:"The guard risks injury while pressing the attack.",defenseMode:"passive"});
+  assert.equal(npcResult.allowed,true);
+  const refreshed=await service.load(campaignId);
+  assert.equal(refreshed.state.encounter.activeActorId,pc.id);
+  const pcAgain=refreshed.state.encounter.participants.find(row=>row.id===pc.id);
+  assert.deepEqual(pcAgain.actions,{mainActionAvailable:true,moveAvailable:true,quickInteractionAvailable:true,reactionAvailable:true});
+});
+
+test("active Defense replaces passive Guard and consumes exactly one Reaction",async()=>{
+  const {campaignId,service}=await newCampaign("vanguard",{seed:1});
+  const npcId=await addCombatNpc(service,campaignId,"Shield Guard",{
+    passiveGuard:0,armorProtection:0,rangeFromPc:"Engaged",
+    attributes:{Agility:4},skills:{Defense:3},
+  });
+  await startCombatFor(service,campaignId,npcId);
+  const loaded=await advanceToActor(service,campaignId,(await service.load(campaignId)).state.activeCharacter.id);
+  const attack=await service.dispatch(campaignId,"combatAttack",{
+    targetId:npcId,weapon:{name:"Sword",impact:2,damageType:"physical",range:"melee"},
+    attribute:"Might",skill:"Melee Weapons",defenseMode:"active",defenseAttribute:"Agility",
+    stakes:"A failed strike leaves me open to a counterattack.",
+  });
+  assert.equal(attack.allowed,true);
+  assert.ok(attack.attack.defenseRoll);
+  assert.equal(attack.attack.defenseValue,attack.attack.defenseRoll.successes);
+  assert.ok(attack.attack.defenseValue>0,"active Defense should contribute its rolled defense instead of passive Guard 0");
+  const state=await service.load(campaignId);
+  const defender=state.state.encounter.participants.find(row=>row.id===npcId);
+  assert.equal(defender.actions.reactionAvailable,false);
+  assert.equal(state.state.activeCharacter.id,loaded.state.activeCharacter.id);
+});
+
+test("NPC executes an independent attack on its turn and advances the encounter",async()=>{
+  const {campaignId,service}=await newCampaign("scout",{seed:19});
+  const npcId=await addCombatNpc(service,campaignId,"Executioner",{
+    attributes:{Might:5,Awareness:1},skills:{"Melee Weapons":6},
+    weapon:{name:"Executioner axe",impact:3,damageType:"physical",range:"melee",attribute:"Might",skill:"Melee Weapons"},
+    rangeFromPc:"Engaged",behavior:"aggressive",
+  });
+  await startCombatFor(service,campaignId,npcId);
+  await advanceToActor(service,campaignId,npcId);
+  const result=await service.dispatch(campaignId,"resolveNpcTurn",{
+    stakes:"The axe could cause severe injury or death if the strike lands.",
+    lethalStakesAcknowledged:true,defenseMode:"passive",bodyArea:"torso",
+    affectedSkills:["Athletics","Survival"],deteriorationMechanism:"uncontrolled internal bleeding",
+  });
+  assert.equal(result.allowed,true);
+  assert.equal(result.npcTurnEnded,true);
+  const state=await service.load(campaignId);
+  assert.equal(state.state.encounter.combatLog[0].attackerId,npcId);
+  assert.equal(state.state.encounter.activeActorId,state.state.activeCharacter.id);
+  assert.equal(state.state.party.length,0);
+});
+
+test("Serious injury downgrades one relevant Skill die, while unrelated actions remain unaffected",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"Injury modifier",characterName:"Vanguard",archetype:"vanguard",seed:23});
+  seed.activeCharacter.injuries.push(createInjuryRecord({id:"serious-arm",harm:2,bodyArea:"arm",affectedSkills:["Melee Weapons"],cause:"Blade wound"}));
+  const service=buildService(); await service.createCampaign(seed); await service.dispatch(campaignId,"startSession");
+  const melee=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I swing the sword with my wounded arm.",stakes:"I may lose my grip.",check:{attribute:"Might",skill:"Melee Weapons",difficulty:"easy"},
+  });
+  assert.equal(melee.allowed,true);
+  assert.equal(melee.check.injuryModifier,"one-skill-die-downgraded");
+  assert.deepEqual(melee.check.dice,[8,8,6]);
+  const unrelated=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I inspect the nearby inscription.",stakes:"I may misread the warning.",check:{attribute:"Intellect",skill:"Investigation",difficulty:"easy"},
+  });
+  assert.equal(unrelated.allowed,true);
+  assert.equal(unrelated.check.injuryModifier,null);
+});
+
+test("Critical and Life-Threatening injuries block affected or ordinary actions until a workaround or stabilization",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"Severe injury",characterName:"Vanguard",archetype:"vanguard",seed:2});
+  seed.activeCharacter.injuries.push(createInjuryRecord({id:"critical-leg",harm:3,bodyArea:"leg",affectedSkills:["Athletics"],cause:"Crushed leg"}));
+  const service=buildService(); await service.createCampaign(seed); await service.dispatch(campaignId,"startSession");
+  let current=await service.load(campaignId);
+  const blocked=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I sprint after the thief.",stakes:"I may fall.",check:{attribute:"Agility",skill:"Athletics",difficulty:"easy"},
+  },current.revision);
+  assert.equal(blocked.allowed,false); assert.equal(blocked.code,"injury-action-restricted");
+  current=await service.load(campaignId);
+  const workaround=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I use a crutch and pull myself along the wall.",stakes:"I may lose time.",workaround:"I brace with a staff and keep weight off the injured leg.",check:{attribute:"Agility",skill:"Athletics",difficulty:"easy"},
+  },current.revision);
+  assert.equal(workaround.allowed,true);
+  const lifeId=id();
+  const lifeSeed=createCampaignState({campaignId:lifeId,campaignName:"Life threat",characterName:"Scout",archetype:"scout",seed:2});
+  lifeSeed.activeCharacter.injuries.push(createInjuryRecord({id:"life-threat",harm:4,bodyArea:"torso",affectedSkills:[],cause:"Internal bleeding",deteriorationMechanism:"uncontrolled internal bleeding",lethalStakesAcknowledged:true}));
+  const lifeService=buildService(); await lifeService.createCampaign(lifeSeed); await lifeService.dispatch(lifeId,"startSession");
+  const incapacitated=await lifeService.dispatch(lifeId,"submitPlayerAction",{
+    action:"I attempt to crawl away.",stakes:"I may collapse.",check:{attribute:"Might",skill:"Athletics",difficulty:"easy"},
+  });
+  assert.equal(incapacitated.allowed,false); assert.equal(incapacitated.code,"character-incapacitated");
+});
+
+test("Medicine stabilization requires tools and declared stakes, then records Recovery Points",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"Treatment",characterName:"Medic",archetype:"fieldMedic",seed:7});
+  seed.activeCharacter.injuries.push(createInjuryRecord({id:"serious-cut",harm:2,bodyArea:"arm",affectedSkills:["Crafting"],cause:"Deep cut"}));
+  const service=buildService(); await service.createCampaign(seed);
+  const noTools=await service.dispatch(campaignId,"treatInjury",{injuryId:"serious-cut",toolsAvailable:false,stakes:"The wound may become infected."});
+  assert.equal(noTools.allowed,false); assert.equal(noTools.code,"treatment-tools-required");
+  const treated=await service.dispatch(campaignId,"treatInjury",{injuryId:"serious-cut",toolsAvailable:true,stakes:"The wound may worsen without stabilization.",attribute:"Intellect"});
+  assert.equal(treated.allowed,true);
+  assert.equal(treated.treatment.outcome,"success");
+  const state=await service.load(campaignId);
+  const injury=state.state.activeCharacter.injuries[0];
+  assert.equal(injury.treatment.status,"stable");
+  assert.equal(injury.treatment.recoveryPoints,1);
+});
+
+test("Life-Threatening deterioration advances once per credible interval and reaches a terminal state at three",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"Deterioration",characterName:"Scout",archetype:"scout",seed:4});
+  seed.activeCharacter.injuries.push(createInjuryRecord({id:"bleeding",harm:4,bodyArea:"torso",cause:"Uncontrolled bleeding",deteriorationMechanism:"uncontrolled bleeding",lethalStakesAcknowledged:true}));
+  const service=buildService(); await service.createCampaign(seed);
+  const noDanger=await service.dispatch(campaignId,"advanceInjuryInterval",{injuryId:"bleeding",intervalId:"i0",credibleDanger:false});
+  assert.equal(noDanger.allowed,false); assert.equal(noDanger.code,"credible-danger-required");
+  for(const intervalId of ["i1","i2","i3"]){
+    const result=await service.dispatch(campaignId,"advanceInjuryInterval",{injuryId:"bleeding",intervalId,credibleDanger:true});
+    assert.equal(result.allowed,true);
+    const duplicate=await service.dispatch(campaignId,"advanceInjuryInterval",{injuryId:"bleeding",intervalId,credibleDanger:true});
+    assert.equal(duplicate.allowed,false); assert.equal(duplicate.code,"interval-already-recorded");
+  }
+  const state=await service.load(campaignId);
+  assert.equal(state.state.activeCharacter.injuries[0].deterioration.steps,3);
+  assert.equal(state.state.activeCharacter.injuries[0].deterioration.terminalState,"fatal-risk");
+  assert.equal(state.state.activeCharacter.incapacitated,true);
+});
+
+test("safe rest and additional daily Medicine Recovery Points are each limited to once per injury per day",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"Recovery ledger",characterName:"Medic",archetype:"fieldMedic",seed:7});
+  seed.activeCharacter.injuries.push(createInjuryRecord({id:"fracture",harm:2,bodyArea:"arm",cause:"Fracture"}));
+  const service=buildService(); await service.createCampaign(seed);
+  const earlyMedicine=await service.dispatch(campaignId,"applyMedicineRecovery",{injuryId:"fracture",toolsAvailable:true,attribute:"Intellect"});
+  assert.equal(earlyMedicine.allowed,false); assert.equal(earlyMedicine.code,"rest-recovery-required");
+  const rest=await service.dispatch(campaignId,"applyRestRecovery",{injuryId:"fracture",safeRest:true,basicCare:true});
+  assert.equal(rest.allowed,true); assert.equal(rest.recoveryPoints,1);
+  const duplicateRest=await service.dispatch(campaignId,"applyRestRecovery",{injuryId:"fracture",safeRest:true,basicCare:true});
+  assert.equal(duplicateRest.allowed,false); assert.equal(duplicateRest.code,"rest-recovery-already-used");
+  const medicine=await service.dispatch(campaignId,"applyMedicineRecovery",{injuryId:"fracture",toolsAvailable:true,attribute:"Intellect"});
+  assert.equal(medicine.allowed,true);
+  const duplicateMedicine=await service.dispatch(campaignId,"applyMedicineRecovery",{injuryId:"fracture",toolsAvailable:true,attribute:"Intellect"});
+  assert.equal(duplicateMedicine.allowed,false); assert.equal(duplicateMedicine.code,"medicine-recovery-already-used");
+  const reloaded=await buildService().load(campaignId);
+  assert.equal(reloaded.state.activeCharacter.injuries[0].treatment.recoveryLedger[1].rest,true);
+  assert.equal(reloaded.state.activeCharacter.injuries[0].treatment.recoveryLedger[1].medicine,true);
+});
+
+test("NPC combat helper can stabilize an incapacitated PC without turning into a PC party member",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"Rescue",characterName:"Scout",archetype:"scout",seed:7});
+  seed.activeCharacter.injuries.push(createInjuryRecord({id:"critical-bleed",harm:4,bodyArea:"torso",cause:"Bleeding wound",deteriorationMechanism:"uncontrolled bleeding",lethalStakesAcknowledged:true}));
+  seed.activeCharacter.incapacitated=true;
+  const service=buildService(); await service.createCampaign(seed);
+  const npcId=await addCombatNpc(service,campaignId,"Field Surgeon",{
+    attributes:{Intellect:5,Awareness:5},skills:{Medicine:6},behavior:"defensive",rangeFromPc:"Close",
+  });
+  await service.dispatch(campaignId,"startSession");
+  await service.dispatch(campaignId,"startEncounter");
+  await advanceToActor(service,campaignId,npcId);
+  const treatment=await service.dispatch(campaignId,"treatInjury",{
+    targetId:seed.activeCharacter.id,injuryId:"critical-bleed",toolsAvailable:true,
+    stakes:"The bleeding may cause death without urgent intervention.",attribute:"Intellect",
+    currentIntervalId:"rescue-interval-1",
+  });
+  assert.equal(treatment.allowed,true);
+  const reloaded=await buildService().load(campaignId);
+  assert.equal(reloaded.state.party.length,0);
+  assert.equal(reloaded.state.npcRoster.length,1);
+  assert.equal(reloaded.state.encounter.activeActorId,npcId);
+  assert.equal(reloaded.state.encounter.participants.find(row=>row.id===npcId).actions.mainActionAvailable,false);
+});
+
+test("prepared initiative uses Agility and the approach is persisted on the combatant",async()=>{
+  const {campaignId,service}=await newCampaign("scout",{seed:44});
+  await addCombatNpc(service,campaignId,"Lookout",{initiativeApproach:"aware"});
+  await service.dispatch(campaignId,"startSession");
+  const started=await service.dispatch(campaignId,"startEncounter",{pcInitiativeApproach:"prepared"});
+  assert.equal(started.allowed,true);
+  const loaded=await service.load(campaignId);
+  const pc=loaded.state.encounter.participants.find(row=>row.kind==="pc");
+  const row=loaded.state.encounter.initiative.find(item=>item.participantId===pc.id);
+  assert.equal(pc.initiativeApproach,"prepared");
+  assert.equal(row.attribute,"Agility");
+  assert.equal(loaded.state.encounter.participants.find(row=>row.kind==="npc").initiativeApproach,"aware");
+});
+
+test("mathematically impossible attack spends neither the Main Action nor defender Reaction",async()=>{
+  const {campaignId,service}=await newCampaign("scout",{seed:8});
+  const npcId=await addCombatNpc(service,campaignId,"Immovable Sentinel",{passiveGuard:4,rangeFromPc:"Engaged"});
+  await startCombatFor(service,campaignId,npcId);
+  const loaded=await advanceToActor(service,campaignId,(await service.load(campaignId)).state.activeCharacter.id);
+  const pc=loaded.state.encounter.participants.find(row=>row.kind==="pc");
+  const npc=loaded.state.encounter.participants.find(row=>row.kind==="npc");
+  const rng=loaded.state.rng.state;
+  const result=await service.dispatch(campaignId,"combatAttack",{
+    targetId:npcId,weapon:{name:"Dagger",impact:1,damageType:"physical",range:"melee"},
+    attribute:"Might",skill:"Medicine",defenseMode:"passive",stakes:"An impossible strike leaves the sentinel unharmed.",
+  });
+  assert.equal(result.allowed,false);
+  assert.equal(result.code,"attack-mathematically-impossible");
+  const after=await service.load(campaignId);
+  assert.equal(after.state.encounter.participants.find(row=>row.id===pc.id).actions.mainActionAvailable,true);
+  assert.equal(after.state.encounter.participants.find(row=>row.id===npc.id).actions.reactionAvailable,true);
+  assert.equal(after.state.rng.state,rng);
+});
+
+test("failed treatment under active danger incapacitates an NPC target without throwing",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"NPC rescue test",characterName:"Scout",archetype:"scout",seed:11});
+  const injury=createInjuryRecord({id:"npc-bleedout",harm:4,bodyArea:"torso",cause:"Severe bleeding",deteriorationMechanism:"uncontrolled bleeding",lethalStakesAcknowledged:true});
+  injury.deterioration.steps=2;
+  seed.npcRoster.push({id:"npc-patient",name:"Wounded Scout",role:"NPC",present:true,willing:true,capable:false,injuries:[injury]});
+  const service=buildService();
+  await service.createCampaign(seed);
+  const result=await service.dispatch(campaignId,"treatInjury",{
+    targetId:"npc-patient",injuryId:"npc-bleedout",toolsAvailable:true,
+    stakes:"The patient's bleeding may become fatal without urgent stabilization.",
+    dangerPresent:true,currentIntervalId:"watch-danger-3",
+  });
+  assert.equal(result.allowed,true);
+  assert.equal(result.treatment.treatmentResult,"failed-under-active-danger");
+  const loaded=await buildService().load(campaignId);
+  const patient=loaded.state.npcRoster.find(row=>row.id==="npc-patient");
+  assert.equal(patient.injuries[0].deterioration.steps,3);
+  assert.equal(patient.incapacitated,true);
+});
+
+test("definitive control can close a deterioration cause without claiming it is still dangerous",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"Control the cause",characterName:"Scout",archetype:"scout",seed:14});
+  seed.activeCharacter.injuries.push(createInjuryRecord({id:"bleed",harm:4,bodyArea:"torso",cause:"Arterial wound",deteriorationMechanism:"ongoing arterial bleeding",lethalStakesAcknowledged:true}));
+  const service=buildService(); await service.createCampaign(seed);
+  const result=await service.dispatch(campaignId,"advanceInjuryInterval",{
+    injuryId:"bleed",intervalId:"control-interval-1",credibleDanger:false,definitiveControl:true,
+  });
+  assert.equal(result.allowed,true);
+  const loaded=await service.load(campaignId);
+  const clock=loaded.state.activeCharacter.injuries[0].deterioration;
+  assert.equal(clock.definitivelyControlled,true);
+  assert.equal(clock.active,false);
+  assert.equal(clock.steps,0);
+});
+
+
+test("player freeform checks require the PC Main Action and cannot be declared on an NPC turn",async()=>{
+  const {campaignId,service}=await newCampaign("scout",{seed:1});
+  const npcId=await addCombatNpc(service,campaignId,"Harbor Raider",{rangeFromPc:"Engaged"});
+  await startCombatFor(service,campaignId,npcId);
+  await advanceToActor(service,campaignId,npcId);
+  const npcTurn=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I dart behind the pillar.",stakes:"The raider may catch me before I reach cover.",
+    check:{attribute:"Agility",skill:"Athletics",difficulty:"easy"},
+  });
+  assert.equal(npcTurn.allowed,false);
+  assert.equal(npcTurn.code,"not-player-turn");
+  await advanceToActor(service,campaignId,(await service.load(campaignId)).state.activeCharacter.id);
+  const freeRecord=await service.dispatch(campaignId,"submitPlayerAction",{action:"I shout a warning."});
+  assert.equal(freeRecord.allowed,false);
+  assert.equal(freeRecord.code,"combat-quick-interaction-required");
+  const failedCheck=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I attempt a difficult medical maneuver under pressure.",
+    stakes:"The raider may strike while I work.",
+    check:{attribute:"Might",skill:"Medicine",difficulty:"moderate"},
+  });
+  assert.equal(failedCheck.allowed,true);
+  assert.equal(failedCheck.check.outcome,"failure");
+  const spent=await service.load(campaignId);
+  const pc=spent.state.encounter.participants.find(row=>row.kind==="pc");
+  assert.equal(pc.actions.mainActionAvailable,false);
+  const second=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I try another check immediately.",stakes:"I may be hit.",check:{attribute:"Might",skill:"Medicine",difficulty:"moderate"},
+  });
+  assert.equal(second.allowed,false);
+  assert.equal(second.code,"main-action-spent");
+});
+
+test("impossible in-combat check spends no Main Action and advances no random stream",async()=>{
+  const {campaignId,service}=await newCampaign("scout",{seed:1});
+  const npcId=await addCombatNpc(service,campaignId,"Iron Guard",{rangeFromPc:"Engaged"});
+  await startCombatFor(service,campaignId,npcId);
+  await advanceToActor(service,campaignId,(await service.load(campaignId)).state.activeCharacter.id);
+  const before=await service.load(campaignId);
+  const result=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I try to decipher the guard's perfect stance with brute force.",
+    stakes:"I may lose time and expose myself.",
+    check:{attribute:"Might",skill:"Medicine",difficulty:"legendary"},
+  });
+  assert.equal(result.allowed,true);
+  assert.equal(result.check.outcome,"impossible");
+  const after=await service.load(campaignId);
+  const pc=after.state.encounter.participants.find(row=>row.kind==="pc");
+  assert.equal(pc.actions.mainActionAvailable,true);
+  assert.equal(after.state.rng.state,before.state.rng.state);
+});
+
+test("world time and daily rest/Medicine recovery cannot advance during structured combat",async()=>{
+  const seededId=id();
+  const seeded=createCampaignState({campaignId:seededId,campaignName:"Combat recovery gate",characterName:"Medic",archetype:"fieldMedic",seed:4});
+  seeded.activeCharacter.injuries.push(createInjuryRecord({id:"combat-fracture",harm:2,bodyArea:"arm",cause:"A fracture"}));
+  const seededService=buildService(); await seededService.createCampaign(seeded);
+  const seededNpc=await addCombatNpc(seededService,seededId,"Combatant",{rangeFromPc:"Engaged"});
+  await startCombatFor(seededService,seededId,seededNpc);
+  const time=await seededService.dispatch(seededId,"advanceWatch",{watches:1});
+  assert.equal(time.allowed,false); assert.equal(time.code,"time-advance-during-encounter");
+  const rest=await seededService.dispatch(seededId,"applyRestRecovery",{injuryId:"combat-fracture",safeRest:true,basicCare:true});
+  assert.equal(rest.allowed,false); assert.equal(rest.code,"recovery-outside-combat");
+  const medicine=await seededService.dispatch(seededId,"applyMedicineRecovery",{injuryId:"combat-fracture",toolsAvailable:true});
+  assert.equal(medicine.allowed,false); assert.equal(medicine.code,"recovery-outside-combat");
+  const after=await seededService.load(seededId);
+  assert.equal(after.state.worldTime.elapsedHours,0);
+  assert.equal(after.state.activeCharacter.injuries[0].treatment.recoveryPoints,0);
 });

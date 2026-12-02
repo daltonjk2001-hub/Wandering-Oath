@@ -26,7 +26,7 @@ const DIFFICULTIES = ["easy", "moderate", "difficult", "veryDifficult", "extreme
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const label = value => String(value).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, c => c.toUpperCase());
 const selected = (a, b) => a === b ? "selected" : "";
-const btn = (id, text, cls = "") => `<button id="${id}" class="button ${cls}" ${busy ? "disabled" : ""}>${text}</button>`;
+const btn = (id, text, cls = "", disabled = false) => `<button id="${id}" class="button ${cls}" ${busy || disabled ? "disabled" : ""}>${text}</button>`;
 
 async function refreshCampaignList() {
   try { return await service.listCampaigns(); }
@@ -127,6 +127,74 @@ function renderJournal(entries) {
     <article class="journal-entry ${escapeHtml(item.kind)}"><div class="entry-meta"><span>${escapeHtml(item.kind === "player" ? "YOU" : item.kind === "roll" ? "RULES ENGINE" : item.kind === "director" ? "DIRECTOR" : item.kind.toUpperCase())}</span><time>${escapeHtml(new Date(item.at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}))}</time></div><p>${escapeHtml(item.text)}</p>${item.details?.rolls ? `<div class="dice-row">${item.details.rolls.map(d => `<span class="die ${d.surgePoints ? "surge" : d.successes ? "success" : "failure"}">d${d.sides}<b>${d.face}</b></span>`).join("")}<span class="roll-total">${item.details.successes}/${item.details.targetSuccesses} successes${item.details.surgePoints ? ` · ${item.details.surgePoints} SP` : ""}</span></div>` : ""}</article>`).join("");
 }
 
+
+function renderCombatPanel(state) {
+  const pc=state.activeCharacter;
+  const combat=state.encounter?.active?state.encounter:null;
+  const pcCombat=pc.combatProfile??{};
+  const combatants=combat?.participants??[];
+  const activeActor=combatants.find(item=>item.id===combat?.activeActorId)??null;
+  const npcCombatants=combatants.filter(item=>item.kind==="npc");
+  const targets=npcCombatants.filter(item=>!item.incapacitated);
+  const injuryTargets=[
+    {id:pc.id,name:pc.name,injuries:pc.injuries??[]},
+    ...state.npcRoster.map(npc=>({id:npc.id,name:npc.name,injuries:npc.injuries??[]})),
+  ];
+  const activeInjuries=injuryTargets.flatMap(target=>target.injuries.filter(injury=>injury.status==="active").map(injury=>({...injury,targetId:target.id,targetName:target.name})));
+  const targetOptions=injuryTargets.filter(target=>target.injuries.some(injury=>injury.status==="active"));
+  const injuryOptions=activeInjuries.map(injury=>`<option value="${escapeHtml(injury.id)}" data-target="${escapeHtml(injury.targetId)}">${escapeHtml(injury.targetName)} — ${escapeHtml(injury.severity)} (${escapeHtml(injury.bodyArea)})</option>`).join("");
+  const actorActionSummary=actor=>{
+    if(!actor)return "No active turn";
+    const a=actor.actions??{};
+    return `Main ${a.mainActionAvailable?"ready":"spent"} · Move ${a.moveAvailable?"ready":"spent"} · Quick ${a.quickInteractionAvailable?"ready":"spent"} · Reaction ${a.reactionAvailable?"ready":"spent"}`;
+  };
+  const injuryList=activeInjuries.length?activeInjuries.map(injury=>`<div class="injury-row"><div><strong>${escapeHtml(injury.targetName)} · ${escapeHtml(injury.severity)}</strong><span>${escapeHtml(injury.bodyArea)} · ${injury.treatment.recoveryPoints}/${injury.treatment.requiredRecoveryPoints} Recovery Points · ${escapeHtml(injury.treatment.status)}</span>${injury.deterioration?`<small class="danger-text">Deterioration ${injury.deterioration.steps}/${injury.deterioration.maximumSteps}${injury.deterioration.terminalState?` · ${escapeHtml(injury.deterioration.terminalState)}`:""}</small>`:""}</div><span class="injury-tag">${escapeHtml(injury.status)}</span></div>`).join(""):`<div class="small-muted">No active injuries are recorded.</div>`;
+  const initiativeSetup=!combat?`<label class="initiative-choice">Your initiative approach<select id="pc-initiative-approach"><option value="aware">Aware · Awareness Core Die</option><option value="prepared">Prepared · Agility Core Die</option></select></label>`:"";
+  const actorControls=!combat?`<p class="small-muted">Start structured combat when turn order and action slots matter. NPCs marked combat-capable receive independent initiative and turns; other NPCs remain world actors without automatic combat turns.</p>`:!activeActor?`<p class="small-muted">No active combatant is selected.</p>`:activeActor.kind==="pc"?`
+    <div class="combat-current"><div><span class="eyebrow">YOUR TURN · ROUND ${combat.round}</span><strong>${escapeHtml(activeActor.name)}</strong><small>${escapeHtml(actorActionSummary(activeActor))}</small></div><span class="turn-pill">Player Character</span></div>
+    <form id="pc-attack-form" class="combat-form">
+      <div class="subheading">Attack · Main Action</div>
+      <label>Target<select name="targetId" required>${targets.map(target=>`<option value="${escapeHtml(target.id)}">${escapeHtml(target.name)} · ${escapeHtml(target.rangeFromPc)}</option>`).join("")}</select></label>
+      <div class="form-pair"><label>Weapon<select name="weaponProfile"><option value="light">Light · Impact 1</option><option value="standard" selected>Standard · Impact 2</option><option value="heavy">Heavy · Impact 3</option><option value="bow">Bow · Impact 2 · Ranged</option></select></label><label>Defense<select name="defenseMode"><option value="passive">Passive Guard</option><option value="active">Active Defense (Reaction)</option></select></label></div>
+      <div class="form-pair"><label>Attribute<select name="attribute">${optionList(Object.keys(pc.attributes),"Might")}</select></label><label>Skill<select name="skill">${optionList(Object.keys(pc.skills),"Melee Weapons")}</select></label></div>
+      <div class="form-pair"><label>Body area<select name="bodyArea"><option>torso</option><option>head</option><option>arm</option><option>leg</option><option>hand</option></select></label><label>Defense Attribute<select name="defenseAttribute"><option>Agility</option><option>Might</option></select></label></div>
+      <label>What is at risk?<input name="stakes" required maxlength="600" placeholder="A miss may leave me exposed to a counterattack."></label>
+      <label>Injury tags (comma-separated)<input name="injuryTags" maxlength="160" placeholder="bleeding, impaired grip"></label><label>Affected Skills (comma-separated)<input name="affectedSkills" maxlength="240" placeholder="Melee Weapons, Athletics"></label><label>Possible deterioration cause (only matters for Life-Threatening harm)<input name="deteriorationMechanism" maxlength="160" placeholder="e.g. uncontrolled bleeding"></label>
+      <label class="inline-check"><input type="checkbox" name="lethalStakesAcknowledged"> Explicitly acknowledge possible death</label>
+      <button class="button primary small" ${targets.length?"":"disabled"}>Resolve attack and save</button>
+    </form>
+  `:`
+    <div class="combat-current"><div><span class="eyebrow">NPC TURN · ROUND ${combat.round}</span><strong>${escapeHtml(activeActor.name)}</strong><small>${escapeHtml(actorActionSummary(activeActor))}</small></div><span class="turn-pill">Independent NPC</span></div>
+    <form id="npc-turn-form" class="combat-form">
+      <div class="subheading">Resolve NPC behavior</div>
+      <label>Defense used by the PC<select name="defenseMode"><option value="passive">Passive Guard</option><option value="active">Active Defense (Reaction)</option></select></label>
+      <label>What is at risk for the PC?<input name="stakes" required maxlength="600" placeholder="A hit may cause serious injury."></label>
+      <div class="form-pair"><label>Body area<select name="bodyArea"><option>torso</option><option>head</option><option>arm</option><option>leg</option></select></label><label>Affected skill<input name="affectedSkill" maxlength="40" value="Athletics"></label></div>
+      <label>Deterioration cause (optional)<input name="deteriorationMechanism" maxlength="160" placeholder="e.g. internal bleeding"></label>
+      <label class="inline-check"><input type="checkbox" name="lethalStakesAcknowledged"> Acknowledge possible death</label>
+      <button class="button primary small">Resolve NPC turn</button>
+    </form>
+  `;
+  const movementControls=combat&&activeActor?`
+    <div class="form-pair compact-forms">
+      <form id="combat-move-form" class="combat-form"><div class="subheading">Move</div><label>${activeActor.kind==="pc"?"Reference NPC":"Reference PC"}<select name="targetId">${(activeActor.kind==="pc"?npcCombatants:[{id:pc.id,name:pc.name}]).map(row=>`<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join("")}</select></label><label>Direction<select name="direction"><option value="closer">One range band closer</option><option value="farther">One range band farther</option></select></label><button class="button subtle small">Use Move</button></form>
+      <form id="combat-quick-form" class="combat-form"><div class="subheading">Quick Interaction</div><label>Describe simple interaction<input name="description" required maxlength="240" placeholder="Draw a weapon, open a latch…"></label><button class="button subtle small">Use Quick Interaction</button></form>
+    </div>
+    <div class="combat-footer">${btn("advance-combat-turn","End active turn","subtle")}</div>
+  `:"";
+  const gear=`<details class="combat-details"><summary>Defensive equipment and Guard</summary><form id="combat-profile-form" class="combat-form"><label>Actual armor / shield loadout<input name="gearDescription" required maxlength="160" value="${escapeHtml(pcCombat.gearDescription??"Unarmored")}"></label><div class="form-pair"><label>Passive Guard<select name="passiveGuard">${[0,1,2,3,4].map(n=>`<option value="${n}" ${selected(n,pcCombat.passiveGuard??1)}>${n}</option>`).join("")}</select></label><label>Shield Guard bonus<select name="shieldGuardBonus"><option value="0" ${selected(pcCombat.shieldGuardBonus??0,0)}>0</option><option value="1" ${selected(pcCombat.shieldGuardBonus??0,1)}>+1</option></select></label></div><label>Armor Protection<select name="armorProtection">${[0,1,2].map(n=>`<option value="${n}" ${selected(n,pcCombat.armorProtection??0)}>${n}</option>`).join("")}</select></label><button class="button subtle small">Save defense profile</button></form></details>`;
+  const care=activeInjuries.length?`<details class="combat-details" ${activeInjuries.some(i=>i.severity==="Life-Threatening")?"open":""}><summary>Treatment and recovery</summary>
+    <form id="injury-care-form" class="combat-form"><label>Injury<select name="injuryId">${injuryOptions}</select></label><label>Medical Attribute<select name="attribute"><option>Intellect</option><option>Awareness</option></select></label><label class="inline-check"><input type="checkbox" name="toolsAvailable" checked> Suitable tools / supplies are available</label><label>What is at risk?<input name="stakes" required maxlength="600" value="The injury may worsen without appropriate treatment."></label><label>Current interval identifier (optional but required to advance danger on a failed attempt)<input name="currentIntervalId" maxlength="160" placeholder="e.g. watch-2"></label><label class="inline-check"><input type="checkbox" name="dangerPresent"> A credible deterioration danger remains</label><button class="button primary small">Attempt stabilization</button></form>
+    <form id="injury-interval-form" class="combat-form"><div class="subheading">Life-Threatening interval</div><label>Injury<select name="injuryId">${activeInjuries.filter(i=>i.severity==="Life-Threatening"&&i.deterioration).map(i=>`<option value="${escapeHtml(i.id)}" data-target="${escapeHtml(i.targetId)}">${escapeHtml(i.targetName)} · ${escapeHtml(i.severity)}</option>`).join("")}</select></label><label>Unique interval ID<input name="intervalId" required maxlength="160" placeholder="e.g. watch-3"></label><label class="inline-check"><input type="checkbox" name="credibleDanger" required> The stated cause remains a credible danger</label><label class="inline-check"><input type="checkbox" name="definitiveControl"> The cause is now definitively controlled</label><button class="button subtle small">Resolve interval</button></form>
+    <form id="injury-recovery-form" class="combat-form"><label>Injury<select name="injuryId">${injuryOptions}</select></label><label>Recovery action<select name="recoveryType"><option value="rest">Safe rest + basic care</option><option value="medicine">Additional daily Medicine check</option><option value="minor">Ordinary Minor care</option></select></label><label class="inline-check"><input type="checkbox" name="safeRest" checked> Safe rest (when selected)</label><label class="inline-check"><input type="checkbox" name="basicCare" checked> Basic care (when selected)</label><label class="inline-check"><input type="checkbox" name="toolsAvailable" checked> Medical tools / facility available</label><button class="button subtle small">Apply selected recovery</button></form>
+  </details>`:`<details class="combat-details"><summary>Treatment and recovery</summary><p class="small-muted">There are no active injuries to treat.</p></details>`;
+  return `<section class="side-panel combat-panel"><div class="panel-heading"><h3>Combat and injuries</h3><span>${combat?`Round ${combat.round} · ${combatants.length} combatants`:"Not active"}</span></div>
+    ${combat?`<div class="initiative-list">${combat.turnOrder.map((id,index)=>{const actor=combatants.find(item=>item.id===id);return actor?`<div class="initiative-entry ${actor.id===combat.activeActorId?"active":""}"><span>${index+1}. ${escapeHtml(actor.name)}${actor.kind==="pc"?" · PC":" · NPC"}</span><strong>${actor.initiative?.successes??0} init</strong></div>`:""}).join("")}</div>`:""}
+    ${initiativeSetup}${actorControls}${movementControls}${gear}<details class="combat-details"><summary>Injury records · ${activeInjuries.length} active</summary><div class="injury-list">${injuryList}</div></details>${care}
+    ${combat?`<div class="small-muted">Range bands: Engaged → Close → Near → Far → Distant. Melee requires Engaged; bows use Close–Far. A Surge grants its defined successes and SP only; it is not an automatic critical hit.</div>`:""}
+  </section>`;
+}
+
 function renderGame() {
   if (!selectedState) return renderHome();
   const s = selectedState, pc = s.activeCharacter;
@@ -136,6 +204,8 @@ function renderGame() {
   const owned = pc.ownedAbilities ?? [];
   const active = s.chapter.active;
   const encounter = s.encounter?.active;
+  const pcCombatant = encounter ? s.encounter.participants.find(actor=>actor.id===pc.id) : null;
+  const pcCanUseMainAction = !encounter || (s.encounter.activeActorId===pc.id && pcCombatant?.actions.mainActionAvailable===true);
   const supplyUnits = s.abilityState?.supplyUnits ?? [];
   root.innerHTML = `
     <div class="game-shell">
@@ -146,20 +216,21 @@ function renderGame() {
           <section class="character-card"><div class="character-orb">${escapeHtml(pc.name.slice(0,1).toUpperCase())}</div><div class="eyebrow">YOUR PLAYER CHARACTER</div><h2>${escapeHtml(pc.name)}</h2><div class="character-role">${escapeHtml(ARCHETYPES[pc.archetype]?.label ?? pc.archetype)}</div><div class="character-setting">${escapeHtml(s.meta.setting)}</div><div class="stat-strip"><div><b>${pc.ap}</b><span>Unspent AP</span></div><div><b>${s.chapter.number}</b><span>Chapter</span></div><div><b>${s.worldTime.day}</b><span>World day</span></div></div><div class="starting-ability"><span>Starting ability</span><strong>${escapeHtml(pc.startingAbility)}</strong></div></section>
           <section class="side-panel"><div class="panel-heading"><h3>Attributes</h3><span>Core Die</span></div><div class="attribute-list">${Object.entries(pc.attributes).map(([name, rank]) => `<div><span>${escapeHtml(name)}</span><strong>Rank ${rank} · d${({1:4,2:6,3:8,4:10,5:12})[rank]}</strong></div>`).join("")}</div></section>
           <section class="side-panel"><div class="panel-heading"><h3>Skills</h3><span>Rank</span></div><div class="attribute-list">${Object.entries(pc.skills).filter(([,rank])=>rank>0).map(([name,rank])=>`<div><span>${escapeHtml(name)}</span><strong>${rank}</strong></div>`).join("")}</div></section>
-          <section class="side-panel compact-state"><div class="panel-heading"><h3>World time</h3><span>Persistent</span></div><div class="time-value">Day ${s.worldTime.day} · ${String(s.worldTime.hour).padStart(2,"0")}:00</div><div class="small-muted">${s.worldTime.elapsedHours} hours elapsed · ${s.worldTime.watch} of day</div>${btn("advance-watch","Advance 4-hour Watch","subtle wide")}</section>
+          <section class="side-panel compact-state"><div class="panel-heading"><h3>World time</h3><span>Persistent</span></div><div class="time-value">Day ${s.worldTime.day} · ${String(s.worldTime.hour).padStart(2,"0")}:00</div><div class="small-muted">${s.worldTime.elapsedHours} hours elapsed · ${s.worldTime.watch} of day</div>${btn("advance-watch","Advance 4-hour Watch","subtle wide",Boolean(encounter))}</section>
         </aside>
         <section class="play-column">
           <div class="scene-heading"><div><div class="eyebrow gold">${active ? `CHAPTER ${s.chapter.number} · ACTIVE` : `CHAPTER ${s.chapter.number} · PAUSED`}</div><h1>${escapeHtml(s.scene.title)}</h1><div class="scene-location">${escapeHtml(s.scene.location)}</div></div><div class="scene-state ${active ? "live" : "paused"}"><i></i>${active ? "In play" : "Paused"}</div></div>
           <div class="scene-brief"><div><span class="brief-label">IMMEDIATE OBJECTIVE</span><p>${escapeHtml(s.scene.objective)}</p></div>${s.scene.pressure ? `<div><span class="brief-label">PRESSURE</span><p>${escapeHtml(s.scene.pressure)}</p></div>` : ""}</div>
           <div class="play-actions">${active ? btn("end-session","End chapter","subtle") : btn("start-session","Begin chapter","primary")}${btn("new-scene-toggle","New scene","subtle")}${encounter ? btn("end-encounter","End encounter","subtle") : btn("start-encounter","Start structured encounter","subtle")}</div>
           <details id="new-scene-details" class="tool-details"><summary>Set up a new scene</summary><form id="scene-form" class="inline-form"><label>Scene title<input name="title" required maxlength="140" placeholder="A Place to Stand"></label><label>Location<input name="location" maxlength="140" value="${escapeHtml(s.scene.location)}"></label><label>Immediate objective<input name="objective" required maxlength="500" placeholder="What is the immediate situation?" ></label><label>Pressure / stakes<input name="pressure" maxlength="500" placeholder="What makes this situation urgent?"></label><button class="button small primary">Begin scene</button></form></details>
-          <section class="action-panel"><div class="panel-heading"><div><div class="eyebrow">PLAYER INTENT</div><h2>What do you do?</h2></div><span class="free-action-tag">Freeform actions</span></div><form id="action-form"><textarea name="action" required maxlength="3000" rows="3" placeholder="Describe exactly what your character attempts. You are not limited to suggested actions."></textarea><label class="stakes-field">What is at risk if this check fails?<input name="stakes" maxlength="600" placeholder="Time is running out; the tide may erase the trail."></label><div class="roll-controls"><label>Attribute<select name="attribute">${optionList(Object.keys(pc.attributes),"Awareness")}</select></label><label>Skill<select name="skill">${optionList(Object.keys(pc.skills),firstSkill)}</select></label><label>Difficulty<select name="difficulty">${DIFFICULTIES.map(x=>`<option value="${x}" ${selected(x,"moderate")}>${label(x)}</option>`).join("")}</select></label><label class="check-option"><input type="checkbox" name="partialAllowed"> Allow declared one-below partial result</label></div><div class="form-actions"><button type="button" id="record-action" class="button subtle">Record without a roll</button><button type="submit" class="button primary" ${active ? "" : "disabled"}>Resolve check and save <span>↗</span></button></div><p class="microcopy">One Attribute Core Die + one Skill pool. The engine checks whether the target is mathematically possible before rolling. Stakes and partial outcomes should be established first.</p></form></section>
+          <section class="action-panel"><div class="panel-heading"><div><div class="eyebrow">PLAYER INTENT</div><h2>What do you do?</h2></div><span class="free-action-tag">Freeform actions</span></div><form id="action-form"><textarea name="action" required maxlength="3000" rows="3" placeholder="Describe exactly what your character attempts. You are not limited to suggested actions."></textarea><label class="stakes-field">What is at risk if this check fails?<input name="stakes" maxlength="600" placeholder="Time is running out; the tide may erase the trail."></label><div class="roll-controls"><label>Attribute<select name="attribute">${optionList(Object.keys(pc.attributes),"Awareness")}</select></label><label>Skill<select name="skill">${optionList(Object.keys(pc.skills),firstSkill)}</select></label><label>Difficulty<select name="difficulty">${DIFFICULTIES.map(x=>`<option value="${x}" ${selected(x,"moderate")}>${label(x)}</option>`).join("")}</select></label><label class="check-option"><input type="checkbox" name="partialAllowed"> Allow declared one-below partial result</label></div><div class="form-actions"><button type="button" id="record-action" class="button subtle" ${active && pcCanUseMainAction ? "" : "disabled"}>Record without a roll</button><button type="submit" class="button primary" ${active && pcCanUseMainAction ? "" : "disabled"}>Resolve check and save <span>↗</span></button></div><p class="microcopy">One Attribute Core Die + one Skill pool. The engine checks whether the target is mathematically possible before rolling. Stakes and partial outcomes should be established first.</p></form></section>
+          ${renderCombatPanel(s)}
           <section class="journal-panel"><div class="panel-heading"><div><div class="eyebrow">CANONICAL CAMPAIGN JOURNAL</div><h2>What has happened</h2></div><span class="entry-count">${journal.length} entries</span></div><div class="journal-list">${renderJournal(journal)}</div></section>
         </section>
         <aside class="rightbar">
           <section class="side-panel"><div class="panel-heading"><h3>Campaign controls</h3><span>Save-safe</span></div><p class="small-muted">Every action is committed to local storage with a command ID. Reloading the app does not refresh abilities, time, or chapter limits.</p><div class="stack-buttons">${btn("award-ap-toggle","Award progression AP","subtle wide")}${btn("npc-toggle","Add / track NPC","subtle wide")}${btn("note-toggle","Add journal note","subtle wide")}${btn("milestone-toggle","Record major milestone","subtle wide")}</div>
             <div id="award-ap-panel" class="hidden-form"><form id="award-ap-form"><label>AP amount<select name="amount"><option>1</option><option>2</option><option>3</option></select></label><label>Meaningful progress reason<input name="reason" required maxlength="400" placeholder="Secured the river crossing"></label><button class="button primary small">Award AP</button></form></div>
-            <div id="npc-panel" class="hidden-form"><form id="npc-form"><label>NPC name<input name="name" required maxlength="120" placeholder="Mara, the ferryman"></label><label>Role<input name="role" maxlength="80" value="Potential ally"></label><label class="inline-check"><input type="checkbox" name="willing"> Currently willing</label><label class="inline-check"><input type="checkbox" name="capable"> Capable in combat</label><button class="button primary small">Add NPC</button></form></div>
+            <div id="npc-panel" class="hidden-form"><form id="npc-form"><label>NPC name<input name="name" required maxlength="120" placeholder="Mara, the ferryman"></label><label>Role<input name="role" maxlength="80" value="Potential ally"></label><label class="inline-check"><input type="checkbox" name="willing"> Currently willing</label><label class="inline-check"><input type="checkbox" name="capable"> Capable in combat</label><div class="form-pair"><label>Starting range<select name="rangeFromPc"><option>Engaged</option><option selected>Close</option><option>Near</option><option>Far</option><option>Distant</option></select></label><label>Behavior<select name="behavior"><option value="aggressive">Aggressive</option><option value="defensive">Defensive</option><option value="withdraw">Withdraw</option></select></label></div><div class="form-pair"><label>Passive Guard<select name="passiveGuard"><option>0</option><option selected>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Armor Protection<select name="armorProtection"><option selected>0</option><option>1</option><option>2</option></select></label></div><button class="button primary small">Add NPC</button></form></div>
             <div id="note-panel" class="hidden-form"><form id="note-form"><label>Campaign note<textarea name="text" rows="3" required maxlength="4000" placeholder="An important clue, promise, or unresolved question…"></textarea></label><button class="button primary small">Save note</button></form></div>
             <div id="milestone-panel" class="hidden-form"><form id="milestone-form"><label>Major milestone<input name="description" required maxlength="500" placeholder="The harbor factions agreed to a truce"></label><label class="inline-check"><input type="checkbox" name="confirmed" required> This milestone occurred in play</label><button class="button primary small">Record milestone</button></form></div>
           </section>
@@ -184,9 +255,57 @@ function bindGameEvents() {
   document.getElementById("start-session")?.addEventListener("click", () => runCommand("startSession"));
   document.getElementById("end-session")?.addEventListener("click", () => runCommand("endSession"));
   document.getElementById("advance-watch")?.addEventListener("click", () => runCommand("advanceWatch", { watches: 1 }));
-  document.getElementById("start-encounter")?.addEventListener("click", () => runCommand("startEncounter"));
+  document.getElementById("start-encounter")?.addEventListener("click", () => runCommand("startEncounter", { pcInitiativeApproach:document.getElementById("pc-initiative-approach")?.value ?? "aware" }));
   document.getElementById("end-encounter")?.addEventListener("click", () => runCommand("endEncounter"));
   document.getElementById("create-opening")?.addEventListener("click", () => runCommand("createOpening", { description: document.getElementById("opening-description")?.value }));
+  document.getElementById("combat-profile-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("configureCombatProfile",{gearDescription:d.get("gearDescription"),passiveGuard:Number(d.get("passiveGuard")),shieldGuardBonus:Number(d.get("shieldGuardBonus")),armorProtection:Number(d.get("armorProtection"))});
+  });
+  document.getElementById("pc-attack-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    const profiles={
+      light:{name:"Light weapon",impact:1,damageType:"physical",range:"melee"},
+      standard:{name:"Standard weapon",impact:2,damageType:"physical",range:"melee"},
+      heavy:{name:"Heavy weapon",impact:3,damageType:"physical",range:"melee"},
+      bow:{name:"Bow",impact:2,damageType:"physical",range:"ranged"},
+    };
+    runCommand("combatAttack",{
+      attackerId:selectedState.encounter.activeActorId,targetId:d.get("targetId"),weapon:profiles[d.get("weaponProfile")],
+      attribute:d.get("attribute"),skill:d.get("skill"),defenseMode:d.get("defenseMode"),defenseAttribute:d.get("defenseAttribute"),
+      bodyArea:d.get("bodyArea"),injuryTags:d.get("injuryTags").split(",").map(x=>x.trim()).filter(Boolean),affectedSkills:d.get("affectedSkills").split(",").map(x=>x.trim()).filter(Boolean),stakes:d.get("stakes"),deteriorationMechanism:d.get("deteriorationMechanism"),
+      lethalStakesAcknowledged:d.has("lethalStakesAcknowledged"),
+    });
+  });
+  document.getElementById("npc-turn-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("resolveNpcTurn",{defenseMode:d.get("defenseMode"),stakes:d.get("stakes"),bodyArea:d.get("bodyArea"),affectedSkills:[d.get("affectedSkill")].filter(Boolean),deteriorationMechanism:d.get("deteriorationMechanism"),lethalStakesAcknowledged:d.has("lethalStakesAcknowledged")});
+  });
+  document.getElementById("combat-move-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("moveCombatant",{actorId:selectedState.encounter.activeActorId,targetId:d.get("targetId"),direction:d.get("direction")});
+  });
+  document.getElementById("combat-quick-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("combatQuickInteraction",{actorId:selectedState.encounter.activeActorId,description:d.get("description")});
+  });
+  document.getElementById("advance-combat-turn")?.addEventListener("click",()=>runCommand("advanceCombatTurn",{}));
+  document.getElementById("injury-care-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);const selectedOption=event.currentTarget.elements.injuryId.selectedOptions[0];
+    runCommand("treatInjury",{targetId:selectedOption?.dataset.target??selectedState.activeCharacter.id,injuryId:d.get("injuryId"),attribute:d.get("attribute"),toolsAvailable:d.has("toolsAvailable"),stakes:d.get("stakes"),currentIntervalId:d.get("currentIntervalId"),dangerPresent:d.has("dangerPresent")});
+  });
+  document.getElementById("injury-interval-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);const selectedOption=event.currentTarget.elements.injuryId.selectedOptions[0];
+    runCommand("advanceInjuryInterval",{targetId:selectedOption?.dataset.target??selectedState.activeCharacter.id,injuryId:d.get("injuryId"),intervalId:d.get("intervalId"),credibleDanger:d.has("credibleDanger"),definitiveControl:d.has("definitiveControl")});
+  });
+  document.getElementById("injury-recovery-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);const selectedOption=event.currentTarget.elements.injuryId.selectedOptions[0];
+    const targetId=selectedOption?.dataset.target??selectedState.activeCharacter.id;const base={targetId,injuryId:d.get("injuryId")};
+    if(d.get("recoveryType")==="rest") runCommand("applyRestRecovery",{...base,safeRest:d.has("safeRest"),basicCare:d.has("basicCare")});
+    else if(d.get("recoveryType")==="medicine") runCommand("applyMedicineRecovery",{...base,toolsAvailable:d.has("toolsAvailable"),attribute:"Intellect"});
+    else runCommand("provideMinorCare",{...base,basicCare:d.has("basicCare")});
+  });
+
   document.getElementById("new-scene-toggle")?.addEventListener("click", () => { const el = document.getElementById("new-scene-details"); el.open = !el.open; });
   document.getElementById("scene-form")?.addEventListener("submit", event => {
     event.preventDefault(); const data = new FormData(event.currentTarget);
@@ -199,7 +318,13 @@ function bindGameEvents() {
   document.getElementById("note-toggle")?.addEventListener("click", () => togglePanel("note-panel"));
   document.getElementById("milestone-toggle")?.addEventListener("click", () => togglePanel("milestone-panel"));
   document.getElementById("award-ap-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("awardAP", { amount:Number(d.get("amount")), reason:d.get("reason") }); });
-  document.getElementById("npc-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("addNpc", { name:d.get("name"), role:d.get("role"), willing:d.has("willing"), capable:d.has("capable") }); });
+  document.getElementById("npc-form")?.addEventListener("submit", event => {
+    event.preventDefault(); const d=new FormData(event.currentTarget); const capable=d.has("capable");
+    const combat=capable?{
+      rangeFromPc:d.get("rangeFromPc"),behavior:d.get("behavior"),passiveGuard:Number(d.get("passiveGuard")),armorProtection:Number(d.get("armorProtection")),
+    }:null;
+    runCommand("addNpc", { name:d.get("name"), role:d.get("role"), willing:d.has("willing"), capable, combat });
+  });
   document.getElementById("note-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("addJournalNote", { text:d.get("text") }); });
   document.getElementById("milestone-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("markMilestone", { description:d.get("description"), confirmed:d.has("confirmed") }); });
   document.getElementById("prepare-travel")?.addEventListener("click", () => runCommand("prepareTravelLeg", { supplyUnits: [

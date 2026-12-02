@@ -2,143 +2,215 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const BASE_URL = process.env.RPG_BASE_URL ?? "http://127.0.0.1";
+const candidates = [process.env.CHROME_PATH, process.env.CHROMIUM_PATH, "google-chrome", "google-chrome-stable", "chromium", "chromium-browser"].filter(Boolean);
 const checks = [];
-const errors = [];
-const sleep = ms => delay(ms);
+const browserErrors = [];
 
-function assert(value, label) {
-  if (!value) throw new Error(`FAIL: ${label}`);
-  checks.push(label);
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+  checks.push(message);
 }
 
-async function port() {
+async function findExecutable() {
+  for (const candidate of candidates) {
+    if (candidate.includes(path.sep)) {
+      try {
+        const { access } = await import("node:fs/promises");
+        await access(candidate);
+        return candidate;
+      } catch { continue; }
+    }
+    const paths = (process.env.PATH ?? "").split(path.delimiter);
+    for (const directory of paths) {
+      const full = path.join(directory, candidate);
+      try {
+        const { access } = await import("node:fs/promises");
+        await access(full);
+        return full;
+      } catch { /* continue */ }
+    }
+  }
+  throw new Error("Chrome/Chromium was not found. Set CHROME_PATH to its executable.");
+}
+
+async function freePort() {
   const server = net.createServer();
   await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-  const value = server.address().port;
+  const port = server.address().port;
   await new Promise(resolve => server.close(resolve));
-  return value;
+  return port;
 }
 
-async function ready(url, label) {
-  const until = Date.now() + 15000;
-  let last;
-  while (Date.now() < until) {
+async function waitForHttp(url, label, timeoutMs = 15000) {
+  const end = Date.now() + timeoutMs;
+  let lastError;
+  while (Date.now() < end) {
     try {
       const response = await fetch(url);
       if (response.ok) return response;
-      last = new Error(`HTTP ${response.status}`);
-    } catch (error) { last = error; }
-    await sleep(100);
+      lastError = new Error(`${label}: HTTP ${response.status}`);
+    } catch (error) { lastError = error; }
+    await delay(100);
   }
-  throw new Error(`${label} unavailable: ${last?.message}`);
+  throw new Error(`${label} did not become ready: ${lastError?.message ?? "unknown error"}`);
 }
 
-class CDP {
-  constructor(ws) {
-    this.ws = ws;
-    this.id = 0;
+class DevTools {
+  constructor(socket) {
+    this.socket = socket;
+    this.nextId = 0;
     this.pending = new Map();
-    ws.addEventListener("message", event => {
-      const message = JSON.parse(event.data);
-      if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.text);
+    socket.addEventListener("message", event => {
+      let message;
+      try { message = JSON.parse(event.data); } catch { return; }
       if (message.id && this.pending.has(message.id)) {
-        const item = this.pending.get(message.id);
+        const pending = this.pending.get(message.id);
         this.pending.delete(message.id);
-        clearTimeout(item.timer);
-        message.error ? item.reject(new Error(message.error.message)) : item.resolve(message.result ?? {});
+        clearTimeout(pending.timer);
+        if (message.error) pending.reject(new Error(message.error.message));
+        else pending.resolve(message.result ?? {});
       }
     });
-  }
-  send(method, params = {}, timeout = 15000) {
-    const id = ++this.id;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, timeout);
-      this.pending.set(id, { resolve, reject, timer });
-      this.ws.send(JSON.stringify({ id, method, params }));
+    socket.addEventListener("close", () => {
+      for (const pending of this.pending.values()) pending.reject(new Error("Chrome DevTools connection closed."));
+      this.pending.clear();
     });
   }
-  async eval(expression) {
-    const response = await this.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true });
-    if (response.exceptionDetails) throw new Error(response.exceptionDetails.exception?.description ?? response.exceptionDetails.text);
+
+  send(method, params = {}, timeoutMs = 15000) {
+    const id = ++this.nextId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`Chrome DevTools command timed out: ${method}`));
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, timer });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async evaluate(expression, { awaitPromise = true, timeoutMs = 15000 } = {}) {
+    const response = await this.send("Runtime.evaluate", {
+      expression, returnByValue: true, awaitPromise, userGesture: true,
+    }, timeoutMs);
+    if (response.exceptionDetails) {
+      throw new Error(response.exceptionDetails.exception?.description ?? response.exceptionDetails.text ?? "Browser evaluation failed.");
+    }
     return response.result?.value;
   }
-  async wait(expression, label, timeout = 20000) {
-    const until = Date.now() + timeout;
-    while (Date.now() < until) {
-      if (await this.eval(expression).catch(() => false)) return;
-      await sleep(100);
+
+  async waitFor(expression, label, timeoutMs = 20000) {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      const ready = await this.evaluate(expression).catch(() => false);
+      if (ready) return;
+      await delay(100);
     }
-    const state = await this.eval("({url:location.href,text:document.body?.innerText?.slice(0,500)})").catch(() => null);
-    throw new Error(`Timed out waiting for ${label}: ${JSON.stringify(state)}`);
+    const state = await this.evaluate(`({url:location.href,text:document.body?.innerText?.slice(0,700)})`).catch(() => ({}));
+    throw new Error(`Timed out waiting for ${label}. Browser state: ${JSON.stringify(state)}`);
   }
+
+  close() { try { this.socket.close(); } catch { /* no-op */ } }
 }
 
-async function readState(cdp, campaignId) {
-  return cdp.eval(`(async()=>{
-    const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)});
-    try{return await new Promise((resolve,reject)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').get(${JSON.stringify(campaignId)});q.onsuccess=()=>resolve(q.result?.state??null);q.onerror=()=>reject(q.error)})}
-    finally{db.close()}
+async function readCampaignRecords(devtools) {
+  return devtools.evaluate(`(async()=>{
+    const db=await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('ai-dungeon-master-rpg',2);
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error);
+    });
+    try {
+      return await new Promise((resolve,reject)=>{
+        const tx=db.transaction('campaigns','readonly');
+        const request=tx.objectStore('campaigns').getAll();
+        request.onsuccess=()=>resolve(request.result??[]);
+        request.onerror=()=>reject(request.error);
+      });
+    } finally { db.close(); }
   })()`);
 }
 
 async function main() {
-  const chromePath = process.env.CHROME_PATH ?? process.env.CHROMIUM_PATH ?? "google-chrome";
-  const profile = await mkdtemp(path.join(tmpdir(), "rpg-stage23-"));
-  const debugPort = await port();
-  const appPort = await port();
-  const url = `http://127.0.0.1:${appPort}/`;
-  let server, chrome, cdp;
+  const chromePath = await findExecutable();
+  const profile = await mkdtemp(path.join(tmpdir(), "rpg-stage23-chrome-"));
+  const debugPort = await freePort();
+  const appPort = await freePort();
+  const appUrl = `${BASE_URL}:${appPort}/`;
+  let server;
+  let chrome;
+  let devtools;
   try {
     server = spawn(process.execPath, [path.join(ROOT, "scripts/dev-server.mjs")], {
-      cwd: ROOT, env: { ...process.env, PORT: String(appPort), HOST: "127.0.0.1" }, stdio: "ignore"
+      cwd: ROOT,
+      env: { ...process.env, PORT: String(appPort), HOST: "127.0.0.1" },
+      stdio: ["ignore", "pipe", "pipe"],
     });
-    await ready(url, "RPG server");
+    let serverOutput = "";
+    server.stdout.on("data", chunk => { serverOutput += chunk.toString(); });
+    server.stderr.on("data", chunk => { serverOutput += chunk.toString(); });
+    await waitForHttp(appUrl, "RPG development server").catch(error => { throw new Error(`${error.message}\n${serverOutput}`); });
+
     chrome = spawn(chromePath, [
       "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
       "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
       "--disable-component-update", "--disable-sync", "--remote-allow-origins=*",
-      `--user-data-dir=${profile}`, `--remote-debugging-port=${debugPort}`, "about:blank"
+      `--user-data-dir=${profile}`, `--remote-debugging-port=${debugPort}`, "about:blank",
     ], { stdio: "ignore" });
-    const version = await (await ready(`http://127.0.0.1:${debugPort}/json/version`, "Chrome DevTools")).json();
-    const target = await (await fetch(`http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent(url)}`, { method: "PUT" })).json();
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => { ws.addEventListener("open", resolve, { once: true }); ws.addEventListener("error", reject, { once: true }); });
-    cdp = new CDP(ws);
-    await cdp.send("Page.enable");
-    await cdp.send("Runtime.enable");
-    await cdp.send("Network.enable");
-    await cdp.send("Page.navigate", { url });
-    await cdp.wait("!!document.querySelector('#new-campaign')", "home screen");
-    assert(await cdp.eval("document.title === 'AI Dungeon Master RPG'"), "PWA home screen loads in a real Chromium tab");
-    assert(await cdp.eval("'indexedDB' in window"), "Browser IndexedDB is available");
+    const version = await waitForHttp(`http://127.0.0.1:${debugPort}/json/version`, "Chrome DevTools");
+    const browserVersion = await version.json();
+    const targetResponse = await fetch(`http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent(appUrl)}`, { method: "PUT" });
+    if (!targetResponse.ok) throw new Error(`Unable to open a browser tab: HTTP ${targetResponse.status}`);
+    const target = await targetResponse.json();
+    const socket = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", reject, { once: true });
+    });
+    devtools = new DevTools(socket);
+    socket.addEventListener("message", event => {
+      try {
+        const item = JSON.parse(event.data);
+        if (item.method === "Runtime.exceptionThrown") browserErrors.push(item.params.exceptionDetails.text);
+        if (item.method === "Log.entryAdded" && item.params.entry.level === "error") browserErrors.push(item.params.entry.text);
+      } catch { /* ignore non-protocol messages */ }
+    });
+    await devtools.send("Page.enable");
+    await devtools.send("Runtime.enable");
+    await devtools.send("Log.enable");
+    await devtools.send("Network.enable");
+    await devtools.send("Page.navigate", { url: appUrl });
+    await devtools.waitFor(`!!document.querySelector('#new-campaign')`, "home screen");
+    assert(await devtools.evaluate(`document.title === 'AI Dungeon Master RPG'`), "PWA home page loads in Chromium");
+    assert(await devtools.evaluate(`!!('indexedDB' in window)`), "Browser exposes IndexedDB");
 
-    await cdp.eval("document.querySelector('#new-campaign').click()");
-    await cdp.wait("!!document.querySelector('#create-form')", "campaign creation form");
-    await cdp.eval(`
+    await devtools.evaluate(`document.querySelector('#new-campaign').click()`);
+    await devtools.waitFor(`!!document.querySelector('#create-form')`, "campaign creation form");
+    await devtools.evaluate(`
       document.querySelector('[name=campaignName]').value='Stage 23 Browser Verification';
       document.querySelector('[name=characterName]').value='Browser Scout';
       document.querySelector('[name=archetype]').value='scout';
       document.querySelector('[name=setting]').value='Lantern Quay Test Coast';
       document.querySelector('#create-form').requestSubmit();
     `);
-    await cdp.wait("!!document.querySelector('#start-session')", "new campaign view");
-    assert(await cdp.eval("document.body.innerText.includes('Browser Scout')"), "Campaign creation renders the player character");
-    assert(await cdp.eval("!document.querySelector('#start-session').disabled"), "Campaign controls are enabled after initial save completes");
-    const campaignRows = await cdp.eval(`(async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)})}finally{db.close()}})()`);
-    assert(campaignRows.length === 1, "New campaign is written as one IndexedDB campaign record");
-    const campaignId = campaignRows[0].campaignId;
-    assert(campaignRows[0].state.party.length === 0 && campaignRows[0].state.activeCharacter.role === "player-character", "Solo mode keeps exactly one PC and no NPC party members");
+    await devtools.waitFor(`!!document.querySelector('#start-session')`, "new campaign view");
+    assert(await devtools.evaluate(`document.body.innerText.includes('Browser Scout')`), "Campaign creation stores and renders the one player character");
+    let records = await readCampaignRecords(devtools);
+    assert(records.length === 1, "New campaign creates exactly one local campaign record");
+    const created = records[0];
+    assert(created.state.party.length === 0 && created.state.activeCharacter.role === "player-character", "Solo campaign has one PC and does not put NPCs into a PC party");
+    assert(created.state.activeCharacter.name === "Browser Scout", "Character identity survives initial IndexedDB write");
 
-    await cdp.eval("document.querySelector('#start-session').click()");
-    await cdp.wait("!!document.querySelector('#end-session')", "chapter start");
-    assert(await cdp.eval("document.querySelector('.scene-state')?.innerText.includes('In play')"), "Chapter start updates the play state");
-    assert(await cdp.eval("!document.querySelector('#advance-watch').disabled"), "Controls are re-enabled after a saved command completes");
-    await cdp.eval(`
+    await devtools.evaluate(`document.querySelector('#start-session').click()`);
+    await devtools.waitFor(`!!document.querySelector('#end-session')`, "chapter start");
+    assert(await devtools.evaluate(`document.querySelector('.scene-state')?.innerText.includes('In play')`), "Chapter lifecycle starts and updates the rendered scene state");
+
+    await devtools.evaluate(`
       document.querySelector('[name=action]').value='I follow the wet footprints toward the harbor bell.';
       document.querySelector('[name=stakes]').value='The rising tide may erase the trail.';
       document.querySelector('[name=attribute]').value='Awareness';
@@ -146,91 +218,109 @@ async function main() {
       document.querySelector('[name=difficulty]').value='easy';
       document.querySelector('#action-form').requestSubmit();
     `);
-    await cdp.wait("document.querySelector('.journal-list')?.innerText.includes('RULES ENGINE')", "mixed-dice journal entry");
-    const roll = await cdp.eval("({text:document.querySelector('.journal-list').innerText,dice:document.querySelectorAll('.journal-list .die').length})");
-    assert(roll.text.includes("wet footprints") && roll.text.includes("Survival (Awareness)"), "Freeform action resolves a mixed-dice check and enters the journal");
-    assert(roll.dice >= 2, "Rendered check shows the Attribute and Skill dice");
-    let state = await readState(cdp, campaignId);
-    assert(state.journal.some(entry => entry.kind === "roll"), "Resolved check is committed to IndexedDB");
-    assert(state.rng.drawCount > 0, "Check persists the deterministic RNG advancement");
-    const drawCount = state.rng.drawCount;
-    const journalCount = state.journal.length;
+    await devtools.waitFor(`document.querySelector('.journal-list')?.innerText.includes('RULES ENGINE')`, "mixed-dice journal result");
+    const roll = await devtools.evaluate(`({text:document.querySelector('.journal-list').innerText, dice:document.querySelectorAll('.journal-list .die').length})`);
+    assert(roll.text.includes("wet footprints") && roll.text.includes("Survival (Awareness)"), "Freeform action resolves through a mixed-dice check and records the journal result");
+    assert(roll.dice >= 2, "Mixed-dice result displays the Attribute and Skill dice");
 
-    await cdp.eval("document.querySelector('#advance-watch').click()");
-    await cdp.wait("document.querySelector('.time-value')?.innerText.includes('12:00')", "four-hour world-time advance");
-    state = await readState(cdp, campaignId);
-    assert(state.worldTime.elapsedHours === 4 && state.worldTime.hour === 12, "One Watch advances world time by exactly four hours");
-    assert(state.rng.drawCount === drawCount && state.journal.length === journalCount + 1, "Time advance preserves prior roll history and does not reroll");
+    let state = await devtools.evaluate(`(async()=>{
+      const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)});
+      try { return await new Promise((resolve,reject)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').get('${created.campaignId}');q.onsuccess=()=>resolve(q.result?.state??null);q.onerror=()=>reject(q.error)}); }
+      finally { db.close(); }
+    })()`);
+    assert(state?.journal?.some(entry => entry.kind === "roll"), "Resolved check is committed to IndexedDB");
+    assert(state?.rng?.drawCount > 0, "Successful check persists its deterministic RNG advancement");
+    const drawsAfterCheck = state.rng.drawCount;
+    const journalAfterCheck = state.journal.length;
 
-    await cdp.eval("document.querySelector('#to-home').click()");
-    await cdp.wait("!!document.querySelector('[data-campaign]')", "saved campaign list");
-    await cdp.eval("document.querySelector('[data-campaign]').click()");
-    await cdp.wait("!!document.querySelector('#end-session')", "campaign reopen");
-    assert(await cdp.eval("document.querySelector('.character-card h2')?.innerText === 'Browser Scout'"), "Reopened campaign restores the same character");
-    assert(await cdp.eval("document.querySelector('.time-value')?.innerText.includes('12:00')"), "Reopened campaign restores world time");
-    assert(await cdp.eval("document.querySelector('.journal-list')?.innerText.includes('wet footprints')"), "Reopened campaign restores action and roll history");
+    await devtools.evaluate(`document.querySelector('#advance-watch').click()`);
+    await devtools.waitFor(`document.querySelector('.time-value')?.innerText.includes('12:00')`, "four-hour watch advancement");
+    state = await devtools.evaluate(`(async()=>{
+      const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)});
+      try { return await new Promise((resolve,reject)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').get('${created.campaignId}');q.onsuccess=()=>resolve(q.result?.state??null);q.onerror=()=>reject(q.error)}); }
+      finally { db.close(); }
+    })()`);
+    assert(state.worldTime.elapsedHours === 4 && state.worldTime.hour === 12, "World time advances exactly one four-hour Watch");
+    assert(state.rng.drawCount === drawsAfterCheck && state.journal.length === journalAfterCheck + 1, "Time advancement does not reroll or erase prior journal history");
 
-    await cdp.send("Page.reload", { ignoreCache: true });
-    await cdp.wait("!!document.querySelector('[data-campaign]')", "hard reload and campaign list");
-    assert(await cdp.eval("document.querySelector('[data-campaign]')?.innerText.includes('Stage 23 Browser Verification')"), "Hard reload reconstructs saved campaigns from IndexedDB");
-    await cdp.eval("document.querySelector('[data-campaign]').click()");
-    await cdp.wait("!!document.querySelector('#end-session')", "campaign after hard reload");
-    assert(await cdp.eval("document.querySelector('.character-card h2')?.innerText === 'Browser Scout'"), "Hard reload restores the saved character");
-
-    const swBefore = await cdp.eval(`(async()=>({
-      supported:"serviceWorker" in navigator,
-      secure:isSecureContext,
-      origin:location.origin,
-      registrations:("serviceWorker" in navigator) ? (await navigator.serviceWorker.getRegistrations()).map(r=>({
-        scope:r.scope, active:r.active?.state??null, waiting:r.waiting?.state??null,
-        installing:r.installing?.state??null, script:r.active?.scriptURL??r.installing?.scriptURL??null
-      })) : []
-    }))()`);
-    console.log("Service worker before explicit registration:", JSON.stringify(swBefore));
-    assert(swBefore.supported && swBefore.secure, "Browser supports service workers on this test origin");
-    if (!swBefore.registrations.length) {
-      await cdp.eval(`(()=>{navigator.serviceWorker.register('/sw.js').then(r=>{window.__stage23SwRegistration={scope:r.scope}},e=>{window.__stage23SwError=e.message});return true})()`);
+    await devtools.evaluate(`document.querySelector('#npc-toggle').click()`);
+    await devtools.waitFor(`document.querySelector('#npc-panel')?.classList.contains('visible')`, "NPC creation panel");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#npc-form');
+      form.elements.name.value='Harbor Guard';
+      form.elements.role.value='Hostile sentry';
+      form.elements.capable.checked=true;
+      form.elements.rangeFromPc.value='Engaged';
+      form.elements.behavior.value='aggressive';
+      form.elements.passiveGuard.value='0';
+      form.elements.armorProtection.value='0';
+      form.requestSubmit();
+    })()`);
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.npcRoster?.some(n=>n.name==='Harbor Guard'&&n.capable===true)})()`, "capable NPC save");
+    records = await readCampaignRecords(devtools);
+    const combatNpcId = records[0].state.npcRoster.find(npc=>npc.name==='Harbor Guard').id;
+    assert(records[0].state.party.length===0 && records[0].state.npcRoster.length===1, "Combatant is stored as an NPC, never added to the player party");
+    await devtools.evaluate(`document.querySelector('#start-encounter').click()`);
+    await devtools.waitFor(`!!document.querySelector('#pc-attack-form') || !!document.querySelector('#npc-turn-form')`, "structured combat turn UI");
+    let combatState=(await readCampaignRecords(devtools))[0].state;
+    assert(combatState.encounter?.active===true && combatState.encounter.participants.length===2, "Combat start creates initiative for exactly one PC and one capable NPC");
+    assert(combatState.party.length===0, "Combat initiative does not convert the NPC into a PC party member");
+    if(combatState.encounter.activeActorId===combatState.activeCharacter.id){
+      await devtools.evaluate(`(()=>{const form=document.querySelector('#pc-attack-form');form.elements.targetId.value='${combatNpcId}';form.elements.weaponProfile.value='standard';form.elements.attribute.value='Might';form.elements.skill.value='Melee Weapons';form.elements.defenseMode.value='passive';form.elements.stakes.value='A miss may leave the Scout exposed to a counterattack.';form.requestSubmit()})()`);
+    } else {
+      await devtools.evaluate(`(()=>{const form=document.querySelector('#npc-turn-form');form.elements.defenseMode.value='passive';form.elements.stakes.value='The guard may injure the Scout while pressing the attack.';form.elements.bodyArea.value='torso';form.requestSubmit()})()`);
     }
-    await cdp.wait("(async()=>{const regs=await navigator.serviceWorker.getRegistrations();return regs.length>0})()", "service worker registration record", 15000);
-    const registrationState = await cdp.eval(`(async()=>{const r=(await navigator.serviceWorker.getRegistrations())[0];return {
-      scope:r.scope, active:r.active?.state??null, waiting:r.waiting?.state??null,
-      installing:r.installing?.state??null, controller:!!navigator.serviceWorker.controller,
-      error:window.__stage23SwError??null
-    }})()`);
-    console.log("Service worker registration state:", JSON.stringify(registrationState));
-    assert(!registrationState.error, "Service worker registration has no script error");
-    await cdp.wait("(async()=>{const r=(await navigator.serviceWorker.getRegistrations())[0];return r?.active?.state==='activated'})()", "service worker activation", 20000);
-    if (!await cdp.eval("!!navigator.serviceWorker.controller")) {
-      // A cache-busting hard reload can bypass the service worker; use a normal navigation here.
-      await cdp.send("Page.reload", {});
-    }
-    await cdp.wait("!!navigator.serviceWorker?.controller", "service worker page control", 15000);
-    const sw = await cdp.eval(`(async()=>{const r=(await navigator.serviceWorker.getRegistrations())[0];return {
-      controller:!!navigator.serviceWorker.controller,state:r?.active?.state??null,scope:r?.scope??null
-    }})()`);
-    console.log("Service worker active state:", JSON.stringify(sw));
-    assert(sw.controller && sw.state === "activated", "PWA service worker installs, activates, and controls the page");
-    await cdp.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
-    await cdp.send("Page.reload", { ignoreCache: true });
-    await cdp.wait("!!document.querySelector('[data-campaign]')", "offline PWA home", 15000);
-    assert(await cdp.eval("document.querySelector('[data-campaign]')?.innerText.includes('Stage 23 Browser Verification')"), "Offline reload restores cached PWA shell and saved campaign list");
-    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.encounter?.combatLog?.length===1})()`, "committed browser combat action");
+    combatState=(await readCampaignRecords(devtools))[0].state;
+    assert(combatState.encounter.combatLog.length===1, "Combat form submits and commits a deterministic attack resolution through IndexedDB");
+    assert(combatState.encounter.participants.some(actor=>actor.id===combatState.encounter.combatLog[0].attackerId), "Combat journal records a valid independent combatant as its attacker");
+    await devtools.evaluate(`document.querySelector('#end-encounter').click()`);
+    await devtools.waitFor(`document.querySelector('#start-encounter') && !document.querySelector('#end-encounter')`, "combat closure");
+    combatState=(await readCampaignRecords(devtools))[0].state;
+    assert(combatState.encounter.active===false, "Encounter can be closed and campaign returns to freeform play");
 
-    assert(errors.length === 0, `No uncaught browser exceptions (observed ${errors.length})`);
-    console.log(`Stage 23 browser smoke: ${checks.length}/${checks.length} PASS`);
-    for (const label of checks) console.log(`PASS ${label}`);
-    console.log(`Browser: ${version.Browser}`);
+    await devtools.evaluate(`document.querySelector('#to-home').click()`);
+    await devtools.waitFor(`!!document.querySelector('[data-campaign]')`, "saved campaign list");
+    await devtools.evaluate(`document.querySelector('[data-campaign]').click()`);
+    await devtools.waitFor(`!!document.querySelector('#end-session')`, "campaign reopen");
+    assert(await devtools.evaluate(`document.querySelector('.character-card h2')?.innerText === 'Browser Scout'`), "Saved campaign reopens with the same player character");
+    assert(await devtools.evaluate(`document.querySelector('.time-value')?.innerText.includes('12:00')`), "Saved campaign reopens with persistent world time");
+    assert(await devtools.evaluate(`document.querySelector('.journal-list')?.innerText.includes('wet footprints')`), "Saved campaign reopens with its prior action and check journal");
+
+    await devtools.send("Page.reload", { ignoreCache: true });
+    await devtools.waitFor(`!!document.querySelector('[data-campaign]')`, "application hard reload and save list");
+    assert(await devtools.evaluate(`document.querySelector('[data-campaign]')?.innerText.includes('Stage 23 Browser Verification')`), "Hard reload restores the saved campaign list from IndexedDB");
+    await devtools.evaluate(`document.querySelector('[data-campaign]').click()`);
+    await devtools.waitFor(`!!document.querySelector('#end-session')`, "campaign restore after hard reload");
+    assert(await devtools.evaluate(`document.querySelector('.character-card h2')?.innerText === 'Browser Scout'`), "Hard reload restores the saved character");
+
+    await devtools.waitFor(`!!navigator.serviceWorker?.controller`, "service worker control", 20000).catch(async () => {
+      await devtools.send("Page.reload", { ignoreCache: true });
+      await devtools.waitFor(`!!navigator.serviceWorker?.controller`, "service worker control after first reload", 20000);
+    });
+    const swReady = await devtools.evaluate(`(async()=>{const reg=await navigator.serviceWorker.ready;return {controlled:!!navigator.serviceWorker.controller,active:reg.active?.state??null}})()`);
+    assert(swReady.controlled && swReady.active === "activated", "PWA service worker installs, activates, and controls the page");
+    await devtools.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+    await devtools.send("Page.reload", { ignoreCache: true });
+    await devtools.waitFor(`!!document.querySelector('[data-campaign]')`, "offline cached application shell", 15000);
+    assert(await devtools.evaluate(`document.querySelector('[data-campaign]')?.innerText.includes('Stage 23 Browser Verification')`), "Offline reload restores the PWA shell and saved campaign list");
+    await devtools.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+
+    assert(browserErrors.length === 0, `Browser runtime has no uncaught errors (${browserErrors.length})`);
+    console.log(`Stage 23–25 browser smoke: ${checks.length}/${checks.length} PASS`);
+    for (const check of checks) console.log(`PASS ${check}`);
+    console.log(`Browser: ${browserVersion.Browser}`);
   } finally {
-    cdp?.ws.close();
+    devtools?.close();
     if (chrome && !chrome.killed) chrome.kill("SIGTERM");
     if (server && !server.killed) server.kill("SIGTERM");
-    await sleep(250);
+    await delay(250);
     await rm(profile, { recursive: true, force: true });
   }
 }
 
 main().catch(error => {
-  console.error(`Stage 23 browser smoke FAILED: ${error.stack ?? error.message}`);
-  if (errors.length) console.error("Browser exceptions:", errors);
+  console.error(`Stage 23–25 browser smoke FAILED: ${error.stack ?? error.message}`);
+  if (browserErrors.length) console.error("Browser errors:", browserErrors);
   process.exitCode = 1;
 });

@@ -49,7 +49,10 @@ export function buildPool(attributeRank, skillRank, options = {}) {
   if (!Number.isInteger(attributeRank) || attributeRank < 1 || attributeRank > 5) throw new RangeError("Attribute rank must be 1–5.");
   if (!Number.isInteger(skillRank) || skillRank < 0 || skillRank > 6) throw new RangeError("Skill rank must be 0–6.");
   const core = CORE_DIE_BY_ATTRIBUTE_RANK[attributeRank];
-  const skill = [...SKILL_DICE_BY_RANK[skillRank]];
+  const skill = options.skillDiceOverride === undefined
+    ? [...SKILL_DICE_BY_RANK[skillRank]]
+    : [...options.skillDiceOverride];
+  if (skill.some(sides => !Object.hasOwn(DICE_FACE_RULES, sides))) throw new RangeError("Skill die override contains an unsupported die.");
   if (options.specializationUpgradeIndex !== undefined) {
     const index = options.specializationUpgradeIndex;
     if (!Number.isInteger(index) || index < 0 || index >= skill.length) throw new RangeError("Specialization die index is outside the Skill pool.");
@@ -61,10 +64,10 @@ export function buildPool(attributeRank, skillRank, options = {}) {
   return dice;
 }
 
-export function resolvePoolCheck({ attributeRank, skillRank, difficulty = "moderate", targetSuccesses, partialAllowed = false, rngState, specializationUpgradeIndex }) {
+export function resolvePoolCheck({ attributeRank, skillRank, difficulty = "moderate", targetSuccesses, partialAllowed = false, rngState, specializationUpgradeIndex, skillDiceOverride }) {
   const target = targetSuccesses ?? DIFFICULTY_TARGETS[difficulty];
   if (!Number.isInteger(target) || target < 0) throw new RangeError("A non-negative target success count is required.");
-  const dice = buildPool(attributeRank, skillRank, { specializationUpgradeIndex });
+  const dice = buildPool(attributeRank, skillRank, { specializationUpgradeIndex, skillDiceOverride });
   const maximumPossibleSuccesses = dice.length * 2;
   if (target > maximumPossibleSuccesses) {
     return {
