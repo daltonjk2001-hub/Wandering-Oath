@@ -210,9 +210,22 @@ function defineSpell(state,payload) {
   journal(state,"system","Spell defined: "+spell.name+" (Grade "+spell.grade+", "+spell.requiredSuccesses+" successes, "+spell.strainCost+" Strain).");
   return ok("spell-defined",spell.name+" added to the spell library.",{spell});
 }
-function settingAccess(state,spell,payload={},sourceQuality=null) {
+function settingAccess(state,spell,payload={},sourceQuality=null,caster=null) {
  const magic=initializeMagicState(state);
- return checkMagicSettingAccess(magic.settingProfile,{grade:spell.grade,sourceQuality,authorizationConfirmed:payload.authorizationConfirmed===true,exceptionConfirmed:payload.exceptionConfirmed===true,authorityRecord:payload.authorityRecord??""});
+ let authorizationConfirmed=payload.authorizationConfirmed===true;
+ let exceptionConfirmed=payload.exceptionConfirmed===true;
+ let authorityRecord=payload.authorityRecord??"";
+ let profile=magic.settingProfile;
+ if(sourceQuality===null&&caster?.id===state.activeCharacter.id){
+  const acquisition=caster.spellAcquisitions?.[spell.id];
+  if(acquisition?.authorization==="confirmed")authorizationConfirmed=true;
+  if(acquisition?.authorization==="exception")exceptionConfirmed=true;
+  if(!authorityRecord&&acquisition?.authorityRecord)authorityRecord=acquisition.authorityRecord;
+  // Stage 26 spellbooks remain usable without retroactive grade or source restrictions;
+  // current campaign laws still apply unless that spell already carries recorded authority.
+  if(acquisition?.legacy)profile={...profile,gradeCeiling:5,availability:"abundant"};
+ }
+ return checkMagicSettingAccess(profile,{grade:spell.grade,sourceQuality,authorizationConfirmed,exceptionConfirmed,authorityRecord});
 }
 function pcHasTradition(state,caster,spell) {
  if(caster.id!==state.activeCharacter.id)return true;
@@ -232,6 +245,17 @@ function setMagicSettingProfile(state,payload) {
  event(state,"MagicSettingProfileChanged","Campaign magic rules change to "+profile.name+".",{from:before.id,to:profile.id,profile});
  journal(state,"system","Campaign magic profile: "+profile.name+". "+profile.description);
  return ok("magic-setting-profile-changed","Campaign magic availability, regulation, and risk rules updated.",{settingProfile:magic.settingProfile});
+}
+function resolveMagicRisk(state,payload) {
+ const magic=initializeMagicState(state);
+ const risk=magic.riskLedger.find(row=>row.id===payload.riskId);
+ if(!risk)return no("magic-risk-not-found","The selected magical risk record does not exist.");
+ if(risk.status!=="open")return no("magic-risk-already-resolved","This magical risk has already been resolved.");
+ if(!safeText(payload.resolution,600))return no("magic-risk-resolution-required","Describe how the magical consequence was addressed in the fiction.");
+ risk.status="resolved";risk.resolution=payload.resolution.trim();risk.resolvedAt=new Date().toISOString();
+ event(state,"MagicRiskResolved",risk.spellName+" magical risk is resolved.",{riskId:risk.id,kind:risk.kind,level:risk.level,resolution:risk.resolution});
+ journal(state,"system","Magical risk addressed: "+risk.resolution,{riskId:risk.id,kind:risk.kind,level:risk.level});
+ return ok("magic-risk-resolved","The magical consequence is recorded as resolved.",{riskId:risk.id,status:risk.status});
 }
 function unlockMagicTradition(state,payload) {
  const magic=initializeMagicState(state),pc=state.activeCharacter;
@@ -288,7 +312,7 @@ function beginSpellCast(state,payload) {
   const spell=spellById(state,payload.spellId);
   if(!spell||!knows(caster,spell.id))return no("spell-not-known","The caster has not learned this spell.");
   if(!pcHasTradition(state,caster,spell))return no("magic-tradition-not-unlocked","The caster lacks access to this spell tradition.");
-  const setting=settingAccess(state,spell,payload);if(!setting.allowed)return no(setting.code,setting.message);
+  const setting=settingAccess(state,spell,payload,null,caster);if(!setting.allowed)return no(setting.code,setting.message);
   if(spell.actionTime!=="main")return no("spell-action-type-mismatch","Reaction and ritual spells cannot be started as ordinary Main Action casts.");
   const permission=permissionFor(caster,spell,payload);if(!permission.allowed)return no(permission.code,permission.message);
   const missing=missingComponents(spell,payload.availableComponents);
@@ -465,7 +489,7 @@ function counterSpell(state,payload) {
   const spell=spellById(state,payload.spellId);
   if(!spell||spell.effect.type!=="counter"||spell.actionTime!=="reaction"||!knows(counterer,spell.id))return no("counter-spell-not-known","The counterer must know a defined counter-magic spell.");
   if(!pcHasTradition(state,counterer,spell))return no("magic-tradition-not-unlocked","The counterer lacks access to counter-magic.");
-  const setting=settingAccess(state,spell,payload);if(!setting.allowed)return no(setting.code,setting.message);
+  const setting=settingAccess(state,spell,payload,null,counterer);
   const missing=missingComponents(spell,payload.availableComponents);
   if(missing.length)return no("spell-components-missing","Required counter components are unavailable: "+missing.join(", ")+".",{missingComponents:missing});
   const pool=casterPool(state,counterer,spell);if(!pool.allowed)return no(pool.code,pool.message);
@@ -724,6 +748,7 @@ export function reduceMagicCommand(state,type,payload={}) {
   switch(type) {
     case "defineSpell":return defineSpell(state,payload);
     case "setMagicSettingProfile":return setMagicSettingProfile(state,payload);
+    case "resolveMagicRisk":return resolveMagicRisk(state,payload);
     case "unlockMagicTradition":return unlockMagicTradition(state,payload);
     case "learnSpell":return learnSpell(state,payload);
     case "beginSpellCast":return beginSpellCast(state,payload);
