@@ -629,7 +629,7 @@ export function reduceCampaignCommand(state, command) {
       return ok("combat-profile-configured","Combat defensive profile saved.",{combatProfile:state.activeCharacter.combatProfile});
     }
     case "startEncounter": return startEncounter(state, payload);
-    case "defineSpell": case "setMagicSettingProfile": case "unlockMagicTradition": case "learnSpell": case "beginSpellCast": case "resolveSpellCast":
+    case "defineSpell": case "setMagicSettingProfile": case "resolveMagicRisk": case "unlockMagicTradition": case "learnSpell": case "beginSpellCast": case "resolveSpellCast":
     case "beginSpellRitual": case "completeSpellRitualStage": case "beginNextSpellRitualStage":
     case "protectSpellRitualCheckpoint": case "interruptSpellRitual": case "abandonSpellRitual":
     case "interruptSpellCast": case "interruptSustainedSpell": case "counterSpell": case "recoverStrain":
