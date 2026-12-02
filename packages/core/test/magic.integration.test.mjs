@@ -830,7 +830,7 @@ test("Utility spells grant one matching Skill die, preserve it on unrelated chec
   assert.equal(unrelated.check.magicBenefit,null);
   saved=await load(service,campaignId);
   assert.equal(saved.magicState.actionBenefits.find(row=>row.id===benefit.id).status,"available");
-  const matching=await service.dispatch(campaignId,"resolveAction",{action:"I follow the wind's shift toward the safer ridge.",stakes:"The route may lead into dangerous ground.",check:{attribute:"Awareness",skill:"Navigation",difficulty:"moderate"}});
+  const matching=await service.dispatch(campaignId,"submitPlayerAction",{action:"I follow the wind's shift toward the safer ridge.",stakes:"The route may lead into dangerous ground.",check:{attribute:"Awareness",skill:"Navigation",difficulty:"moderate"}});
   assert.equal(matching.code,"action-resolved");
   assert.equal(matching.check.magicBenefit.bonusDie,"d6");
   saved=await load(service,campaignId);
@@ -874,7 +874,7 @@ test("A later utility spell replaces the earlier unused benefit and scene transi
   let saved=await load(service,campaignId);
   assert.equal(saved.magicState.actionBenefits.find(row=>row.id===first.id).status,"superseded");
   const current=saved.magicState.actionBenefits.find(row=>row.status==="available");
-  await service.dispatch(campaignId,"beginScene",{title:"The northern archive",objective:"Trace the source of the forged map.",location:"Archive"});
+  await service.dispatch(campaignId,"beginScene",{title:"The northern archive",objective:"Trace the source of the forged map.",location:"Archive",confirmTransition:true});
   saved=await load(service,campaignId);
   assert.equal(saved.magicState.actionBenefits.find(row=>row.id===current.id).status,"expired");
 });
@@ -905,7 +905,7 @@ test("All five canonical builds can acquire and use a distinct solo magic approa
       assert.equal(resolved.effect.type,"healing");
       assert.equal((await load(service,campaignId)).activeCharacter.injuries[0].treatment.recoveryPoints,1);
     } else {
-      const action=await service.dispatch(campaignId,"resolveAction",{action:"I use the magical opening to make a focused "+entry.skill+" attempt.",stakes:"The attempt may expose the character or lose valuable time.",check:{attribute:entry.attribute,skill:entry.skill,difficulty:"moderate"}});
+      const action=await service.dispatch(campaignId,"submitPlayerAction",{action:"I use the magical opening to make a focused "+entry.skill+" attempt.",stakes:"The attempt may expose the character or lose valuable time.",check:{attribute:entry.attribute,skill:entry.skill,difficulty:"moderate"}});
       assert.equal(action.code,"action-resolved",entry.archetype);
       assert.equal(action.check.magicBenefit.bonusDie,"d6",entry.archetype+" uses the spell in its intended skill domain.");
     }
@@ -945,7 +945,14 @@ test("High-grade counter-magic obeys setting ceilings, licensing, and the reacti
 });
 
 test("Warding and utility combinations preserve one sustained ward and one non-stacking Skill benefit",async()=>{
-  const seed=successSeed(5,6,1);
+  let seed=1,matched=false;
+  for(;seed<200000;seed++) {
+    const first=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:1,rngState:seed});
+    if(first.outcome!=="success")continue;
+    const second=resolvePoolCheck({attributeRank:5,skillRank:6,targetSuccesses:2,rngState:first.rngState});
+    if(second.outcome==="success"){matched=true;break;}
+  }
+  assert.equal(matched,true);
   const {campaignId,service,pcId}=await newMagicCampaign({seed,ap:80,spellcasting:6,strictMagic:true});
   await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"});
   await service.dispatch(campaignId,"unlockMagicTradition",{traditionId:"warding"});
@@ -964,7 +971,7 @@ test("Warding and utility combinations preserve one sustained ward and one non-s
   assert.equal(saved.activeCharacter.magicEffects.length,1,"The second sustained ward replaces the first rather than stacking concentration.");
   assert.equal(saved.activeCharacter.sustainedSpell.spellId,"hearthveil");
   for(const spellId of ["whisper_of_direction","echo_of_evidence"]) {
-    const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId,targetId:pcId,availableComponents:["verbal","somatic"],stakes:"The utility reading may be incomplete."});
+    const begun=await service.dispatch(campaignId,"beginSpellCast",{spellId,targetId:pcId,availableComponents:CORE_SPELL_LIBRARY.find(row=>row.id===spellId).components,stakes:"The utility reading may be incomplete."});
     assert.equal(begun.allowed,true,begun.message);
     await service.dispatch(campaignId,"resolveSpellCast",{castId:begun.castId});
   }
