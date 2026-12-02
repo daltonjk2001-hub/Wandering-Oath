@@ -14,10 +14,10 @@ let dir,serial=0;
 test.beforeEach(async()=>{dir=await mkdtemp(join(tmpdir(),"wandering-oath-stage31-"));});
 test.afterEach(async()=>{await rm(dir,{recursive:true,force:true});});
 function service(){return new RpgCommandService(new JsonFileCampaignStore(dir),{initialStateFactory:()=>{throw new Error("Unexpected campaign seed.");}});}
-async function campaign(archetype,seed=1,{craftingRank=null,intellect=null}={}){
+async function campaign(archetype,seed=1,{craftingRank=null,intellect=null,investigationRank=null}={}){
  const campaignId="stage31-"+archetype+"-"+(++serial),state=createCampaignState({campaignId,campaignName:"Stage 31 campaign",characterName:"Workshop Tester",archetype,seed});
  if(craftingRank!==null){state.activeCharacter.skills.Crafting=craftingRank;state.activeCharacter.ranks.skills.Crafting=craftingRank;}
- if(intellect!==null){state.activeCharacter.attributes.Intellect=intellect;state.activeCharacter.ranks.attributes.Intellect=intellect;}
+ if(intellect!==null){state.activeCharacter.attributes.Intellect=intellect;state.activeCharacter.ranks.attributes.Intellect=intellect;} if(investigationRank!==null){state.activeCharacter.skills.Investigation=investigationRank;state.activeCharacter.ranks.skills.Investigation=investigationRank;}
  const api=service();await api.createCampaign(state);await api.dispatch(campaignId,"startSession");return{campaignId,state,api};
 }
 async function load(api,id){return(await api.load(id)).state;}
@@ -29,7 +29,7 @@ function seedForInterruptedRepair(attributeRank,skillRank,target){
  for(let seed=1;seed<250000;seed++){
   let rng=normalizeSeed(seed);const outcomes=[];
   for(let i=0;i<5;i++){const result=resolvePoolCheck({attributeRank,skillRank,targetSuccesses:target,rngState:rng});rng=result.rngState;outcomes.push(result.successes);}
-  if(outcomes[0]===0&&outcomes.slice(1).every(value=>value>=target))return seed;
+  if(outcomes[0]===0&&outcomes.slice(1).every(value=>value>=target&&value<target+2))return seed;
  }
  throw new Error("No repeatable interrupted repair seed found.");
 }
@@ -202,4 +202,43 @@ test("masterwork projects require specialist workspace, specialist tools, Rare/F
  assert.equal((await api.dispatch(campaignId,"createCraftingProject",{projectId:"invalid-quality-project",recipeId:"precision_instrument",qualityChoices:["Durable","Precise","Efficient"]})).code,"invalid-crafting-quality");
  const project=(await load(api,campaignId)).projects.find(x=>x.id==="masterwork-project");
  assert.equal(project.projectClass,"Masterwork");assert.equal(project.totalWorkPoints,6);assert.deepEqual(project.qualityChoices,["Durable","Precise"]);
+});
+
+test("research and field construction use the same project engine and persist distinct outputs",async()=>{
+ let seed=null;
+ for(let candidate=1;candidate<200000;candidate++){
+  let rng=normalizeSeed(candidate),valid=true;
+  for(let n=0;n<4;n++){const result=resolvePoolCheck({attributeRank:3,skillRank:4,targetSuccesses:3,rngState:rng});rng=result.rngState;if(result.successes<3||result.successes>=5){valid=false;break;}}
+  if(valid){seed=candidate;break;}
+ }
+ assert.ok(seed!==null,"A deterministic four-session successful research seed exists.");
+ const {campaignId,api,state}=await campaign("scholarMage",seed,{intellect:3,investigationRank:4});
+ await api.dispatch(campaignId,"learnCraftingRecipe",{recipeId:"research_dossier",source:"An archivist's annotated field manual"});
+ await api.dispatch(campaignId,"recordCraftingWorkspace",{level:"workshop",location:state.scene.location,details:"A quiet archive room with a reference table."});
+ await addItem(api,campaignId,{itemId:"archive-kit",name:"Archive Kit",category:"tool",bulk:1,quantity:1,toolKind:"archive-kit"});
+ await addItem(api,campaignId,{itemId:"research-paper",name:"Research paper",category:"material",bulk:1,quantity:2,materialType:"paper",materialGrade:"Common"});
+ await addItem(api,campaignId,{itemId:"research-ink",name:"Fine ink",category:"material",bulk:0,quantity:1,materialType:"ink",materialGrade:"Fine"});
+ const research=await api.dispatch(campaignId,"createCraftingProject",{projectId:"harbor-research",recipeId:"research_dossier",name:"Harbor Bell Investigation"});
+ assert.equal(research.allowed,true,JSON.stringify(research));
+ await api.dispatch(campaignId,"startCraftingProject",{projectId:"harbor-research"});
+ for(let n=1;n<=4;n++){
+  const result=await api.dispatch(campaignId,"craftingWorkSession",{projectId:"harbor-research",workSessionId:"research-session-"+n,operationId:"research-operation-"+n,attribute:"Intellect"});
+  assert.equal(result.allowed,true,JSON.stringify(result));
+  assert.equal(result.session.workPointsGained,1);
+ }
+ let completed=await load(api,campaignId);
+ assert.equal(completed.projects.find(x=>x.id==="harbor-research").status,"completed");
+ assert.equal(completed.researchRecords.length,1);
+ assert.equal(completed.researchRecords[0].title,"Harbor Bell Investigation");
+ assert.equal(completed.worldTime.elapsedHours,16);
+ assert.equal(completed.resourceState.inventories[state.activeCharacter.id].items.find(x=>x.id==="research-paper").quantity,0);
+
+ const field=await campaign("scout",97,{craftingRank:2});
+ await field.api.dispatch(field.campaignId,"learnCraftingRecipe",{recipeId:"field_shelter",source:"A trail carpenter's portable shelter plan"});
+ await addItem(field.api,field.campaignId,{itemId:"shelter-wood",name:"Shelter wood",category:"material",bulk:2,quantity:3,materialType:"wood",materialGrade:"Common"});
+ await addItem(field.api,field.campaignId,{itemId:"shelter-rope",name:"Shelter rope",category:"material",bulk:1,quantity:2,materialType:"rope",materialGrade:"Common"});
+ await addItem(field.api,field.campaignId,{itemId:"carpenter-kit",name:"Carpenter's Kit",category:"tool",bulk:1,quantity:1,toolKind:"carpenter-kit"});
+ const shelter=await field.api.dispatch(field.campaignId,"createCraftingProject",{projectId:"camp-shelter",recipeId:"field_shelter",name:"Camp Shelter"});
+ assert.equal(shelter.allowed,true,JSON.stringify(shelter));
+ assert.equal(shelter.project.type,"construction");
 });
