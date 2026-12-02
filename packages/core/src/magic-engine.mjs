@@ -7,6 +7,10 @@ import {
 import {
   CORE_SPELL_LIBRARY, normalizeSpellDefinition,
   strainCapacityForResolve, overextendedThreshold,
+  DEFAULT_MAGIC_SETTING_PROFILE, MAGIC_SETTING_PROFILES, MAGIC_TRADITIONS,
+  MAGIC_SOURCE_TYPES, MAGIC_SOURCE_QUALITY, magicTraditionById, magicTraditionByName,
+  magicTraditionPurchaseCost, spellLearningCostAP, SPELLCASTING_RANK_BY_GRADE,
+  checkMagicSettingAccess, evaluateMagicRisk, normalizeMagicSettingProfile,
 } from "./magic.mjs";
 
 const ok=(code,message,extra={})=>({allowed:true,code,message,...extra});
@@ -14,15 +18,21 @@ const no=(code,message,extra={})=>({allowed:false,code,message,...extra});
 const safeText=(value,max=2000)=>typeof value==="string"&&value.trim().length>0&&value.length<=max;
 
 export function initializeMagicState(state) {
-  state.magicState??={spellLibrary:structuredClone(CORE_SPELL_LIBRARY),pendingCast:null,castSequence:0};
-  state.magicState.spellLibrary??=structuredClone(CORE_SPELL_LIBRARY);
-  state.magicState.castSequence??=0;
-  if(!Object.hasOwn(state.magicState,"pendingCast")) state.magicState.pendingCast=null;
-  state.magicState.ritualRecords??={};
-  if(!Object.hasOwn(state.magicState,"pendingRitualId"))state.magicState.pendingRitualId=null;
-  return state.magicState;
+ state.magicState??={spellLibrary:structuredClone(CORE_SPELL_LIBRARY),pendingCast:null,castSequence:0};
+ state.magicState.spellLibrary??=structuredClone(CORE_SPELL_LIBRARY);
+ state.magicState.settingProfile??=structuredClone(DEFAULT_MAGIC_SETTING_PROFILE);
+ state.magicState.settingProfile=normalizeMagicSettingProfile(state.magicState.settingProfile);
+ state.magicState.riskLedger??=[];state.magicState.castSequence??=0;
+ if(!Object.hasOwn(state.magicState,"pendingCast"))state.magicState.pendingCast=null;
+ state.magicState.ritualRecords??={};if(!Object.hasOwn(state.magicState,"pendingRitualId"))state.magicState.pendingRitualId=null;
+ const pc=state.activeCharacter;
+ if(pc){pc.magicTraditions??=[];pc.spellAcquisitions??={};for(const spellId of pc.knownSpells??[]){
+  const spell=state.magicState.spellLibrary.find(row=>row.id===spellId);if(!spell||pc.spellAcquisitions[spellId])continue;
+  const tradition=magicTraditionByName(spell.tradition);if(tradition&&!pc.magicTraditions.includes(tradition.id))pc.magicTraditions.push(tradition.id);
+  pc.spellAcquisitions[spellId]={legacy:true,costAP:0,traditionId:tradition?.id??"unaligned",acquisition:"Carried forward from Stage 26; no AP charged retroactively."};
+ }}
+ return state.magicState;
 }
-
 export function activeMagicGuardBonus(entity) {
   return (entity?.magicEffects??[]).filter(effect=>effect.active!==false&&effect.type==="ward"&&(effect.remainingRounds===null||effect.remainingRounds>0))
     .reduce((sum,effect)=>sum+(effect.guardBonus??0),0);
@@ -200,21 +210,99 @@ function defineSpell(state,payload) {
   journal(state,"system","Spell defined: "+spell.name+" (Grade "+spell.grade+", "+spell.requiredSuccesses+" successes, "+spell.strainCost+" Strain).");
   return ok("spell-defined",spell.name+" added to the spell library.",{spell});
 }
-function learnSpell(state,payload) {
-  initializeMagicState(state);
-  const caster=casterRecord(state,payload.casterId??state.activeCharacter.id);
-  if(!caster)return no("spell-learner-not-found","The named learner is not present.");
-  const spell=spellById(state,payload.spellId);
-  if(!spell)return no("spell-not-in-library","The selected spell is not in the campaign spell library.");
-  if(!safeText(payload.acquisition,300))return no("spell-acquisition-required","Record how the character learned, discovered, or acquired this defined spell.");
-  caster.knownSpells??=[];
-  if(caster.knownSpells.includes(spell.id))return no("spell-already-known","This character has already learned that spell.");
-  caster.knownSpells.push(spell.id);syncActor(state,caster.id);
-  event(state,"SpellLearned",caster.name+" learns "+spell.name+".",{casterId:caster.id,spellId:spell.id,acquisition:payload.acquisition.trim()});
-  journal(state,"system",caster.name+" learns "+spell.name+": "+payload.acquisition.trim()+".");
-  return ok("spell-learned",spell.name+" is now in "+caster.name+"'s spellbook.",{knownSpells:[...caster.knownSpells]});
+function settingAccess(state,spell,payload={},sourceQuality=null,caster=null) {
+ const magic=initializeMagicState(state);
+ let authorizationConfirmed=payload.authorizationConfirmed===true;
+ let exceptionConfirmed=payload.exceptionConfirmed===true;
+ let authorityRecord=payload.authorityRecord??"";
+ let profile=magic.settingProfile;
+ if(sourceQuality===null&&caster&&caster.id!==state.activeCharacter.id){
+  const authority=caster.magicAuthorization??{};
+  authorizationConfirmed=authorizationConfirmed||authority.authorizationConfirmed===true;
+  exceptionConfirmed=exceptionConfirmed||authority.exceptionConfirmed===true;
+  if(!authorityRecord&&authority.authorityRecord)authorityRecord=authority.authorityRecord;
+ }
+ if(sourceQuality===null&&caster?.id===state.activeCharacter.id){
+  const acquisition=caster.spellAcquisitions?.[spell.id];
+  if(acquisition?.authorization==="confirmed")authorizationConfirmed=true;
+  if(acquisition?.authorization==="exception")exceptionConfirmed=true;
+  if(!authorityRecord&&acquisition?.authorityRecord)authorityRecord=acquisition.authorityRecord;
+  // Stage 26 spellbooks remain usable without retroactive grade or source restrictions;
+  // current campaign laws still apply unless that spell already carries recorded authority.
+  if(acquisition?.legacy)profile={...profile,gradeCeiling:5,availability:"abundant"};
+ }
+ return checkMagicSettingAccess(profile,{grade:spell.grade,sourceQuality,authorizationConfirmed,exceptionConfirmed,authorityRecord});
 }
-
+function pcHasTradition(state,caster,spell) {
+ if(caster.id!==state.activeCharacter.id)return true;
+ const tradition=magicTraditionByName(spell.tradition);return Boolean(tradition&&(caster.magicTraditions??[]).includes(tradition.id));
+}
+function registerMagicRisk(state,caster,spell,trigger) {
+ const magic=initializeMagicState(state),risk=evaluateMagicRisk(magic.settingProfile,spell,trigger);if(!risk)return null;
+ const record={id:state.campaignId+":magic-risk:"+(magic.riskLedger.length+1),casterId:caster?.id??null,casterName:caster?.name??"Unknown caster",spellId:spell.id,spellName:spell.name,sceneId:state.scene?.id??null,createdAt:new Date().toISOString(),status:"open",...structuredClone(risk)};
+ magic.riskLedger.push(record);event(state,"MagicRiskTriggered",record.consequence,{riskId:record.id,casterId:record.casterId,spellId:spell.id,trigger,level:record.level,kind:record.kind,scope:record.scope});
+ journal(state,"director","Magic risk: "+record.consequence,{riskId:record.id,level:record.level,trigger,spellId:spell.id});return record;
+}
+function setMagicSettingProfile(state,payload) {
+ const magic=initializeMagicState(state);
+ if(magic.pendingCast||magic.pendingRitualId||state.encounter?.active)return no("magic-setting-change-blocked","Change the magic profile only between encounters and with no pending magical working.");
+ const profile=MAGIC_SETTING_PROFILES.find(row=>row.id===payload.profileId);if(!profile)return no("unknown-magic-setting-profile","Choose a published magic setting profile.");
+ const before=magic.settingProfile;magic.settingProfile=structuredClone(profile);
+ event(state,"MagicSettingProfileChanged","Campaign magic rules change to "+profile.name+".",{from:before.id,to:profile.id,profile});
+ journal(state,"system","Campaign magic profile: "+profile.name+". "+profile.description);
+ return ok("magic-setting-profile-changed","Campaign magic availability, regulation, and risk rules updated.",{settingProfile:magic.settingProfile});
+}
+function resolveMagicRisk(state,payload) {
+ const magic=initializeMagicState(state);
+ const risk=magic.riskLedger.find(row=>row.id===payload.riskId);
+ if(!risk)return no("magic-risk-not-found","The selected magical risk record does not exist.");
+ if(risk.status!=="open")return no("magic-risk-already-resolved","This magical risk has already been resolved.");
+ if(!safeText(payload.resolution,600))return no("magic-risk-resolution-required","Describe how the magical consequence was addressed in the fiction.");
+ risk.status="resolved";risk.resolution=payload.resolution.trim();risk.resolvedAt=new Date().toISOString();
+ event(state,"MagicRiskResolved",risk.spellName+" magical risk is resolved.",{riskId:risk.id,kind:risk.kind,level:risk.level,resolution:risk.resolution});
+ journal(state,"system","Magical risk addressed: "+risk.resolution,{riskId:risk.id,kind:risk.kind,level:risk.level});
+ return ok("magic-risk-resolved","The magical consequence is recorded as resolved.",{riskId:risk.id,status:risk.status});
+}
+function unlockMagicTradition(state,payload) {
+ const magic=initializeMagicState(state),pc=state.activeCharacter;
+ if(magic.pendingCast||magic.pendingRitualId||state.encounter?.active)return no("tradition-purchase-blocked","Traditions can be purchased only between encounters and outside pending magical workings.");
+ const tradition=magicTraditionById(payload.traditionId)||magicTraditionByName(payload.tradition);
+ if(!tradition)return no("unknown-magic-tradition","Choose a published magical tradition.");
+ pc.magicTraditions??=[];if(pc.magicTraditions.includes(tradition.id))return no("magic-tradition-already-known","The character already has access to this tradition.");
+ if((pc.skills?.Spellcasting??0)<1)return no("tradition-spellcasting-prerequisite","Spellcasting Rank 1 is required to enter a magical tradition.");
+ const costAP=magicTraditionPurchaseCost(pc.magicTraditions.length);
+ if(!Number.isFinite(pc.ap)||pc.ap<costAP)return no("insufficient-ap","Unlocking this tradition costs "+costAP+" AP.",{costAP,availableAP:pc.ap});
+ pc.ap-=costAP;pc.magicTraditions.push(tradition.id);
+ event(state,"MagicTraditionUnlocked",pc.name+" enters the "+tradition.name+" tradition.",{characterId:pc.id,traditionId:tradition.id,costAP,remainingAP:pc.ap});
+ journal(state,"system",pc.name+" unlocks "+tradition.name+" for "+costAP+" AP.");
+ return ok("magic-tradition-unlocked",tradition.name+" tradition unlocked.",{tradition,costAP,remainingAP:pc.ap,traditions:[...pc.magicTraditions]});
+}
+function learnSpell(state,payload) {
+ initializeMagicState(state);
+ const caster=casterRecord(state,payload.casterId??state.activeCharacter.id);
+ if(!caster)return no("spell-learner-not-found","The named learner is not present.");
+ if(caster.id!==state.activeCharacter.id)return no("npc-spellbook-director-assignment","NPC spellbooks are assigned by the campaign Director; NPCs do not spend player AP.");
+ const spell=spellById(state,payload.spellId);if(!spell)return no("spell-not-in-library","The selected spell is not in the campaign spell library.");
+ if(!safeText(payload.acquisition,300))return no("spell-acquisition-required","Record how the character learned or acquired this spell.");
+ caster.knownSpells??=[];caster.magicTraditions??=[];caster.spellAcquisitions??={};
+ if(caster.knownSpells.includes(spell.id))return no("spell-already-known","This character has already learned that spell.");
+ const tradition=magicTraditionByName(spell.tradition);
+ if(!tradition||!caster.magicTraditions.includes(tradition.id))return no("magic-tradition-not-unlocked","Unlock the "+spell.tradition+" tradition first.");
+ if(!MAGIC_SOURCE_TYPES.includes(payload.sourceType))return no("spell-source-type-required","Choose a source type.");
+ if(!MAGIC_SOURCE_QUALITY.includes(payload.sourceQuality))return no("spell-source-quality-required","Choose common, rare, or unique source quality.");
+ const access=settingAccess(state,spell,payload,payload.sourceQuality);if(!access.allowed)return no(access.code,access.message);
+ const requiredRank=SPELLCASTING_RANK_BY_GRADE[spell.grade-1],rank=caster.skills?.Spellcasting??0;
+ if(rank<requiredRank)return no("spellcasting-rank-insufficient","Grade "+spell.grade+" spells require Spellcasting Rank "+requiredRank+".",{requiredRank,currentRank:rank});
+ const permission=permissionFor(caster,spell,payload);if(!permission.allowed)return no(permission.code,permission.message);
+ const costAP=spellLearningCostAP(spell.grade);
+ if(!Number.isFinite(caster.ap)||caster.ap<costAP)return no("insufficient-ap","Learning a Grade "+spell.grade+" spell costs "+costAP+" AP.",{costAP,availableAP:caster.ap});
+ caster.ap-=costAP;caster.knownSpells.push(spell.id);
+ caster.spellAcquisitions[spell.id]={legacy:false,costAP,traditionId:tradition.id,sourceType:payload.sourceType,sourceQuality:payload.sourceQuality,acquisition:payload.acquisition.trim(),authorization:payload.authorizationConfirmed===true?"confirmed":payload.exceptionConfirmed===true?"exception":"not-required",authorityRecord:safeText(payload.authorityRecord,300)?payload.authorityRecord.trim():null,learnedAt:new Date().toISOString()};
+ syncActor(state,caster.id);
+ event(state,"SpellLearned",caster.name+" learns "+spell.name+".",{casterId:caster.id,spellId:spell.id,grade:spell.grade,traditionId:tradition.id,costAP,remainingAP:caster.ap,sourceType:payload.sourceType,sourceQuality:payload.sourceQuality,acquisition:payload.acquisition.trim()});
+ journal(state,"system",caster.name+" learns "+spell.name+" from a "+payload.sourceQuality+" "+payload.sourceType+" source for "+costAP+" AP: "+payload.acquisition.trim()+".");
+ return ok("spell-learned",spell.name+" is now in "+caster.name+"'s spellbook.",{knownSpells:[...caster.knownSpells],costAP,remainingAP:caster.ap,tradition:tradition.name});
+}
 function beginSpellCast(state,payload) {
   const magic=initializeMagicState(state);
   if(magic.pendingCast||magic.pendingRitualId)return no("spell-cast-already-pending","Resolve, counter, or interrupt the pending magical working before beginning another cast.");
@@ -229,6 +317,8 @@ function beginSpellCast(state,payload) {
   if(actor&&!actor.actions.mainActionAvailable)return no("main-action-spent","The caster has already spent the Main Action this turn.");
   const spell=spellById(state,payload.spellId);
   if(!spell||!knows(caster,spell.id))return no("spell-not-known","The caster has not learned this spell.");
+  if(!pcHasTradition(state,caster,spell))return no("magic-tradition-not-unlocked","The caster lacks access to this spell tradition.");
+  const setting=settingAccess(state,spell,payload,null,caster);if(!setting.allowed)return no(setting.code,setting.message);
   if(spell.actionTime!=="main")return no("spell-action-type-mismatch","Reaction and ritual spells cannot be started as ordinary Main Action casts.");
   const permission=permissionFor(caster,spell,payload);if(!permission.allowed)return no(permission.code,permission.message);
   const missing=missingComponents(spell,payload.availableComponents);
@@ -291,9 +381,10 @@ function resolveSpellCast(state,payload) {
   const partial=roll.outcome==="partial"&&Boolean(spell.partialEffect);
   if(!fullSuccess&&!partial) {
     magic.pendingCast=null;
-    event(state,"SpellCastFailed",caster.name+"'s "+spell.name+" fails; its Strain cost remains paid.",{castId:pending.id,spellId:spell.id,casterId:caster.id,targetId:pending.targetId,roll,strainPaid:pending.strainPaid});
-    journal(state,"director",spell.name+" fails. Its "+pending.strainPaid+" Strain remains spent; no magical effect occurs.");
-    return ok("spell-cast-failed","The spell fails. Its Strain and Main Action are not refunded.",{strain:caster.strain});
+    const riskRecord=registerMagicRisk(state,caster,spell,"failed");
+    event(state,"SpellCastFailed",caster.name+"'s "+spell.name+" fails; its Strain cost remains paid.",{castId:pending.id,spellId:spell.id,casterId:caster.id,targetId:pending.targetId,roll,strainPaid:pending.strainPaid,riskRecord});
+    journal(state,"director",spell.name+" fails. Its "+pending.strainPaid+" Strain remains spent; no magical effect occurs."+(riskRecord?" "+riskRecord.consequence:""));
+    return ok("spell-cast-failed","The spell fails. Its Strain and Main Action are not refunded."+(riskRecord?" "+riskRecord.consequence:""),{strain:caster.strain,riskRecord});
   }
   const effect=partial?spell.partialEffect:spell.effect;
   let impactSurge=0,durationBonus=0,surgeUsed=null;
@@ -369,10 +460,10 @@ function interruptSpellCast(state,payload) {
   const result=resolvePoolCheck({attributeRank:caster.attributes.Resolve,skillRank:0,targetSuccesses:target,rngState:state.rng.state});
   if(result.possible&&result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
   const maintained=result.possible&&(result.outcome==="success"||result.outcome==="automatic");
-  if(!maintained)initializeMagicState(state).pendingCast=null;
-  event(state,maintained?"SpellCastInterruptionResisted":"SpellCastInterrupted",maintained?caster.name+" maintains focus despite "+payload.cause.trim()+".":pending.spell.name+" is interrupted by "+payload.cause.trim()+".",{castId:pending.id,cause:payload.cause.trim(),severity:payload.severity,roll:result,strainPaid:pending.strainPaid});
+  let riskRecord=null;if(!maintained){initializeMagicState(state).pendingCast=null;riskRecord=registerMagicRisk(state,caster,pending.spell,"interrupted");}
+  event(state,maintained?"SpellCastInterruptionResisted":"SpellCastInterrupted",maintained?caster.name+" maintains focus despite "+payload.cause.trim()+".":pending.spell.name+" is interrupted by "+payload.cause.trim()+".",{castId:pending.id,cause:payload.cause.trim(),severity:payload.severity,roll:result,strainPaid:pending.strainPaid,riskRecord});
   journal(state,"roll","Resolve "+(maintained?"resists":"fails to resist")+" the interruption ("+result.successes+"/"+target+"). "+(maintained?"The spell remains pending.":"The spell is lost; Strain is not refunded."),{rolls:result.rolls,successes:result.successes,targetSuccesses:target});
-  return ok(maintained?"spell-interruption-resisted":"spell-cast-interrupted",maintained?"The caster maintains focus; resolve the pending spell when ready.":"The pending spell is lost; Strain and the spent Main Action are not refunded.",{roll:result,strain:caster.strain});
+  return ok(maintained?"spell-interruption-resisted":"spell-cast-interrupted",maintained?"The caster maintains focus; resolve the pending spell when ready.":"The pending spell is lost; Strain and the spent Main Action are not refunded."+(riskRecord?" "+riskRecord.consequence:""),{roll:result,strain:caster.strain,riskRecord});
 }
 function interruptSustainedSpell(state,payload) {
   const caster=casterRecord(state,payload.casterId??state.activeCharacter.id);
@@ -403,6 +494,8 @@ function counterSpell(state,payload) {
   if(countererId===pending.casterId||(actor.kind===pending.casterKind))return no("cannot-counter-ally","Counter-magic cannot target an allied caster in this solo encounter.");
   const spell=spellById(state,payload.spellId);
   if(!spell||spell.effect.type!=="counter"||spell.actionTime!=="reaction"||!knows(counterer,spell.id))return no("counter-spell-not-known","The counterer must know a defined counter-magic spell.");
+  if(!pcHasTradition(state,counterer,spell))return no("magic-tradition-not-unlocked","The counterer lacks access to counter-magic.");
+  const setting=settingAccess(state,spell,payload,null,counterer);
   const missing=missingComponents(spell,payload.availableComponents);
   if(missing.length)return no("spell-components-missing","Required counter components are unavailable: "+missing.join(", ")+".",{missingComponents:missing});
   const pool=casterPool(state,counterer,spell);if(!pool.allowed)return no(pool.code,pool.message);
@@ -444,6 +537,8 @@ function beginSpellRitual(state,payload) {
   const spell=spellById(state,payload.spellId);
   if(!spell||!knows(caster,spell.id))return no("spell-not-known","The character has not learned this ritual spell.");
   if(spell.actionTime!=="ritual"||!spell.ritualPlan)return no("ritual-plan-required","This spell does not define a complete ritual plan.");
+  if(!pcHasTradition(state,caster,spell))return no("magic-tradition-not-unlocked","The caster lacks access to this spell tradition.");
+  const setting=settingAccess(state,spell,payload,null,caster);if(!setting.allowed)return no(setting.code,setting.message);
   const permission=permissionFor(caster,spell,payload);if(!permission.allowed)return no(permission.code,permission.message);
   const missing=missingComponents(spell,payload.availableComponents);
   if(missing.length)return no("spell-components-missing","Required ritual components are unavailable: "+missing.join(", ")+".",{missingComponents:missing});
@@ -519,9 +614,10 @@ function completeSpellRitualStage(state,payload) {
   if(roll&&(roll.outcome!=="success"&&roll.outcome!=="automatic")) {
     record.status="failed";record.failedStage=stage;record.completedAt=new Date().toISOString();
     endRitualInstance(state.abilityState,ritualId);magic.pendingRitualId=null;
-    event(state,"SpellRitualFailed",record.spell.name+" fails during "+stage+".",{ritualId,stage,roll,strainPaid:record.spell.strainCost,consequences:record.spell.ritualPlan.failureConsequences});
-    journal(state,"director","The "+record.spell.name+" ritual fails during "+stage+". "+record.spell.ritualPlan.failureConsequences+" Strain and spent time are not refunded.");
-    return ok("spell-ritual-failed","The ritual fails during "+stage+". Strain, consumed materials, and spent time are not refunded.",{stage,roll,strain:caster.strain,progressHours:record.progressHours});
+    const riskRecord=registerMagicRisk(state,caster,record.spell,"ritual-failed");
+    event(state,"SpellRitualFailed",record.spell.name+" fails during "+stage+".",{ritualId,stage,roll,strainPaid:record.spell.strainCost,consequences:record.spell.ritualPlan.failureConsequences,riskRecord});
+    journal(state,"director","The "+record.spell.name+" ritual fails during "+stage+". "+record.spell.ritualPlan.failureConsequences+" Strain and spent time are not refunded."+(riskRecord?" "+riskRecord.consequence:""));
+    return ok("spell-ritual-failed","The ritual fails during "+stage+". Strain, consumed materials, and spent time are not refunded."+(riskRecord?" "+riskRecord.consequence:""),{stage,roll,strain:caster.strain,progressHours:record.progressHours,riskRecord});
   }
   if(stage==="invocation"&&roll)record.invocationRoll=structuredClone(roll);
   const progress=recordCompletedRitualStage(state.abilityState,ritualId,stage);
@@ -612,13 +708,14 @@ function interruptSpellRitual(state,payload) {
     }
   }
   const nonQualifying=!resisted&&interruption?.code==="interruption-not-qualifying";
+  const riskRecord=!resisted&&!nonQualifying?registerMagicRisk(state,caster,record.spell,"ritual-interrupted"):null;
   const eventType=resisted?"SpellRitualInterruptionResisted":nonQualifying?"SpellRitualInterruptionNotQualifying":"SpellRitualInterrupted";
   const summary=resisted?record.spell.name+" ritual withstands "+payload.cause.trim()+".":nonQualifying?payload.cause.trim()+" does not meet the ritual's recorded qualifying interruption conditions.":record.spell.name+" ritual is disrupted by "+payload.cause.trim()+".";
-  event(state,eventType,summary,{ritualId,cause:payload.cause.trim(),severity:payload.severity,tag:payload.tag??null,roll,interruption});
+  event(state,eventType,summary,{ritualId,cause:payload.cause.trim(),severity:payload.severity,tag:payload.tag??null,roll,interruption,riskRecord});
   journal(state,"roll","Resolve "+(resisted?"holds":"fails to hold")+" against the ritual interruption ("+roll.successes+"/"+target+" successes). "+(interruption?.message??"The ritual continues."),{ritualId,roll,interruption});
   const code=resisted?"spell-ritual-interruption-resisted":nonQualifying?"spell-ritual-nonqualifying-interruption":"spell-ritual-interrupted";
   const message=resisted?"The ritual remains on its current stage.":nonQualifying?"The tag does not qualify; ritual progress and its open checkpoint remain unchanged.":"The listed interruption effects apply; resume from the earliest lost stage.";
-  return ok(code,message,{roll,interruption,ritualId});
+  return ok(code,message+(riskRecord?" "+riskRecord.consequence:""),{roll,interruption,ritualId,riskRecord});
 }
 
 function abandonSpellRitual(state,payload) {
@@ -656,6 +753,9 @@ function recoverStrain(state,payload) {
 export function reduceMagicCommand(state,type,payload={}) {
   switch(type) {
     case "defineSpell":return defineSpell(state,payload);
+    case "setMagicSettingProfile":return setMagicSettingProfile(state,payload);
+    case "resolveMagicRisk":return resolveMagicRisk(state,payload);
+    case "unlockMagicTradition":return unlockMagicTradition(state,payload);
     case "learnSpell":return learnSpell(state,payload);
     case "beginSpellCast":return beginSpellCast(state,payload);
     case "beginSpellRitual":return beginSpellRitual(state,payload);

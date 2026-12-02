@@ -629,7 +629,7 @@ export function reduceCampaignCommand(state, command) {
       return ok("combat-profile-configured","Combat defensive profile saved.",{combatProfile:state.activeCharacter.combatProfile});
     }
     case "startEncounter": return startEncounter(state, payload);
-    case "defineSpell": case "learnSpell": case "beginSpellCast": case "resolveSpellCast":
+    case "defineSpell": case "setMagicSettingProfile": case "resolveMagicRisk": case "unlockMagicTradition": case "learnSpell": case "beginSpellCast": case "resolveSpellCast":
     case "beginSpellRitual": case "completeSpellRitualStage": case "beginNextSpellRitualStage":
     case "protectSpellRitualCheckpoint": case "interruptSpellRitual": case "abandonSpellRitual":
     case "interruptSpellCast": case "interruptSustainedSpell": case "counterSpell": case "recoverStrain":
@@ -715,7 +715,7 @@ export function reduceCampaignCommand(state, command) {
       if (!safeText(payload.name,120)) return no("npc-name-required", "NPC name is required.");
       const capable = payload.capable === true;
       const profile = normalizeNpcCombatProfile({...(payload.combat ?? {}), attributes:payload.attributes ?? payload.combat?.attributes, skills:payload.skills ?? payload.combat?.skills});
-      const npc = { id: payload.id || `${state.campaignId}:npc:${state.npcRoster.length+1}`, name: payload.name.trim(), role: payload.role ?? "NPC", present: payload.present !== false, willing: payload.willing === true, capable, canActBeforeOpeningExpires: payload.canActBeforeOpeningExpires !== false, followingPlan: payload.followingPlan === true, qualifications: Array.isArray(payload.qualifications) ? payload.qualifications : [], injuries:[], attributes:structuredClone(profile.attributes), skills:structuredClone(profile.skills), combat:capable ? profile : null };
+      const npc = { id: payload.id || `${state.campaignId}:npc:${state.npcRoster.length+1}`, name: payload.name.trim(), role: payload.role ?? "NPC", present: payload.present !== false, willing: payload.willing === true, capable, canActBeforeOpeningExpires: payload.canActBeforeOpeningExpires !== false, followingPlan: payload.followingPlan === true, qualifications: Array.isArray(payload.qualifications) ? payload.qualifications : [], injuries:[], magicAuthorization:{authorizationConfirmed:payload.magicAuthorization?.authorizationConfirmed===true,exceptionConfirmed:payload.magicAuthorization?.exceptionConfirmed===true,authorityRecord:safeText(payload.magicAuthorization?.authorityRecord,300)?payload.magicAuthorization.authorityRecord.trim():null}, attributes:structuredClone(profile.attributes), skills:structuredClone(profile.skills), combat:capable ? profile : null };
       addNpcMagicFields(state,npc,payload.knownSpells);
       state.npcRoster.push(npc);
       if (state.encounter?.active) {

@@ -11,6 +11,56 @@ export const SPELL_GRADES = Object.freeze({
 export const SPELL_COMPONENTS = Object.freeze(["verbal","somatic","material","focus","environmental"]);
 export const SPELL_PERMISSION_KINDS = Object.freeze(["ability","ritual","special-opportunity","setting-rule"]);
 export const SPELL_SURGE_OPTIONS = Object.freeze(["increaseImpact","extendDuration"]);
+export const MAGIC_TRADITIONS = Object.freeze([
+ Object.freeze({id:"unaligned",name:"Unaligned",scope:"Independent or uncategorized workings.",effectTypes:["damage","ward","healing","counter","utility"]}),
+ Object.freeze({id:"elemental",name:"Elemental",scope:"Fire, ice, wind, stone, water, and other natural forces.",effectTypes:["damage","utility"]}),
+ Object.freeze({id:"evocation",name:"Evocation",scope:"Directly shaped force and projected magical impact.",effectTypes:["damage"]}),
+ Object.freeze({id:"warding",name:"Warding",scope:"Protection, barriers, seals, and defensive patterns.",effectTypes:["ward","utility"]}),
+ Object.freeze({id:"restoration",name:"Restoration",scope:"Recovery, repair, and preservation of living systems.",effectTypes:["healing","ward"]}),
+ Object.freeze({id:"counter-magic",name:"Counter-magic",scope:"Disruption, suppression, and cancellation of hostile workings.",effectTypes:["counter"]}),
+ Object.freeze({id:"divination",name:"Divination",scope:"Perception, detection, omen-reading, and information.",effectTypes:["utility"]}),
+ Object.freeze({id:"illusion",name:"Illusion",scope:"Deception of sight, sound, and other perceptions.",effectTypes:["utility"]}),
+ Object.freeze({id:"transmutation",name:"Transmutation",scope:"Changing the properties or arrangement of matter.",effectTypes:["utility","ward"]}),
+ Object.freeze({id:"binding",name:"Binding",scope:"Restraint, containment, and enforcement of magical boundaries.",effectTypes:["ward","utility"]}),
+ Object.freeze({id:"creation",name:"Creation",scope:"Forming bounded matter, force, or temporary constructs.",effectTypes:["damage","ward","utility"]}),
+]);
+export const MAGIC_SETTING_PROFILES = Object.freeze([
+ Object.freeze({id:"veiled",name:"Veiled and scarce",visibility:"rumored",availability:"scarce",regulation:"open",risk:"volatile",gradeCeiling:3,description:"Magic is known mainly through rumor and rare sources; practice is not centrally licensed."}),
+ Object.freeze({id:"licensed",name:"Public and licensed",visibility:"public",availability:"common",regulation:"licensed",risk:"hazardous",gradeCeiling:4,description:"Magic is visible and taught through institutions; recognized authorization is required."}),
+ Object.freeze({id:"open",name:"Open and abundant",visibility:"public",availability:"abundant",regulation:"open",risk:"quiet",gradeCeiling:5,description:"Magic is widely understood, easy to study, and comparatively stable."}),
+ Object.freeze({id:"forbidden",name:"Forbidden and perilous",visibility:"hidden",availability:"mythic",regulation:"forbidden",risk:"catastrophic",gradeCeiling:5,description:"Magic is hidden, sources are singular, and practice requires an explicit exceptional opportunity."}),
+ Object.freeze({id:"restricted",name:"Rare and restricted",visibility:"recognized",availability:"scarce",regulation:"restricted",risk:"hazardous",gradeCeiling:3,description:"Magic is recognized but tightly controlled; advanced practice requires specific authorization."}),
+]);
+export const DEFAULT_MAGIC_SETTING_PROFILE=MAGIC_SETTING_PROFILES[0];
+export const SPELL_LEARNING_COST_AP=Object.freeze([0,1,2,4,7,10]);
+export const SPELLCASTING_RANK_BY_GRADE=Object.freeze([1,2,3,5,6]);
+export const MAGIC_TRADITION_COST_AP=Object.freeze({first:3,additional:2});
+export const MAGIC_SOURCE_TYPES=Object.freeze(["mentor","manuscript","institution","artifact","revelation","lineage","self-study","other"]);
+export const MAGIC_SOURCE_QUALITY=Object.freeze(["common","rare","unique"]);
+export function magicTraditionById(id){return MAGIC_TRADITIONS.find(x=>x.id===id)??null;}
+export function magicTraditionByName(name){return MAGIC_TRADITIONS.find(x=>x.name===name)??null;}
+export function spellLearningCostAP(grade){if(!Number.isInteger(grade)||grade<1||grade>5)throw new RangeError("Spell grade must be I–V.");return SPELL_LEARNING_COST_AP[grade];}
+export function magicTraditionPurchaseCost(count){if(!Number.isInteger(count)||count<0)throw new RangeError("Owned tradition count must be a non-negative integer.");return count===0?3:2;}
+export function normalizeMagicSettingProfile(input){if(!input||typeof input!=="object"||Array.isArray(input))throw new TypeError("A magic setting profile is required.");const row=MAGIC_SETTING_PROFILES.find(x=>x.id===input.id);if(!row)throw new RangeError("Choose a published magic setting profile.");return structuredClone(row);}
+export function checkMagicSettingAccess(profile,{grade,sourceQuality=null,authorizationConfirmed=false,exceptionConfirmed=false,authorityRecord=""}={}){
+ if(!profile||!Number.isInteger(grade)||grade<1||grade>5)return {allowed:false,code:"invalid-magic-access-request",message:"A valid campaign profile and spell grade are required."};
+ if(grade>profile.gradeCeiling)return {allowed:false,code:"magic-grade-unavailable",message:"This campaign permits spells only through Grade "+profile.gradeCeiling+"."};
+ if(sourceQuality!==null){const rank={common:1,rare:2,unique:3}[sourceQuality],required={abundant:1,common:1,scarce:2,mythic:3}[profile.availability];if(!rank||rank<required)return {allowed:false,code:"magic-source-too-common",message:"This setting requires a "+(profile.availability==="mythic"?"unique":profile.availability==="scarce"?"rare or unique":"common or better")+" source."};}
+ if(profile.regulation==="licensed"&&!authorizationConfirmed)return {allowed:false,code:"magic-license-required",message:"Recognized magical authorization is required."};
+ if(profile.regulation==="restricted"&&grade>=2&&!authorizationConfirmed)return {allowed:false,code:"magic-authorization-required",message:"Grade II and higher magic requires explicit campaign authorization."};
+ if(profile.regulation==="forbidden"&&(!exceptionConfirmed||typeof authorityRecord!=="string"||authorityRecord.trim().length<12))return {allowed:false,code:"forbidden-magic-exception-required",message:"Forbidden magic requires an exceptional opportunity and a concrete authority or circumstance record."};
+ return {allowed:true,code:"magic-setting-access-granted",message:"The campaign setting permits this magical practice."};
+}
+export function evaluateMagicRisk(profile,spell,trigger){
+ if(!profile||!spell||!["failed","interrupted","ritual-failed","ritual-interrupted"].includes(trigger))return null;
+ const levels=["quiet","volatile","hazardous","catastrophic"];let i=levels.indexOf(profile.risk);if(i<=0)return null;if(spell.grade>=4)i=Math.min(3,i+1);
+ const rows={
+  volatile:{kind:"arcane-trace",scope:"scene",consequence:"A detectable magical trace remains through the scene; witnesses or magical detection may identify the working."},
+  hazardous:{kind:"magical-backlash",scope:"until-addressed",consequence:"A magical backlash complicates the current situation and exposes the caster; resolve it through the declared stakes, not automatic damage."},
+  catastrophic:{kind:"arcane-incident",scope:"campaign",consequence:"A major magical incident enters the campaign and requires explicit consequential resolution; no unlisted damage or conditions are applied automatically."}
+ };
+ return {level:levels[i],trigger,grade:spell.grade,...rows[levels[i]]};
+}
 
 export const CORE_SPELL_LIBRARY = Object.freeze([
   {
@@ -75,6 +125,10 @@ export function normalizeSpellDefinition(input) {
   };
   if(allowedEffectKeys[effectType] && Object.keys(effect).some(key=>!allowedEffectKeys[effectType].includes(key)))throw new RangeError("The spell effect contains fields that are not implemented for its effect type.");
   if (!["damage","ward","healing","counter","utility"].includes(effectType)) throw new RangeError("Spell effect type must be damage, ward, healing, counter, or utility.");
+  const traditionName=textOk(input.tradition,80)?input.tradition.trim():"Unaligned";
+  const traditionRecord=magicTraditionByName(traditionName);
+  if(!traditionRecord)throw new RangeError("Spell tradition must be one of the published traditions.");
+  if(!traditionRecord.effectTypes.includes(effectType))throw new RangeError("The "+traditionName+" tradition does not support "+effectType+" effects.");
   if (effectType === "damage" && (!Number.isInteger(effect.impact) || effect.impact < 1 || effect.impact > 3 || (effect.damageType??"magical") !== "magical")) throw new RangeError("Magical damage must define Impact 1–3 and damageType magical.");
   if (effectType === "ward" && (!Number.isInteger(effect.guardBonus) || effect.guardBonus < 1 || effect.guardBonus > 2)) throw new RangeError("Ward Guard bonus must be 1–2.");
   if (effectType === "healing" && (effect.mode !== "recovery" || !Number.isInteger(effect.recoveryPoints) || effect.recoveryPoints < 1 || effect.recoveryPoints > 2)) throw new RangeError("Healing currently supports only a defined 1–2 point recovery effect.");
@@ -159,7 +213,7 @@ export function normalizeSpellDefinition(input) {
     if (permission.kind === "ability" && !textOk(permission.abilityId,80)) throw new TypeError("An ability-gated spell must name its required abilityId.");
   }
   return {
-    id, name:input.name.trim(), tradition:textOk(input.tradition,80)?input.tradition.trim():"Unaligned",
+    id, name:input.name.trim(), tradition:traditionName,
     grade, requiredSuccesses, actionTime, rangeBands, targetRule,
     area:textOk(input.area,200)?input.area.trim():null,
     effect:{...effect,description:textOk(effect.description,500)?effect.description.trim():"A defined magical effect."},
