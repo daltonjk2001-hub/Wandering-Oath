@@ -1,3 +1,5 @@
+import { characterCapabilitySummary } from "../../core/src/character-capabilities.mjs";
+
 export const DIRECTOR_DIFFICULTIES = Object.freeze([
   "easy", "moderate", "difficult", "veryDifficult", "extreme", "legendary",
 ]);
@@ -53,6 +55,7 @@ export function createDirectorContext(state) {
       attributes: { ...(pc.attributes ?? {}) },
       skills: { ...(pc.skills ?? {}) },
       ownedAbilities: shortList(pc.ownedAbilities, value => pickText(value, 80), 30),
+      capabilities: characterCapabilitySummary(pc),
       knownSpells: shortList(pc.knownSpells, value => pickText(value, 80), 30),
       strain: Number(pc.strain ?? 0),
       injuries: shortList(pc.injuries, injury => ({
@@ -138,7 +141,7 @@ export function validateDirectorOutput(candidate, context, { checkResolution = n
     catch { throw new TypeError("AI Director response was not valid JSON."); }
   }
   if (!isRecord(value)) throw new TypeError("AI Director response must be a JSON object.");
-  const allowedKeys = new Set(["narration", "sceneFocus", "choices", "suggestedCheck"]);
+  const allowedKeys = new Set(["narration", "sceneFocus", "choices", "suggestedCheck", "capabilityHints"]);
   if (Object.keys(value).some(key => !allowedKeys.has(key))) {
     throw new TypeError("AI Director response included an unsupported field.");
   }
@@ -162,7 +165,7 @@ export function validateDirectorOutput(candidate, context, { checkResolution = n
   if (value.suggestedCheck !== undefined && value.suggestedCheck !== null) {
     if (checkResolution !== null) throw new TypeError("A resolved check cannot be replaced by a second AI check suggestion.");
     const suggestion = value.suggestedCheck;
-    if (!isRecord(suggestion) || Object.keys(suggestion).some(key => !["attribute", "skill", "difficulty", "stakes", "rationale", "partialAllowed"].includes(key))) {
+    if (!isRecord(suggestion) || Object.keys(suggestion).some(key => !["attribute", "skill", "difficulty", "stakes", "rationale", "partialAllowed", "specializationId"].includes(key))) {
       throw new TypeError("AI Director check suggestion has an unsupported shape.");
     }
     const attribute = text(suggestion.attribute, 60, true);
@@ -179,8 +182,23 @@ export function validateDirectorOutput(candidate, context, { checkResolution = n
     if (!DIRECTOR_DIFFICULTIES.includes(difficulty) || !stakes || rationale === null || typeof suggestion.partialAllowed !== "boolean") {
       throw new TypeError("AI Director check suggestion is incomplete or invalid.");
     }
-    suggestedCheck = { attribute, skill, difficulty, stakes, rationale, partialAllowed: suggestion.partialAllowed };
+    const specializationId = suggestion.specializationId === undefined ? null : text(suggestion.specializationId,180,true);
+    if (suggestion.specializationId !== undefined && (!specializationId ||
+        !context.playerCharacter.capabilities.specializations.some(row=>row.id===specializationId && row.skill===skill))) {
+      throw new TypeError("AI Director suggested a Specialization the character does not own for this Skill.");
+    }
+    suggestedCheck = { attribute, skill, difficulty, stakes, rationale, partialAllowed: suggestion.partialAllowed, ...(specializationId ? {specializationId} : {}) };
   }
-  return { narration, sceneFocus: sceneFocus ?? "", choices, suggestedCheck };
+  const rawHints = value.capabilityHints === undefined ? [] : value.capabilityHints;
+  if (!Array.isArray(rawHints) || rawHints.length > 4) throw new TypeError("AI Director may reference at most four character capabilities.");
+  const capabilityIds = new Set(context.playerCharacter.capabilities.capabilities.map(row=>row.id));
+  const capabilityHints = rawHints.map((hint,index)=>{
+    if (!isRecord(hint) || Object.keys(hint).some(key=>!["id","reason"].includes(key))) throw new TypeError("AI Director capability hint "+(index+1)+" has an unsupported shape.");
+    const id = text(hint.id,180,true), reason = hint.reason === undefined ? "" : text(hint.reason,240);
+    if (!id || !capabilityIds.has(id) || reason === null) throw new TypeError("AI Director referenced a capability the character does not own.");
+    return {id,reason:reason??""};
+  });
+  if (new Set(capabilityHints.map(row=>row.id)).size !== capabilityHints.length) throw new TypeError("AI Director capability hints must be unique.");
+  return { narration, sceneFocus: sceneFocus ?? "", choices, suggestedCheck, capabilityHints };
 }
 

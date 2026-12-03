@@ -1,6 +1,7 @@
 import { resolvePoolCheck, SKILL_DICE_BY_RANK } from "./dice.mjs";
 import { injuryModifierForSkill, skillDiceAfterSeriousInjury, addRecoveryPoint } from "./combat-injury.mjs";
 import { createTravelState } from "../../abilities/src/ability-engine.mjs";
+import { applySpecializationDieUpgrade, findApplicableSpecialization } from "./character-capabilities.mjs";
 
 const SUPPLY_TYPES=["food","water","fuel","medicine"];
 const ITEM_CATEGORIES=["weapon","armor","tool","ammunition","consumable","gear","material","treasure","other"];
@@ -177,10 +178,18 @@ function resolveTravelCheck(state,p){
  if((state.activeCharacter.injuries??[]).some(x=>x.status==="active"&&x.severity==="Life-Threatening"))return no("character-incapacitated","A Life-Threatening injury prevents ordinary travel checks.");
  const injury=injuryModifierForSkill(state.activeCharacter.injuries,p.skill);if(injury.blocked&&!safeText(p.workaround,400))return no("injury-action-restricted",injury.reason);
  const carry=resourceCheckModifier(state,p.skill,{movementCheck:true,strenuous:true});
- const override=injury.downgradeOneDie||carry.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[sr]):undefined;
- const check=resolvePoolCheck({attributeRank:ar,skillRank:sr,difficulty:p.difficulty??"moderate",partialAllowed:p.partialAllowed===true,rngState:state.rng.state,skillDiceOverride:override});
+ let skillDice=injury.downgradeOneDie||carry.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[sr]):[...SKILL_DICE_BY_RANK[sr]],specializationRecord=null;
+ const scopeEvidence=[p.scopeEvidence??"",p.role,leg.terrain??"",leg.weather??"",p.stakes].join(" ");
+ const specializationChoice=findApplicableSpecialization(state.activeCharacter,p.skill,scopeEvidence,p.specializationId??null);
+ if(!specializationChoice.allowed)return no(specializationChoice.code,specializationChoice.message,{choices:specializationChoice.choices??[]});
+ if(specializationChoice.specialization){
+  const applied=applySpecializationDieUpgrade({character:state.activeCharacter,skill:p.skill,specializationId:specializationChoice.specialization.id,skillDice,scopeEvidence});
+  if(!applied.allowed)return no(applied.code,applied.message);
+  skillDice=applied.skillDice;specializationRecord=applied.specialization;
+ }
+ const check=resolvePoolCheck({attributeRank:ar,skillRank:sr,difficulty:p.difficulty??"moderate",partialAllowed:p.partialAllowed===true,rngState:state.rng.state,skillDiceOverride:skillDice});
  if(check.possible&&check.outcome!=="automatic"){state.rng.state=check.rngState;state.rng.drawCount+=check.rolls.length;}
- const row={id:state.campaignId+":travel-check:"+(leg.checks.length+1),role:p.role,attribute:p.attribute,skill:p.skill,difficulty:p.difficulty??"moderate",stakes:p.stakes.trim(),outcome:check.outcome,possible:check.possible,successes:check.successes,targetSuccesses:check.targetSuccesses,rolls:check.rolls,dice:check.dice,injuryModifier:injury.downgradeOneDie?"injury":null,resourceModifier:carry.reason};
+ const row={id:state.campaignId+":travel-check:"+(leg.checks.length+1),role:p.role,attribute:p.attribute,skill:p.skill,difficulty:p.difficulty??"moderate",stakes:p.stakes.trim(),outcome:check.outcome,possible:check.possible,successes:check.successes,targetSuccesses:check.targetSuccesses,rolls:check.rolls,dice:check.dice,injuryModifier:injury.downgradeOneDie?"injury":null,resourceModifier:carry.reason,specialization:specializationRecord};
  leg.checks.push(row);let complication=null;
  if(["failure","partial","impossible"].includes(check.outcome)&&safeText(p.complication,300)){
   complication={id:p.complicationId??row.id+":complication",description:p.complication.trim(),severity:p.complicationSeverity==="major"?"major":"minor",status:"open",createdAt:new Date().toISOString(),sourceCheckId:row.id};

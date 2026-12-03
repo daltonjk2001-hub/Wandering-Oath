@@ -1,6 +1,6 @@
 # Stage 35 — Complete Executable Character Abilities
 
-**Status:** Implementation is on [PR #11](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/11), targeting main. The final workflow for the latest branch head is pending; the green checkpoint recorded below predates the last Battlefield Maestro chronology change.
+**Status:** Merged to main via [PR #11](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/11). Merge commit: 152d4e575acdf2bb966d5cca4163972774a5fa37.
 
 ## Objective
 
@@ -38,6 +38,8 @@ The activation path is wired into the canonical campaign reducer. Successful use
 The current in-game panel is a generic JSON request editor, not 25 distinct guided forms. docs/rules/ABILITY_ACTIVATION_GUIDE_v0.1.md documents the request fields, actions, and boundaries for all catalogue abilities. This is an explicit usability limitation for a later interface pass.
 
 ## Verification
+
+The merged code head was verified with 261/261 Node tests, 64/64 independent Stage 20/21 regression cases, a successful production build, and 82/82 Chromium browser assertions with zero uncaught browser errors. The post-merge GitHub Actions run 47129688193 completed successfully.
 
 A green workflow checkpoint at commit 82309ff2c6d39378d6fff7621e4afd4fb3992913 reported:
 

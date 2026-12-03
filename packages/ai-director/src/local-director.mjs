@@ -1,5 +1,5 @@
 import { createDirectorContext, validateDirectorOutput } from "./director-contract.mjs";
-import { buildPool, DIFFICULTY_TARGETS, DICE_FACE_RULES } from "../../core/src/dice.mjs";
+import { buildPool, DIFFICULTY_TARGETS, DICE_FACE_RULES, SKILL_DICE_BY_RANK } from "../../core/src/dice.mjs";
 
 const SKILL_ATTRIBUTE = Object.freeze({
   "Animal Handling":"Awareness", "Arcane Lore":"Intellect", Athletics:"Might", Crafting:"Intellect",
@@ -162,10 +162,41 @@ function chooseCheck(context, intentId, playerIntent) {
     const attribute = SKILL_ATTRIBUTE[skill] && Object.hasOwn(attributes,SKILL_ATTRIBUTE[skill])
       ? SKILL_ATTRIBUTE[skill] : Object.keys(attributes)[0];
     const rank = Number(skills[skill])||0;
-    const pool = buildPool(Number(attributes[attribute]),rank);
-    if (maximumSuccesses(pool) >= target) return { attribute,skill,rank,difficulty,pool };
+    const intentText = playerIntent.toLowerCase();
+    const specialization = (context.playerCharacter.capabilities?.specializations ?? []).find(row =>
+      row.skill === skill && row.scopeKeywords.some(keyword=>intentText.includes(keyword.toLowerCase()))
+    );
+    let skillDiceOverride;
+    if (specialization) {
+      skillDiceOverride = [...(SKILL_DICE_BY_RANK[rank] ?? [])];
+      let index = -1;
+      for (let i=0;i<skillDiceOverride.length;i++) {
+        if (skillDiceOverride[i] < 12 && (index < 0 || skillDiceOverride[i] > skillDiceOverride[index])) index=i;
+      }
+      if (index >= 0) skillDiceOverride[index] = Math.min(12,skillDiceOverride[index]+2);
+    }
+    const pool = buildPool(Number(attributes[attribute]),rank,{skillDiceOverride});
+    if (maximumSuccesses(pool) >= target) return { attribute,skill,rank,difficulty,pool,specializationId:specialization?.id ?? null };
   }
   return null;
+}
+
+function relevantCapabilityHints(context, check) {
+  if (!check) return [];
+  const profile = context.playerCharacter.capabilities ?? {};
+  const rows = [];
+  const selectedSpecialization = (profile.specializations ?? []).find(row=>row.id===check.specializationId);
+  if (selectedSpecialization) rows.push({
+    id:selectedSpecialization.id,
+    reason:`Its focused die upgrade fits this ${check.skill} approach; ${selectedSpecialization.techniqueName} remains a separate, bounded technique.`,
+  });
+  for (const technique of (profile.skillTechniques ?? []).filter(row=>row.skill===check.skill).slice(0,2)) {
+    rows.push({id:technique.id,reason:`Unlocked ${technique.tier} Technique for ${check.skill}. Apply only its listed trigger and limits; it does not add dice.`});
+  }
+  for (const feature of (profile.attributeFeatures ?? []).filter(row=>row.attribute===check.attribute).slice(0,1)) {
+    rows.push({id:feature.id,reason:`Recorded ${check.attribute} milestone feature. Use only its authored rule; no effect is inferred from the name alone.`});
+  }
+  return rows.slice(0,4);
 }
 
 function relevantNpc(context) {
@@ -306,9 +337,11 @@ export function generateLocalDirectorResponse({ context, playerIntent, checkReso
       skill:check.skill,
       difficulty:check.difficulty,
       stakes:typeof declaredStakes === 'string' && declaredStakes.trim() ? declaredStakes.trim().slice(0,600) : stakesFor(intentId,context),
-      rationale:`This approach primarily tests ${check.skill}; ${check.attribute} is its governing Attribute. Difficulty reflects the recorded skill rank and active scene pressure.`,
+      rationale:`This approach primarily tests ${check.skill}; ${check.attribute} is its governing Attribute. Difficulty reflects the recorded skill rank and active scene pressure.${check.specializationId ? " The character's recorded specialization also fits the described approach and may be applied within its defined scope." : ""}`,
       partialAllowed:true,
+      ...(check.specializationId ? {specializationId:check.specializationId} : {}),
     } : null,
+    capabilityHints:relevantCapabilityHints(context,check),
   };
   return validateDirectorOutput(output,context,{ checkResolution });
 }

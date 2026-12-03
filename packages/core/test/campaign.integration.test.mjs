@@ -125,6 +125,9 @@ test("skill advancement requires rank milestone technique and spends the existin
   let loaded=await service.load(campaignId);
   const blocked=await service.dispatch(campaignId,"advanceSkill",{skill:"Melee Weapons"},loaded.revision);
   assert.equal(blocked.allowed,false); // Rank 3 -> 4 requires Expert Technique choice.
+  const wrongChoice=await service.dispatch(campaignId,"advanceSkill",{skill:"Melee Weapons",techniqueChoice:"Guard Another"},loaded.revision);
+  assert.equal(wrongChoice.allowed,false);
+  assert.equal(wrongChoice.code,"skill-technique-choice-invalid");
   loaded=await service.load(campaignId);
   const advanced=await service.dispatch(campaignId,"advanceSkill",{skill:"Melee Weapons",techniqueChoice:"Exploit Opening"},loaded.revision);
   assert.equal(advanced.allowed,true);
@@ -695,4 +698,51 @@ test("Stage 35 ability activation commits its record and journal through the cam
   assert.equal(reloaded.state.diagnosticRequests[0].targetId,reloaded.state.scene.id);
   assert.equal(reloaded.state.domainEvents.some(row=>row.type==="CharacterAbilityActivated"),true);
   assert.equal(reloaded.state.journal.some(row=>row.text.includes("Start by reproducing and isolating")),true);
+});
+
+
+test("Stage 36 Specialization upgrades and Skill Technique declarations resolve through the canonical action pipeline",async()=>{
+  const {campaignId,service}=await newCampaign("vanguard");
+  await service.dispatch(campaignId,"startSession");
+  let loaded=await service.load(campaignId);
+  const result=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I draw my sword and strike with a measured thrust, looking to exploit an opening.",
+    stakes:"A poor attack may leave me exposed to a counterattack.",
+    check:{
+      attribute:"Might",skill:"Melee Weapons",difficulty:"moderate",partialAllowed:true,
+      skillTechniqueId:"melee_weapons_expert_exploit_opening",
+    },
+  },loaded.revision);
+  assert.equal(result.allowed,true);
+  loaded=await service.load(campaignId);
+  const roll=loaded.state.journal.find(row=>row.kind==="roll");
+  assert.equal(roll.details.specialization.id,"swordplay");
+  assert.equal(roll.details.skillTechnique.name,"Exploit Opening");
+  assert.equal(roll.details.skillTechnique.adjudicationRequired,true);
+  assert.ok(roll.details.dice.some(die=>die.sides===10));
+  assert.ok(loaded.state.domainEvents.some(event=>event.type==="SkillTechniqueUsed"));
+  assert.ok(loaded.state.capabilityState);
+  const reloaded=await buildService().load(campaignId);
+  assert.equal(reloaded.state.journal.find(row=>row.kind==="roll").details.specialization.id,"swordplay");
+});
+
+test("Specialization purchase is committed, charged, journaled, and persisted",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"Specialization purchase",characterName:"Vanguard",archetype:"vanguard",seed:12345});
+  seed.activeCharacter.ap=4;
+  seed.activeCharacter.skills.Persuasion=1;
+  seed.activeCharacter.ranks.skills.Persuasion=1;
+  const service=buildService();
+  assert.equal((await service.createCampaign(seed)).allowed,true);
+  let loaded=await service.load(campaignId);
+  const purchase=await service.dispatch(campaignId,"purchaseSpecialization",{specializationId:"bargaining"},loaded.revision);
+  assert.equal(purchase.allowed,true);
+  loaded=await service.load(campaignId);
+  assert.equal(loaded.state.activeCharacter.ap,0);
+  assert.ok(loaded.state.activeCharacter.specializations.includes("bargaining"));
+  assert.ok(loaded.state.domainEvents.some(event=>event.type==="SpecializationPurchased"));
+  assert.ok(loaded.state.journal.some(row=>row.text.includes("Bargaining purchased")));
+  const duplicate=await service.dispatch(campaignId,"purchaseSpecialization",{specializationId:"bargaining"},loaded.revision);
+  assert.equal(duplicate.allowed,false);
+  assert.equal(duplicate.code,"specialization-prerequisite-failed");
 });
