@@ -571,7 +571,7 @@ function bindGameEvents() {
     runCommand("setFactionStanding",{factionId:d.get("factionId"),value:Number(d.get("value")),sourceEventId:d.get("sourceEventId"),reason:d.get("reason"),extraordinaryEvent:d.has("extraordinaryEvent")});
   });
   document.getElementById("social-leverage-form")?.addEventListener("submit",event=>{
-    event.preventDefault();const d=new FormData(event.currentTarget),[targetType,targetId]=String(d.get("target")).split(":");
+    event.preventDefault();const d=new FormData(event.currentTarget),targetValue=String(d.get("target")),separator=targetValue.indexOf(":"),targetType=targetValue.slice(0,separator),targetId=targetValue.slice(separator+1);
     runCommand("recordLeverage",{leverageId:crypto.randomUUID(),targetType,targetId,description:d.get("description"),source:d.get("source"),sourceEventId:d.get("sourceEventId"),recognizedBy:[targetId],supportedRequest:d.get("supportedRequest"),visibility:d.get("visibility")});
   });
   document.getElementById("social-leverage-use-form")?.addEventListener("submit",event=>{
