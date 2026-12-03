@@ -1,4 +1,5 @@
 import { characterCapabilitySummary } from "../../core/src/character-capabilities.mjs";
+import { buildWorldContentDirectorContext } from "../../core/src/world-content-engine.mjs";
 
 export const DIRECTOR_DIFFICULTIES = Object.freeze([
   "easy", "moderate", "difficult", "veryDifficult", "extreme", "legendary",
@@ -114,6 +115,7 @@ export function createDirectorContext(state) {
         fatigue: pickText(fatigue.level, 30) || "none",
       };
     })(),
+    worldContent: buildWorldContentDirectorContext(state),
     encounter: {
       active: state.encounter?.active === true,
       round: Number(state.encounter?.round ?? 0),
@@ -141,7 +143,7 @@ export function validateDirectorOutput(candidate, context, { checkResolution = n
     catch { throw new TypeError("AI Director response was not valid JSON."); }
   }
   if (!isRecord(value)) throw new TypeError("AI Director response must be a JSON object.");
-  const allowedKeys = new Set(["narration", "sceneFocus", "choices", "suggestedCheck", "capabilityHints"]);
+  const allowedKeys = new Set(["narration", "sceneFocus", "choices", "suggestedCheck", "capabilityHints", "contentHints"]);
   if (Object.keys(value).some(key => !allowedKeys.has(key))) {
     throw new TypeError("AI Director response included an unsupported field.");
   }
@@ -199,6 +201,16 @@ export function validateDirectorOutput(candidate, context, { checkResolution = n
     return {id,reason:reason??""};
   });
   if (new Set(capabilityHints.map(row=>row.id)).size !== capabilityHints.length) throw new TypeError("AI Director capability hints must be unique.");
-  return { narration, sceneFocus: sceneFocus ?? "", choices, suggestedCheck, capabilityHints };
+  const rawContentHints=value.contentHints===undefined?[]:value.contentHints;
+  if(!Array.isArray(rawContentHints)||rawContentHints.length>4)throw new TypeError("AI Director may reference at most four campaign content records.");
+  const knownContentIds=new Set((context.worldContent?.contentIds??[]).map(row=>row.id));
+  const contentHints=rawContentHints.map((hint,index)=>{
+    if(!isRecord(hint)||Object.keys(hint).some(key=>!["id","reason"].includes(key)))throw new TypeError("AI Director content hint "+(index+1)+" has an unsupported shape.");
+    const id=text(hint.id,180,true),reason=hint.reason===undefined?"":text(hint.reason,240);
+    if(!id||!knownContentIds.has(id)||reason===null)throw new TypeError("AI Director referenced world content that is not known or instantiated in this campaign.");
+    return {id,reason:reason??""};
+  });
+  if(new Set(contentHints.map(row=>row.id)).size!==contentHints.length)throw new TypeError("AI Director content hints must be unique.");
+  return { narration, sceneFocus: sceneFocus ?? "", choices, suggestedCheck, capabilityHints, contentHints };
 }
 

@@ -38,3 +38,31 @@
 .director-data-details p{margin:8px 0 0}
 .director-setup{margin:10px 0 0}
 .director-setup code{color:#e2c795;overflow-wrap:anywhere}
+
+
+/* Stage 37 — reusable world content and campaign database */
+.world-content-panel .panel-heading>span { color: var(--muted); font-size: .72rem; letter-spacing: .04em; }
+.world-content-current { display: grid; grid-template-columns: minmax(88px, .7fr) 1.3fr; gap: .25rem .75rem; padding: .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-raised); }
+.world-content-current b { color: var(--muted); font-size: .72rem; font-weight: 600; }
+.world-content-current span { min-width: 0; font-size: .82rem; overflow-wrap: anywhere; }
+.world-content-counts { display: flex; flex-wrap: wrap; gap: .35rem; margin: .75rem 0; }
+.world-content-counts span { display: inline-flex; gap: .35rem; align-items: center; padding: .25rem .45rem; border-radius: 999px; background: var(--surface-raised); color: var(--muted); font-size: .68rem; }
+.world-content-counts b { color: var(--text); font-variant-numeric: tabular-nums; }
+.world-content-browser, .world-content-category { border-top: 1px solid var(--line); padding: .55rem 0; }
+.world-content-browser>summary, .world-content-category>summary { cursor: pointer; color: var(--text); font-size: .82rem; font-weight: 650; padding: .2rem 0; }
+.world-content-category { margin-left: .55rem; }
+.world-content-record { display: flex; justify-content: space-between; align-items: flex-start; gap: .65rem; padding: .6rem .55rem; margin: .35rem 0; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-raised); }
+.world-content-record>div { min-width: 0; display: grid; gap: .18rem; }
+.world-content-record b { font-size: .8rem; }
+.world-content-record small { color: var(--muted); font-size: .7rem; line-height: 1.4; }
+.world-content-status { width: fit-content; padding: .12rem .35rem; border-radius: 5px; background: var(--surface); color: var(--muted); font-size: .62rem; text-transform: uppercase; letter-spacing: .04em; }
+.world-content-record .button { flex: 0 0 auto; }
+.world-content-panel .combat-form { margin: .65rem 0; }
+.world-content-panel .microcopy { color: var(--muted); font-size: .68rem; line-height: 1.45; }
+.world-content-panel textarea { min-height: 125px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .72rem; }
+.director-capability-hints article { margin-top: .45rem; padding: .5rem .6rem; border-left: 2px solid var(--line-strong); background: var(--surface-raised); }
+.director-capability-hints article p { margin: .25rem 0 0; color: var(--muted); font-size: .7rem; }
+@media (max-width: 620px) {
+  .world-content-record { flex-direction: column; }
+  .world-content-current { grid-template-columns: 1fr; gap: .15rem; }
+}

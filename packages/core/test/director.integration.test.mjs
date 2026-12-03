@@ -213,3 +213,36 @@ test("delayed check can only target the latest un-resolved action in the current
   assert.equal(staleAction.allowed, false);
   assert.equal(staleAction.code, "declared-action-not-current");
 });
+
+
+test("saved native Director narration references instantiated campaign content without revealing uninstantiated library records",async()=>{
+  const {campaignId,service}=await makeCampaign();
+  const instantiated=await service.dispatch(campaignId,"instantiateWorldContent",{contentType:"npcs",contentId:"npc-mara-vell"});
+  assert.equal(instantiated.allowed,true);
+  await service.dispatch(campaignId,"submitPlayerAction",{action:"I ask Mara Vell why the harbor bell rang early.",stakes:"I may lose her trust if I press too hard."});
+  let loaded=await service.load(campaignId);
+  const playerEntry=loaded.state.journal.filter(entry=>entry.kind==="player").at(-1);
+  const context=createLocalDirectorContext(loaded.state);
+  assert.ok(context.worldContent.presentNpcs.some(row=>row.name==="Mara Vell"));
+  assert.equal(context.worldContent.rumors.length,0);
+  const output=generateLocalDirectorResponse({context,playerIntent:playerEntry.text,declaredStakes:playerEntry.details.stakes});
+  assert.ok(output.contentHints.some(row=>row.id===instantiated.entity.id));
+  assert.ok(output.contentHints.some(row=>row.id==="loc-lantern-quay"));
+  const saved=await service.dispatch(campaignId,"recordDirectorNarration",{
+    sceneId:loaded.state.scene.id,actionId:playerEntry.id,basedOnEventSequence:loaded.state.eventSequence,
+    narration:output.narration,sceneFocus:output.sceneFocus,choices:output.choices,
+    suggestedCheck:output.suggestedCheck,capabilityHints:output.capabilityHints,contentHints:output.contentHints,
+  },loaded.revision);
+  assert.equal(saved.allowed,true,saved.message);
+  loaded=await service.load(campaignId);
+  const entry=loaded.state.journal.find(row=>row.id===saved.journalId);
+  assert.ok(entry.details.contentHints.some(row=>row.name==="Mara Vell"));
+  assert.ok(entry.details.contentHints.every(row=>row.id!=="npc-sister-avel"));
+  const forged=await service.dispatch(campaignId,"recordDirectorNarration",{
+    sceneId:loaded.state.scene.id,actionId:playerEntry.id,basedOnEventSequence:loaded.state.eventSequence,
+    narration:"I reveal a hidden library record.",choices:[],
+    contentHints:[{id:"npc-sister-avel",reason:"This NPC is secretly in the scene."}],
+  },loaded.revision);
+  assert.equal(forged.allowed,false);
+  assert.equal(forged.code,"invalid-director-content-hints");
+});

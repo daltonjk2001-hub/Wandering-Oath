@@ -215,7 +215,7 @@ async function main() {
       document.querySelector('[name=campaignName]').value='Stage 23 Browser Verification';
       document.querySelector('[name=characterName]').value='Browser Scout';
       document.querySelector('[name=archetype]').value='scholarMage';
-      document.querySelector('[name=setting]').value='Lantern Quay Test Coast';
+      document.querySelector('[name=setting]').value='The Meridian Coast';
       document.querySelector('#create-form').requestSubmit();
     `);
     await devtools.waitFor(`!!document.querySelector('#start-session')`, "new campaign view");
@@ -225,6 +225,8 @@ async function main() {
     const created = records[0];
     assert(created.state.party.length === 0 && created.state.activeCharacter.role === "player-character", "Solo campaign has one PC and does not put NPCs into a PC party");
     assert(created.state.activeCharacter.name === "Browser Scout", "Character identity survives initial IndexedDB write");
+    assert(created.state.worldContent?.packId==="meridian-coast"&&created.state.worldContent?.currentLocationId==="loc-lantern-quay", "Stage 37 selects and seeds the matching Meridian Coast content pack");
+    assert(await devtools.evaluate(`!!document.querySelector('.world-content-panel')&&document.querySelector('.world-content-panel')?.innerText.includes('World content')`), "Stage 37 campaign database panel renders in the browser");
 
     await devtools.evaluate(`document.querySelector('#start-session').click()`);
     await devtools.waitFor(`!!document.querySelector('#end-session')`, "chapter start");
@@ -662,6 +664,42 @@ async function main() {
     const craftedFieldTool=stage31State.resourceState.inventories[stage31PcId].items.find(item=>item.recipeId==='field_tool');
     assert(craftedFieldTool?.toolKind==='field-kit'&&stage31State.resourceState.inventories[stage31PcId].items.find(item=>item.id===browserWood.id).quantity===0, "Stage 31 crafted output is added and reserved material is consumed once");
     assert(stage31State.worldTime.elapsedHours===stage31ClockBefore+4&&stage31State.party.length===0, "Stage 31 Work Session advances four hours without adding another PC");
+
+    // Re-establish a known pack location after the Stage 30 travel exercise so location-bound world items are tested at their authored site.
+    if(await devtools.evaluate(`!!document.querySelector('#complete-travel')`)){
+      await devtools.evaluate(`document.querySelector('#complete-travel').click()`);
+      for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0]?.state?.travel?.activeLeg?.status==='completed')break;await delay(50);}
+    }
+    await devtools.evaluate(`(()=>{const details=document.querySelector('#new-scene-details');details.open=true;const form=document.querySelector('#scene-form');form.elements.title.value='Return to Lantern Quay';form.elements.location.value='Lantern Quay';form.elements.objective.value='Review the harbor warning records.';form.elements.pressure.value='The tide is turning.';form.requestSubmit();})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0]?.state?.worldContent?.currentLocationId==='loc-lantern-quay')break;await delay(50);}
+    assert(records[0].state.worldContent.currentLocationId==='loc-lantern-quay', "Stage 37 current location synchronizes to a new scene established at a library location");
+
+    // Stage 37 — instantiate setting content, claim an item, record quest/rumor/world-event progress, and author a campaign record.
+    const contentPanelReady=await devtools.evaluate(`document.querySelector('.world-content-panel')?.innerText.includes('meridian-coast')===true`);
+    assert(contentPanelReady, "Stage 37 content panel identifies the selected reusable setting pack");
+    await devtools.evaluate(`(()=>{const browse=[...document.querySelectorAll('.world-content-browser')].find(row=>row.innerText.includes('Browse reusable content'));browse.open=true;const button=document.querySelector('[data-world-add="npcs|npc-mara-vell"]');button.click();})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0]?.state?.worldContent?.instances?.npcs?.some(row=>row.contentId==='npc-mara-vell'))break;await delay(50);}
+    assert(records[0].state.npcRoster.some(row=>row.sourceContentId==='npc-mara-vell'&&row.present===true), "Stage 37 NPC instantiation adds a location-present authored NPC to the existing campaign roster");
+    await devtools.evaluate(`(()=>{const browse=[...document.querySelectorAll('.world-content-browser')].find(row=>row.innerText.includes('Browse reusable content'));browse.open=true;document.querySelector('[data-world-add="items|item-signal-lantern"]').click();})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0]?.state?.worldContent?.instances?.items?.some(row=>row.contentId==='item-signal-lantern'&&row.status==='available'))break;await delay(50);}
+    assert(records[0].state.worldContent.instances.items.some(row=>row.contentId==='item-signal-lantern'&&row.status==='available'), "Stage 37 world item becomes available at its authored location without entering inventory");
+    await devtools.evaluate(`document.querySelector('[data-world-claim="item-signal-lantern"]').click()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0]?.state?.resourceState?.inventories?.[records[0].state.activeCharacter.id]?.items?.some(row=>row.name==='Signal Lantern'))break;await delay(50);}
+    assert(records[0].state.resourceState.inventories[records[0].state.activeCharacter.id].items.some(row=>row.name==='Signal Lantern'&&row.toolKind==='signal-lantern'), "Stage 37 claimed item transfers through the authoritative inventory ledger");
+    await devtools.evaluate(`(()=>{const section=[...document.querySelectorAll('.world-content-browser')].find(row=>row.innerText.includes('Campaign quests'));section.open=true;const form=document.querySelector('#world-quest-form');form.elements.contentId.value='quest-bell-sequence';form.elements.operation.value='complete-objective';form.elements.objectiveId.value='objective-bell-observe';form.elements.evidenceTags.value='observation';form.elements.sourceEventId.selectedIndex=1;form.requestSubmit();})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0]?.state?.worldContent?.questProgress?.['quest-bell-sequence']?.objectiveStates?.['objective-bell-observe']==='complete')break;await delay(50);}
+    assert(records[0].state.worldContent.questProgress['quest-bell-sequence'].objectiveStates['objective-bell-observe']==='complete', "Stage 37 quest objective advances with required evidence and an existing campaign event");
+    await devtools.evaluate(`(()=>{const section=[...document.querySelectorAll('.world-content-browser')].find(row=>row.innerText.includes('Browse reusable content'));section.open=true;const details=[...section.querySelectorAll('.world-content-category')].find(row=>row.innerText.startsWith('World Events'));details.open=true;document.querySelector('[data-world-add="worldEvents|event-bell-signal-drift"]').click();})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0]?.state?.worldContent?.instances?.worldEvents?.some(row=>row.contentId==='event-bell-signal-drift'))break;await delay(50);}
+    await devtools.evaluate(`(()=>{const section=[...document.querySelectorAll('.world-content-browser')].find(row=>row.innerText.includes('Rumors and world events'));section.open=true;const form=document.querySelector('#world-rumor-form');form.elements.contentId.value='rumor-early-bell';form.elements.sourceEventId.selectedIndex=1;form.requestSubmit();})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0]?.state?.worldContent?.rumorDiscoveries?.some(row=>row.contentId==='rumor-early-bell'))break;await delay(50);}
+    assert(records[0].state.worldContent.rumorDiscoveries.some(row=>row.contentId==='rumor-early-bell'&&row.truthStatus==='unverified'), "Stage 37 discovered rumor is persisted as unverified, not treated as fact");
+    await devtools.evaluate(`(()=>{const form=document.querySelector('#world-event-form');form.elements.contentId.value='event-bell-signal-drift';form.elements.operation.value='trigger';form.elements.sourceEventId.selectedIndex=1;form.elements.notes.value='The harbor bell discrepancy is recorded.';form.requestSubmit();})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0]?.state?.worldContent?.worldEventStates?.['event-bell-signal-drift']?.status==='triggered')break;await delay(50);}
+    assert(records[0].state.worldContent.worldEventStates['event-bell-signal-drift'].status==='triggered', "Stage 37 world event moves to triggered only after an explicit source-backed transition");
+    await devtools.evaluate(`(()=>{const section=[...document.querySelectorAll('.world-content-browser')].find(row=>row.innerText.includes('Author custom content'));section.open=true;const form=document.querySelector('#world-content-custom-form');form.elements.contentType.value='locations';form.elements.recordJson.value=JSON.stringify({id:'custom-old-quay-garden',name:'Old Quay Garden',summary:'A small walled garden beside the harbor lanes.',tags:['garden','harbor'],region:'Meridian Coast',description:'A salt-worn courtyard with a rain cistern.',features:['Stone benches','Rain cistern'],hazards:['Loose flagstones'],connectedLocationIds:['loc-lantern-quay']});form.requestSubmit();})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0]?.state?.worldContent?.customRecords?.locations?.some(row=>row.id==='custom-old-quay-garden'))break;await delay(50);}
+    assert(records[0].state.worldContent.customRecords.locations.some(row=>row.id==='custom-old-quay-garden'), "Stage 37 custom campaign content is schema-validated and persisted");
     const swRegistration = await devtools.evaluate(`(async()=>{
       const reg=await navigator.serviceWorker.ready;
       return {controlled:!!navigator.serviceWorker.controller,active:reg.active?.state??null};
@@ -681,14 +719,19 @@ async function main() {
     }
     const swReady = await devtools.evaluate(`(async()=>{const reg=await navigator.serviceWorker.ready;return {controlled:!!navigator.serviceWorker.controller,active:reg.active?.state??null}})()`);
     assert(swReady.controlled && swReady.active === "activated", "PWA service worker controls the page");
+    const contentCache=await devtools.evaluate(`(async()=>({library:!!await caches.match('/packages/content/src/world-content-library.mjs'),engine:!!await caches.match('/packages/core/src/world-content-engine.mjs')}))()`);
+    assert(contentCache.library&&contentCache.engine, "Stage 37 content library and campaign engine are included in the PWA offline precache");
     await devtools.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     await devtools.send("Page.reload");
     await devtools.waitFor(`!!document.querySelector('[data-campaign]')`, "offline cached application shell", 15000);
     assert(await devtools.evaluate(`document.querySelector('[data-campaign]')?.innerText.includes('Stage 23 Browser Verification')`), "Offline reload restores the PWA shell and saved campaign list");
+    await devtools.evaluate(`document.querySelector('[data-campaign]').click()`);
+    await devtools.waitFor(`!!document.querySelector('.world-content-panel')`, "saved world content campaign opens while offline", 15000);
+    assert(await devtools.evaluate(`document.querySelector('.world-content-panel')?.innerText.includes('meridian-coast')===true`), "Offline campaign reopen loads the saved Stage 37 database and cached content pack");
     await devtools.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
 
     assert(browserErrors.length === 0, `Browser runtime has no uncaught errors (${browserErrors.length})`);
-    console.log(`Stage 23–32 browser smoke: ${checks.length}/${checks.length} PASS`);
+    console.log(`Stage 23–37 browser smoke: ${checks.length}/${checks.length} PASS`);
     for (const check of checks) console.log(`PASS ${check}`);
     console.log(`Browser: ${browserVersion.Browser}`);
   } finally {
@@ -701,7 +744,7 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error(`Stage 23–32 browser smoke FAILED: ${error.stack ?? error.message}`);
+  console.error(`Stage 23–37 browser smoke FAILED: ${error.stack ?? error.message}`);
   if (browserErrors.length) console.error("Browser errors:", browserErrors);
   process.exitCode = 1;
 });

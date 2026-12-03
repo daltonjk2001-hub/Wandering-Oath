@@ -17,6 +17,7 @@ import {
   applySpecializationDieUpgrade, buildCharacterCapabilityProfile, commitSkillTechniqueUse,
   commitSpecializationPurchase, findApplicableSpecialization, validateSkillTechniqueSelection, validateSkillTechniqueUse,
 } from "./character-capabilities.mjs";
+import { buildWorldContentDirectorContext, reduceWorldContentCommand, syncWorldLocationToScene } from "./world-content-engine.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -75,6 +76,7 @@ function beginScene(state, payload) {
   advanceMagicScene(state);
   const number = (state.scene?.number ?? 0) + 1;
   state.scene = { id: `${state.campaignId}:scene:${number}`, number, title: payload.title.trim(), location: (payload.location ?? "Unspecified location").trim(), objective: payload.objective.trim(), pressure: (payload.pressure ?? "").trim(), status: "active", startedAt: new Date().toISOString(), endedAt: null };
+  syncWorldLocationToScene(state);
   pushEvent(state, "SceneStarted", `Scene ${number}: ${state.scene.title}`, { scene: state.scene });
   appendJournal(state, "system", `New scene: ${state.scene.title}. Objective: ${state.scene.objective}`);
   return ok("scene-started", "A genuine new scene has begun.", { sceneId: state.scene.id });
@@ -245,14 +247,23 @@ function recordDirectorNarration(state, payload) {
     }
     suggestedCheck = { ...suggestion, rationale: suggestion.rationale ?? "" };
   }
+  const contentContext=buildWorldContentDirectorContext(state);
+  if (!Array.isArray(payload.contentHints ?? []) || (payload.contentHints ?? []).length > 4) return no("invalid-director-content-hints","The Director may reference at most four available campaign content records.");
+  const contentById=new Map((contentContext.contentIds??[]).map(row=>[row.id,row]));
+  const contentHints=(payload.contentHints??[]).map(hint=>{
+    if(!hint||typeof hint!=="object"||Array.isArray(hint)||Object.keys(hint).some(key=>!["id","reason"].includes(key))||!safeText(hint.id,180)||!contentById.has(hint.id)||(hint.reason!==undefined&&!safeText(hint.reason,240)))return null;
+    const row=contentById.get(hint.id);
+    return {id:row.id,type:row.type,name:row.name,reason:hint.reason??""};
+  });
+  if(contentHints.some(row=>row===null))return no("invalid-director-content-hints","The Director referenced content that is not known or instantiated in this campaign.");
   const journalEntry = appendJournal(state, "director", payload.narration.trim(), {
     mode: "local-engine", sceneId: state.scene.id, sceneFocus: sceneFocus.trim(),
-    choices, suggestedCheck, capabilityHints, engine: "Wandering Oath Local Director v1",
+    choices, suggestedCheck, capabilityHints, contentHints, engine: "Wandering Oath Local Director v1",
     basedOnActionId: latestPlayerEntry.id, basedOnEventSequence: payload.basedOnEventSequence,
   });
   pushEvent(state, "DirectorNarrationRecorded", "Local Director narration recorded for the current scene.", {
     journalId: journalEntry.id, sceneId: state.scene.id, actionId: latestPlayerEntry.id,
-    engine: "Wandering Oath Local Director v1", choiceCount: choices.length, hasSuggestedCheck: Boolean(suggestedCheck), capabilityHintCount:capabilityHints.length,
+    engine: "Wandering Oath Local Director v1", choiceCount: choices.length, hasSuggestedCheck: Boolean(suggestedCheck), capabilityHintCount:capabilityHints.length, contentHintCount:contentHints.length,
   });
   return ok("director-narration-recorded", "Local Director narration saved to the campaign journal.", { journalId: journalEntry.id });
 }
@@ -906,7 +917,11 @@ export function reduceCampaignCommand(state, command) {
     case "applyMedicineRecovery": return applyMedicineRecovery(state, payload);
     case "createOpening": return createOpening(state, payload);
     case "endEncounter": return endEncounter(state);
-    case "prepareTravelLeg": case "startTravelLeg": case "advanceTravelWatch": case "resolveTravelCheck": case "recordTravelHazard": case "resolveTravelComplication": case "interruptTravel": case "resumeTravel": case "completeTravelLeg":
+    case "prepareTravelLeg": case "startTravelLeg": case "advanceTravelWatch": case "resolveTravelCheck": case "recordTravelHazard": case "resolveTravelComplication": case "interruptTravel": case "resumeTravel": case "completeTravelLeg": {
+      const result=reduceResourceCommand(state,command.type,payload);
+      if(result.allowed&&command.type==="advanceTravelWatch")syncWorldLocationToScene(state,{preferTravelArrival:true});
+      return result;
+    }
     case "addInventoryItem": case "consumeInventoryItem": case "setInventoryItemEquipped": case "adjustCurrency": case "adjustExpeditionSupply":
       return reduceResourceCommand(state,command.type,payload);
     case "takeRest": return takeRest(state,payload);
@@ -990,6 +1005,9 @@ export function reduceCampaignCommand(state, command) {
       appendJournal(state, "system", `${amount} AP awarded: ${payload.reason.trim()}.`);
       return ok("ap-awarded", `${amount} AP awarded.`, { ap: state.activeCharacter.ap });
     }
+    case "createWorldContentRecord": case "instantiateWorldContent": case "claimWorldContentItem":
+    case "discoverWorldRumor": case "updateWorldQuest": case "resolveWorldEvent": case "setCurrentWorldLocation":
+      return reduceWorldContentCommand(state,command.type,payload);
     case "addNpc": {
       if (!safeText(payload.name,120)) return no("npc-name-required", "NPC name is required.");
       const capable = payload.capable === true;

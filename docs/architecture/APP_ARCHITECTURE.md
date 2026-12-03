@@ -16,13 +16,19 @@ packages/core
   dice -> mixed dice and persisted RNG stream
   progression -> AP costs, ranks, prerequisites and ability purchase previews
   social-engine -> NPC relationships, factions, leverage, social checks and world clocks
+  world-content-engine -> campaign content instances, evidence-backed quests, rumors and world events
        |
        +---------------------------------------+
        |                                       |
        v                                       v
 packages/abilities                    packages/ai-director
-  Stage 21 ability engine               campaign context + intent evaluator
+  Stage 21 ability engine               campaign + capability + world-content context
   shared authoritative module           local planner + outcome interpreter
+
+packages/content
+  reusable versioned setting packs
+  schemas + cross-reference validation
+  library search and lookup
        |                                       |
        +-----------------------------+---------+
                                      |
@@ -46,7 +52,8 @@ packages/abilities                    packages/ai-director
 - travel-leg/supply, ritual, crafting projects, NPC relationship history, faction profiles and Standing, leverage ledger, social-check history, goal clocks, and faction strategic turns;
 - append-only-in-record campaign event history and a bounded 1,000-entry presentation journal;
 - deterministic RNG algorithm, current stream state and draw count;
-- current ability purchases, purchase disclosures, AP and major milestone flag.
+- current ability purchases, purchase disclosures, AP and major milestone flag;
+- Stage 37 selected content pack/setting namespace, current location, per-category content instances, campaign-authored records, ordered quest progress, rumor discoveries, and explicit world-event states.
 
 Every command is scoped by campaign ID and unique command ID. Stage 22 commits a successful command's state and receipt within the IndexedDB readwrite transaction. The browser service persists the original command in the pending outbox before dispatch and acknowledges it only after the campaign transaction has returned.
 
@@ -95,6 +102,16 @@ The UI exposes the Director only after a player action is recorded. Its narratio
 
 This first version is a custom, deterministic game-AI engine with authored narrative structures, not a newly trained large language model. It provides intent recognition, context evaluation, planning and outcome interpretation. Expanding its world simulation, NPC planning, and narrative language library remains future work; none of those capabilities should compromise the rules engine's authority.
  
+## Stage 37 world-content authority
+
+`packages/content/src/world-content-library.mjs` owns versioned reusable setting-pack definitions and schema/reference validation. The initial Meridian Coast 1.0.0 pack contains 37 interconnected records across locations, NPCs, creatures, items, factions, encounters, quests, rumors, and world events. Campaigns in other settings do not inherit Meridian Coast records implicitly; campaign-owned records use the same schemas in the campaign's setting namespace.
+
+`packages/core/src/world-content-engine.mjs` connects definitions to campaign state. NPCs and creatures join the existing NPC roster and are present only where their authored location or habitat permits. Factions enter the Stage 32 faction ledger. Items enter inventory only through a location-bound claim. Encounters remain prepared until explicitly started. Quest objectives require a matching location, evidence tags, and an existing unused campaign event. Rumor discovery remains unverified. World events require explicit source-backed transitions.
+
+The Director receives only campaign-visible content: the current location, active/offered quest objectives, present instantiated NPCs and creatures, prepared encounters at the current location, available items at the current location, discovered rumors, recorded factions, and triggered world events. Its content hints are checked against those IDs both in the Director contract and the campaign reducer. It cannot instantiate records, claim items, complete objectives, reveal undiscovered rumors, or trigger world events.
+
+The content modules are included in the PWA offline precache. Campaign instances and progress persist in the same local IndexedDB campaign record as other mechanics. This is a structured content database and event boundary, not an autonomous living-world simulator.
+
 ## Explicit v0.1 limitations
 
-This is a runnable application foundation and end-to-end vertical slice, not the final complete RPG. The following remain future integrations: full executable spell catalogue and Strain procedures, full tactical combat/harm/injury resolver, content authoring/catalogue browser, autonomous AI-driven faction/world scheduling, deeper local Director planning and narrative simulation, cloud sync, co-op transport, and production security/release review. Their governing design documents are retained under `docs/rules/`.
+This is a runnable application foundation and end-to-end vertical slice, not the final complete RPG. The following remain future integrations: full executable spell catalogue and Strain procedures, full tactical combat/harm/injury resolver, polished visual content-pack editor and pack import/export/sharing, autonomous AI-driven faction/world scheduling and NPC routines, deeper local Director planning and narrative simulation, cloud sync, co-op transport, and production security/release review. Their governing design documents are retained under `docs/rules/`.

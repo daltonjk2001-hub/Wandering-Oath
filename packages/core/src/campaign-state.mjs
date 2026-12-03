@@ -1,6 +1,7 @@
 import { createEncounterState, createTravelState, createRitualState } from "../../abilities/src/ability-engine.mjs";
 import { normalizeSeed } from "./dice.mjs";
 import { CORE_SPELL_LIBRARY, DEFAULT_MAGIC_SETTING_PROFILE, strainCapacityForResolve } from "./magic.mjs";
+import { createCampaignWorldContent } from "../../content/src/world-content-library.mjs";
 
 // These five templates are the authoritative Stage 13 Early checkpoint sheets (12 AP),
 // not the earlier unpriced Stage 4 Advanced snapshots.
@@ -517,6 +518,7 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
     rng: { algorithm: "xorshift32", state: normalizeSeed(seed), drawCount: 0 },
     abilityState,
     capabilityState: { skillTechniqueUses:{} },
+    worldContent: createCampaignWorldContent(setting,campaignId),
     settings: { playMode: "solo", presentation: "theater-of-the-mind", localNarration: true, directorEngine: "local-v1" },
   };
 }

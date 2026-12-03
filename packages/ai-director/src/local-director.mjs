@@ -199,8 +199,25 @@ function relevantCapabilityHints(context, check) {
   return rows.slice(0,4);
 }
 
+function relevantContentHints(context,intentId,playerIntent) {
+  const world=context.worldContent??{},intent=playerIntent.toLowerCase(),rows=[];
+  const add=(record,reason)=>{if(record&&rows.length<4&&!rows.some(row=>row.id===record.id))rows.push({id:record.id,reason});};
+  if(world.currentLocation)add(world.currentLocation,"Current location from the campaign database; use only its recorded features and hazards.");
+  const quest=(world.quests??[]).find(row=>row.status==="active")??(world.quests??[])[0];
+  if(quest)add(quest,quest.currentObjective?"Active objective: "+quest.currentObjective:"Quest record available; do not mark it complete without cited campaign evidence.");
+  const rumor=(world.rumors??[]).find(row=>(row.name+" "+row.text).toLowerCase().split(/\W+/).some(word=>word.length>3&&intent.includes(word)));
+  if(rumor)add(rumor,"Known rumor only; its status is "+rumor.truthStatus+". Do not narrate it as established fact.");
+  const npc=(world.presentNpcs??[]).find(row=>intent.includes(row.name.toLowerCase())||intent.includes(row.role.toLowerCase()));
+  if(npc)add(npc,"Campaign NPC record. Respect this person's recorded motives, knowledge, and limits.");
+  const event=(world.activeEvents??[])[0];
+  if(event)add(event,"Triggered world event; describe its recorded pressure without applying consequences automatically.");
+  const encounter=(world.preparedEncounters??[]).find(row=>!row.locationIds?.length||row.locationIds.includes(world.currentLocation?.id));
+  if(encounter&&["combat","travel","investigation"].includes(intentId))add(encounter,"Prepared encounter template at or near this location; it has not begun unless the campaign says so.");
+  return rows.slice(0,4);
+}
+
 function relevantNpc(context) {
-  const npc = context.npcs?.[0];
+  const npc = (context.worldContent?.presentNpcs??[]).find(row=>row.name===(context.npcs?.[0]?.name)) ?? context.npcs?.[0];
   if (!npc) return null;
   const relationship = (context.relationships??[]).find(row => row.npcName === npc.name);
   return { ...npc, relationship };
@@ -239,6 +256,14 @@ function actionFrame(context, intentId, playerIntent, check, checkUnavailable = 
   const pressure = context.scene.pressure
     ? `The pressure remains clear: ${context.scene.pressure}`
     : `The scene objective remains: ${context.scene.objective || "make meaningful progress"}.`;
+  const world=context.worldContent??{};
+  const activeQuest=(world.quests??[]).find(row=>row.status==="active");
+  const contentFrame=[
+    world.currentLocation?`The campaign database records this as ${world.currentLocation.name}: ${world.currentLocation.summary}`: "",
+    activeQuest?.currentObjective?`The active quest objective is: ${activeQuest.currentObjective}`: "",
+    world.rumors?.length?`Known rumor (unverified): ${world.rumors[0].text}`:"",
+    world.activeEvents?.length?`Triggered world event: ${world.activeEvents[0].description}`:"",
+  ].filter(Boolean).join(" ");
   const focus = context.scene.objective || context.scene.title;
   const character = context.playerCharacter.name || "You";
   const intros = {
@@ -262,7 +287,7 @@ function actionFrame(context, intentId, playerIntent, check, checkUnavailable = 
       ? "The available Attribute and Skill pools cannot reach this task's target. No dice are rolled and no impossible check is suggested. Change the approach, find leverage, or improve the circumstances first."
       : "No check is recommended yet; resolve this as a straightforward interaction or choose a more specific approach.";
   return {
-    narration:`${intros[intentId] ?? intros.general} You attempt: “${action}” ${pressure} ${uncertainty}`,
+    narration:`${intros[intentId] ?? intros.general} You attempt: “${action}” ${pressure} ${contentFrame} ${uncertainty}`,
     sceneFocus:focus || place,
   };
 }
@@ -342,6 +367,7 @@ export function generateLocalDirectorResponse({ context, playerIntent, checkReso
       ...(check.specializationId ? {specializationId:check.specializationId} : {}),
     } : null,
     capabilityHints:relevantCapabilityHints(context,check),
+    contentHints:relevantContentHints(context,intentId,intent),
   };
   return validateDirectorOutput(output,context,{ checkResolution });
 }

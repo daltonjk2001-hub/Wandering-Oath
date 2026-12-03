@@ -10,6 +10,7 @@ import { ABILITY_CATALOGUE, previewGeneralAbilityPurchase } from "/packages/core
 import { SKILL_TECHNIQUE_CATALOGUE, SPECIALIZATION_CATALOGUE, characterCapabilitySummary } from "/packages/core/src/character-capabilities.mjs";
 import { CRAFTING_RECIPES, craftingView } from "/packages/core/src/crafting-engine.mjs";
 import { socialView } from "/packages/core/src/social-engine.mjs";
+import { CONTENT_TYPES, listCampaignContent, getCampaignContentRecord } from "/packages/content/src/world-content-library.mjs";
 import { createLocalDirectorContext, generateLocalDirectorResponse } from "/packages/ai-director/src/local-director.mjs";
 
 const root = document.getElementById("app");
@@ -81,6 +82,7 @@ async function askDirectorForLatestAction() {
       choices: output.choices,
       suggestedCheck: output.suggestedCheck,
       capabilityHints: output.capabilityHints,
+      contentHints: output.contentHints,
     }, latest.revision);
     if (!saved.allowed) throw new Error(saved.message ?? saved.code ?? "Local Director narration was not accepted.");
     const refreshed = await service.load(selectedCampaignId);
@@ -119,6 +121,14 @@ function renderCapabilityHints(state,response) {
   if (!hints.length) return "";
   return "<div class=\"director-capability-hints\"><strong>Relevant character capabilities</strong>" + hints.map(({hint,row})=>"<article><b>"+escapeHtml(row.name)+"</b><small>"+escapeHtml(hint.reason)+"</small><p>"+escapeHtml(row.rulesText??row.techniqueText??row.scope??"")+"</p></article>").join("") + "</div>";
 }
+function renderContentHints(response) {
+  const hints=response?.details?.contentHints??[];
+  if(!hints.length)return "";
+  return "<div class=\"director-capability-hints\"><strong>World records considered</strong>"+
+    hints.map(hint=>"<article><b>"+escapeHtml(hint.name)+"</b><small>"+escapeHtml(label(hint.type))+" · "+escapeHtml(hint.reason)+"</small></article>").join("")+
+    "</div>";
+}
+
 function renderDirectorPanel(state) {
   const current = latestDirectorAction(state);
   const canRequest = Boolean(current.action && state.chapter.active && state.scene?.status === "active");
@@ -140,6 +150,7 @@ function renderDirectorPanel(state) {
       ${suggestion ? `<div class="director-check"><strong>Suggested check</strong><span>${escapeHtml(suggestion.attribute)} + ${escapeHtml(suggestion.skill)} · ${escapeHtml(label(suggestion.difficulty))}</span><small>${escapeHtml(suggestion.rationale)}</small><p>Stakes: ${escapeHtml(suggestion.stakes)}</p>${suggestionReady ? `<button type="button" id="apply-director-check" class="button subtle small" ${busy ? "disabled" : ""}>Resolve this action with suggested check</button>` : `<small class="director-applied">This action already has a resolved check.</small>`}</div>` : ""}
     </div>` : current.action ? `<p class="small-muted">Latest action: “${escapeHtml(current.action.text.slice(0,180))}${current.action.text.length>180?"…":""}”</p>` : `<p class="small-muted">Record an action in an active scene to give the Director something to evaluate.</p>`}
     ${renderCapabilityHints(state,response)}
+    ${renderContentHints(response)}
     <details class="director-data-details"><summary>How the local Director works</summary>
       <p>All evaluation happens in this app. The Director considers the current scene objective and pressure, your character's Attributes and Skills, injuries and Strain, recorded inventory and expedition supplies, present NPCs and their recorded motives and limits, faction standing, active clocks, and recent campaign events.</p>
       <p>It classifies the approach, compares relevant skills, suggests an appropriate check when one is needed, and interprets only results already produced by the rules engine. It never rolls dice, invents equipment or spells, changes campaign facts, or sends campaign data to an outside service.</p>
@@ -442,6 +453,40 @@ function renderSocialPanel(s) {
     '</section>';
 }
 
+function renderWorldContentPanel(state) {
+  const c=state.worldContent;
+  if(!c)return "";
+  const records=listCampaignContent(c);
+  const recent=(state.domainEvents??[]).slice(-25).reverse();
+  const eventOptions='<option value="">Select an existing campaign event</option>'+recent.map(event=>'<option value="'+escapeHtml(event.id)+'">'+escapeHtml("#"+event.sequence+" · "+event.type+" — "+event.summary.slice(0,70))+'</option>').join("");
+  const counts=CONTENT_TYPES.map(type=>'<span>'+escapeHtml(label(type))+' <b>'+((c.instances?.[type]??[]).length+(c.customRecords?.[type]??[]).length)+'</b></span>').join("");
+  let categories="";
+  for(const type of CONTENT_TYPES) {
+    const rows=records.filter(row=>row.type===type);
+    let cards="";
+    for(const row of rows) {
+      const instance=(c.instances?.[type]??[]).find(item=>item.contentId===row.id);
+      let action="";
+      if(!instance&&type!=="rumors")action='<button type="button" class="button subtle small" data-world-add="'+escapeHtml(type+"|"+row.id)+'">Add</button>';
+      if(type==="items"&&instance?.status==="available"&&(!instance.locationId||instance.locationId===c.currentLocationId))action='<button type="button" class="button subtle small" data-world-claim="'+escapeHtml(row.id)+'">Claim</button>';
+      cards+='<article class="world-content-record"><div><b>'+escapeHtml(row.name)+'</b><small>'+escapeHtml(row.summary)+'</small><span class="world-content-status">'+escapeHtml(instance?.status??"library")+'</span></div>'+action+'</article>';
+    }
+    categories+='<details class="world-content-category"><summary>'+escapeHtml(label(type))+' · '+rows.length+'</summary>'+cards+'</details>';
+  }
+  const questInstances=(c.instances?.quests??[]).filter(item=>["offered","active"].includes(item.status));
+  const questOptions=questInstances.map(item=>'<option value="'+escapeHtml(item.contentId)+'">'+escapeHtml(getCampaignContentRecord(c,"quests",item.contentId)?.name??item.contentId)+'</option>').join("");
+  const rumorOptions=records.filter(row=>row.type==="rumors"&&!c.rumorDiscoveries?.some(item=>item.contentId===row.id)).map(row=>'<option value="'+escapeHtml(row.id)+'">'+escapeHtml(row.name)+'</option>').join("");
+  const eventInstances=(c.instances?.worldEvents??[]).filter(item=>["queued","triggered","dormant"].includes(item.status));
+  const worldEventOptions=eventInstances.map(item=>'<option value="'+escapeHtml(item.contentId)+'">'+escapeHtml(getCampaignContentRecord(c,"worldEvents",item.contentId)?.name??item.contentId)+'</option>').join("");
+  return '<section class="side-panel world-content-panel"><div class="panel-heading"><h3>World content &amp; campaign database</h3><span>v'+escapeHtml(c.packVersion??"1")+'</span></div>'+
+    '<div class="world-content-current"><b>Pack</b><span>'+escapeHtml(c.packId??"custom")+'</span><b>Current location</b><span>'+escapeHtml(getCampaignContentRecord(c,"locations",c.currentLocationId)?.name??c.currentLocationName??state.scene.location)+'</span></div>'+
+    '<div class="world-content-counts">'+counts+'</div><details class="world-content-browser"><summary>Browse reusable content</summary>'+categories+'</details>'+
+    '<details class="world-content-browser"><summary>Campaign quests</summary><form id="world-quest-form" class="combat-form"><label>Quest<select name="contentId">'+questOptions+'</select></label><label>Operation<select name="operation"><option value="accept">Accept</option><option value="complete-objective">Complete objective</option><option value="fail">Fail</option><option value="abandon">Abandon</option></select></label><label>Objective ID<input name="objectiveId"></label><label>Evidence tags<input name="evidenceTags" placeholder="observation, comparison"></label><label>Supporting event<select name="sourceEventId">'+eventOptions+'</select></label><button class="button subtle small">Update quest</button></form></details>'+
+    '<details class="world-content-browser"><summary>Rumors and world events</summary><form id="world-rumor-form" class="combat-form"><label>Rumor<select name="contentId">'+rumorOptions+'</select></label><label>Discovery event<select name="sourceEventId">'+eventOptions+'</select></label><button class="button subtle small">Discover rumor</button></form><form id="world-event-form" class="combat-form"><label>World event<select name="contentId">'+worldEventOptions+'</select></label><label>Operation<select name="operation"><option value="trigger">Trigger</option><option value="resolve">Resolve</option></select></label><label>Supporting event<select name="sourceEventId">'+eventOptions+'</select></label><label>Notes<input name="notes" maxlength="500"></label><button class="button subtle small">Record transition</button></form></details>'+
+    '<details class="world-content-browser"><summary>Author custom content</summary><form id="world-content-custom-form" class="combat-form"><label>Category<select name="contentType">'+CONTENT_TYPES.map(type=>'<option value="'+type+'">'+escapeHtml(label(type))+'</option>').join("")+'</select></label><label>Record JSON<textarea name="recordJson" rows="7" required spellcheck="false"></textarea></label><button class="button subtle small">Validate and save</button></form></details>'+
+    '<p class="microcopy">Templates do not become campaign facts automatically. NPCs and creatures require instantiation; items require claiming; encounters stay prepared; rumors remain unverified; events require explicit evidence-linked transitions.</p></section>';
+}
+
 function renderGame() {
   if (!selectedState) return renderHome();
   const s = selectedState, pc = s.activeCharacter;
@@ -489,6 +534,7 @@ function renderGame() {
           ${renderResourceAndTravelPanel(s)}
           ${renderCraftingPanel(s)}
           ${renderSocialPanel(s)}
+          ${renderWorldContentPanel(s)}
           <section class="side-panel"><div class="panel-heading"><h3>Progression & abilities</h3><span>${pc.ap} AP available</span></div>
             <div class="small-muted">Starting package: <strong>${escapeHtml(pc.startingAbility)}</strong></div><div class="owned-abilities">${owned.length ? owned.map(x=>`<span>${escapeHtml(label(x))}</span>`).join("") : `<span>None purchased</span>`}</div>
             <details class="progress-details"><summary>Advance an Attribute or Skill</summary><form id="advance-attribute-form" class="hidden-form visible"><label>Attribute<select name="attribute">${optionList(ATTRIBUTES, "Might")}</select></label><label>New feature choice (required at Rank 3–5)<input name="featureChoice" maxlength="160" placeholder="Select a published feature"></label><button class="button small primary">Advance Attribute</button></form><form id="advance-skill-form" class="hidden-form visible"><label>Skill<select name="skill">${optionList(Object.keys(pc.skills), firstSkill)}</select></label><label>Technique choice (required at Rank 4 and 6)<select name="techniqueChoice"><option value="">Choose a published Rank 4/6 technique</option>${SKILL_TECHNIQUE_CATALOGUE.map(row=>"<option value=\""+escapeHtml(row.name)+"\">"+escapeHtml(row.skill)+" · "+escapeHtml(row.tier)+" · "+escapeHtml(row.name)+"</option>").join("")}</select></label><button class="button small primary">Advance Skill</button></form></details><form id="specialization-buy-form" class="hidden-form visible"><label>New Specialization · 4 AP<select name="specializationId">${SPECIALIZATION_CATALOGUE.filter(row=>!ownedSpecializations.some(ownedRow=>ownedRow.id===row.id)).map(row=>"<option value=\""+escapeHtml(row.id)+"\" "+(pc.skills[row.skill]<1?"disabled":"")+">"+escapeHtml(row.name)+" · "+escapeHtml(row.skill)+(pc.skills[row.skill]<1?" · requires Rank 1":"")+"</option>").join("")}</select></label><button class="button subtle small">Purchase Specialization</button></form><details class="progress-details"><summary>Character capabilities · ${capabilityProfile.total} recorded</summary><div class="small-muted"><b>Attribute Features</b>${capabilityProfile.attributeFeatures.map(row=>"<p>"+escapeHtml(row.attribute)+" "+row.rank+" · "+escapeHtml(row.name)+"</p>").join("")}<b>Skill Techniques</b>${ownedSkillTechniques.map(row=>"<p>"+escapeHtml(row.skill)+" · "+escapeHtml(row.tier)+" · "+escapeHtml(row.name)+"</p>").join("")}<b>Specializations</b>${ownedSpecializations.map(row=>"<p>"+escapeHtml(row.name)+" · "+escapeHtml(row.skill)+"<small>"+escapeHtml(row.scope)+" Die upgrade capped at d12; distinct technique: "+escapeHtml(row.techniqueName)+"</small></p>").join("")}</div></details>
@@ -633,6 +679,30 @@ function bindGameEvents() {
     else runCommand("provideMinorCare",{...base,basicCare:d.has("basicCare")});
   });
 
+  document.querySelectorAll("[data-world-add]")?.forEach(button=>button.addEventListener("click",()=>{
+    const parts=button.dataset.worldAdd.split("|");
+    runCommand("instantiateWorldContent",{contentType:parts[0],contentId:parts[1]});
+  }));
+  document.querySelectorAll("[data-world-claim]")?.forEach(button=>button.addEventListener("click",()=>{
+    runCommand("claimWorldContentItem",{contentId:button.dataset.worldClaim,operationId:crypto.randomUUID()});
+  }));
+  document.getElementById("world-content-custom-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    try{runCommand("createWorldContentRecord",{contentType:d.get("contentType"),record:JSON.parse(d.get("recordJson"))});}
+    catch(error){errorMessage="Invalid content JSON: "+error.message;renderGame();}
+  });
+  document.getElementById("world-quest-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("updateWorldQuest",{contentId:d.get("contentId"),operation:d.get("operation"),objectiveId:d.get("objectiveId"),sourceEventId:d.get("sourceEventId")||undefined,evidenceTags:String(d.get("evidenceTags")??"").split(",").map(x=>x.trim()).filter(Boolean)});
+  });
+  document.getElementById("world-rumor-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("discoverWorldRumor",{contentId:d.get("contentId"),sourceEventId:d.get("sourceEventId")});
+  });
+  document.getElementById("world-event-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("resolveWorldEvent",{contentId:d.get("contentId"),operation:d.get("operation"),sourceEventId:d.get("sourceEventId"),notes:d.get("notes")});
+  });
   document.getElementById("ask-ai-director")?.addEventListener("click", () => { askDirectorForLatestAction(); });
   document.querySelectorAll("[data-director-choice]")?.forEach(button => button.addEventListener("click", () => {
     const current = latestDirectorAction(selectedState);
