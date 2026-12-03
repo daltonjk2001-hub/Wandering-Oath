@@ -1005,7 +1005,9 @@ export function reduceCampaignCommand(state, command) {
           ];
           const relationship = reduceSocialCommand(state, "createNpcRelationship", {
             npcId: npc.id, attitude: 0, trust: 0,
-            motives: generated.motives, limits: generated.limits, knowledge,
+            // Dossier motives and limits remain in the hidden world record. Meeting an NPC
+            // does not disclose their private agenda or boundaries to the player.
+            motives: [], limits: [], knowledge,
           });
           if (!relationship.allowed) {
             state.npcRoster.pop();
