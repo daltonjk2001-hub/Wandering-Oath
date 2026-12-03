@@ -245,6 +245,7 @@ function setFactionStanding(state, payload) {
   if (!boundedInt(payload.value, -3, 3) || !textOk(payload.reason, 400) || !eventExists(state, payload.sourceEventId)) {
     return NO("faction-standing-evidence-required", "Set a standing from -3 to +3, explain the meaningful event, and cite an existing campaign event.");
   }
+  if (faction.history.some(row => row.sourceEventId === payload.sourceEventId)) return NO("faction-standing-event-already-used", "A single campaign event cannot be counted repeatedly to change this faction's Standing.");
   const delta = payload.value - faction.standing;
   if (delta === 0) return NO("faction-standing-unchanged", "Faction Standing is already at that value.");
   if (Math.abs(delta) > 1 && payload.extraordinaryEvent !== true) {
