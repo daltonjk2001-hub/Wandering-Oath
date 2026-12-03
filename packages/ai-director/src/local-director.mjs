@@ -105,14 +105,14 @@ function classifyIntent(intent) {
 
 function sceneDifficulty(context, intentId, playerIntent) {
   let index = 1; // A meaningful uncertain task starts at Moderate.
-  const hard = /\\b(guard|unseen|without being noticed|heavily guarded|under fire|pursuit|chase|escape|locked|reinforced|collapsing|racing against|no time|last chance)\\b/i.test(playerIntent);
-  const advantage = /\\b(crowd|cover|shadows|distraction|prepared|with help|with a tool|leverage|known route|high ground)\\b/i.test(playerIntent);
+  const hard = /\b(guard|unseen|without being noticed|heavily guarded|under fire|pursuit|chase|escape|locked|reinforced|collapsing|racing against|no time|last chance)\b/i.test(playerIntent);
+  const advantage = /\b(crowd|cover|shadows|distraction|prepared|with help|with a tool|leverage|known route|high ground)\b/i.test(playerIntent);
   if (hard) index++;
   if (advantage) index--;
   const activeClock = (context.clocks??[]).some(clock =>
     clock.status==="active" && clock.segments>0 && clock.progress/clock.segments >= 0.75
   );
-  const urgentPressure = /\\b(rising|closing|soon|urgent|alarm|pursuit|collaps|flood|fire|storm|chasing|deadline|last chance)\\b/i.test(context.scene.pressure ?? "");
+  const urgentPressure = /\b(rising|closing|soon|urgent|alarm|pursuit|collaps|flood|fire|storm|chasing|deadline|last chance)\b/i.test(context.scene.pressure ?? "");
   const pressureTokens = (context.scene.pressure ?? "").toLowerCase().match(/[a-z]{4,}/g) ?? [];
   const intentTokens = new Set((playerIntent.toLowerCase().match(/[a-z]{4,}/g) ?? [])
     .filter(word => !["with","from","that","this","then","them","your","into","past","using"].includes(word)));
@@ -135,20 +135,20 @@ function maximumSuccesses(dice) {
 function chooseCheck(context, intentId, playerIntent) {
   const { attributes, skills } = context.playerCharacter;
   const skillOptions = {
-    combat: /\\b(shoot|arrow|bow|crossbow|ranged)\\b/i.test(playerIntent)
+    combat: /\b(shoot|arrow|bow|crossbow|ranged)\b/i.test(playerIntent)
       ? ["Ranged Weapons","Melee Weapons","Defense"] : ["Melee Weapons","Defense","Ranged Weapons"],
     magic: ["Spellcasting","Arcane Lore"],
     "social-deception": ["Deception","Insight","Persuasion"],
-    "social-influence": /\\b(listen|read|notice|sense)\\b/i.test(playerIntent)
+    "social-influence": /\b(listen|read|notice|sense)\b/i.test(playerIntent)
       ? ["Insight","Persuasion","Deception"] : ["Persuasion","Insight","Deception"],
     stealth: ["Stealth","Sleight of Hand"],
     medicine: ["Medicine","Survival"],
     crafting: ["Crafting","Investigation"],
     animal: ["Animal Handling","Insight"],
-    travel: /\\b(track|tracks|trail|footprints)\\b/i.test(playerIntent)
+    travel: /\b(track|tracks|trail|footprints)\b/i.test(playerIntent)
       ? ["Tracking","Survival","Navigation"] : ["Navigation","Survival","Tracking"],
     physical: ["Athletics","Melee Weapons","Survival"],
-    investigation: /\\b(listen|hear|sound|voice|footstep)\\b/i.test(playerIntent)
+    investigation: /\b(listen|hear|sound|voice|footstep)\b/i.test(playerIntent)
       ? ["Insight","Investigation","Tracking"] : ["Investigation","Insight","History","Arcane Lore"],
     survival: ["Survival","Athletics"],
     general: ["Insight","Investigation","Survival"],
