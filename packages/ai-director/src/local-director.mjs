@@ -226,9 +226,7 @@ function actionFrame(context, intentId, playerIntent, check, checkUnavailable = 
     general:"The attempt stays open until the rules engine resolves any meaningful uncertainty.",
   };
   const uncertainty = check
-    ? `A fitting rules check is ${check.attribute} + ${check.skill} at ${check.difficulty.replace(/[A-Z]/g,"   const uncertainty = check
     ? `A fitting rules check is ${check.attribute} + ${check.skill} at ${check.difficulty.replace(/[A-Z]/g," $&").toLowerCase()} difficulty. That is a recommendation, not a roll.`
-    : "No check is recommended yet; resolve this as a straightforward interaction or choose a more specific approach.";").toLowerCase()} difficulty. That is a recommendation, not a roll.`
     : checkUnavailable
       ? "The available Attribute and Skill pools cannot reach this task's target. No dice are rolled and no impossible check is suggested. Change the approach, find leverage, or improve the circumstances first."
       : "No check is recommended yet; resolve this as a straightforward interaction or choose a more specific approach.";
