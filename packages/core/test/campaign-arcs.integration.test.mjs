@@ -238,9 +238,11 @@ test("Stage 33 expedition campaign matrix crosses social, faction, travel, suppl
       nextMilestone: "The replacement gate is fitted",
       completionOutcome: "The winter grain route is reopened",
     }));
+    const turnState = await load(api, campaignId);
     allow(await api.dispatch(campaignId, "recordFactionTurn", {
       factionId: faction.faction.id,
-      intervalId: "day-one-downtime-" + archetype,
+      intervalId: "day:" + turnState.worldTime.day + ":watch:" + turnState.worldTime.watch,
+      sourceEventId: evidenceEvent.id,
       action: "recruit",
       rationale: "The guild needs additional hands before the next freeze",
       outcome: "Two repair crews volunteer for the lock work",
