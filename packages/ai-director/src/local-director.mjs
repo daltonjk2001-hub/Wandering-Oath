@@ -125,7 +125,7 @@ function chooseCheck(context, intentId, playerIntent) {
   }[intentId] ?? ["Investigation"];
   const available = skillOptions.filter(skill => Object.hasOwn(skills,skill));
   const ordered = available.length ? available : Object.keys(skills);
-  ordered.sort((a,b) => (Number(skills[b])||0)-(Number(skills[a])||0) || a.localeCompare(b));
+  ordered.sort((a,b) => (Number(skills[b])||0)-(Number(skills[a])||0));
   const skill = ordered[0];
   const attribute = SKILL_ATTRIBUTE[skill] && Object.hasOwn(attributes,SKILL_ATTRIBUTE[skill])
     ? SKILL_ATTRIBUTE[skill] : Object.keys(attributes)[0];
@@ -242,7 +242,8 @@ function outcomeFrame(context, playerIntent, check) {
 }
 
 function shouldRecommendCheck(context, intentId, playerIntent) {
-  if (context.encounter?.active && intentId==="combat") return false;
+  if (intentId==="combat") return false;
+  if (context.travel?.active && intentId==="travel") return false;
   if (intentId==="magic") return false;
   if (/^\s*(i\s+)?(walk|sit|stand|open|close|pick up|put down|wait|enter|leave)\b/i.test(playerIntent.trim())) return false;
   if (/\b(without (anyone|being) (notic|seeing)|automatically|for free)\b/i.test(playerIntent)) return false;
