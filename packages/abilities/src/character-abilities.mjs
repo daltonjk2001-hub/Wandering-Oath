@@ -476,8 +476,9 @@ function activateImproviser(campaign, request) {
   for (const row of request.materials) {
     if (!safeText(row.itemId, 120) || !Number.isInteger(row.quantity) || row.quantity < 1) return no("improvised-material-invalid", "Each material needs a valid item ID and positive whole quantity.");
     const item = inventory.items.find(entry => entry.id === row.itemId);
-    const ordinary = item && ["material","gear","other"].includes(item.category) &&
+    const ordinary = item && ["material","gear"].includes(item.category) &&
       (item.materialGrade === null || item.materialGrade === undefined || item.materialGrade === "Common") &&
+      ["Basic","Common",undefined,null].includes(item.quality) &&
       item.condition !== "broken" && item.accessible !== false;
     if (!ordinary || item.quantity - (item.reservedQuantity ?? 0) < row.quantity) return no("ordinary-material-unavailable", "Only available, ordinary, non-broken material, gear, or other items can be repurposed.");
     plan.push({ item, quantity:row.quantity });
