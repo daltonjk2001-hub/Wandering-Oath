@@ -1,9 +1,9 @@
-const CACHE = "ai-dm-rpg-shell-v0.2.0";
+const CACHE = "ai-dm-rpg-shell-v0.3.0";
 const CORE = [
   "/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest", "/assets/lantern.svg",
   "/packages/core/src/dice.mjs", "/packages/core/src/stage28-spell-catalogue.mjs", "/packages/core/src/magic.mjs", "/packages/core/src/magic-engine.mjs", "/packages/core/src/campaign-state.mjs",
   "/packages/core/src/campaign-reducer.mjs", "/packages/core/src/resource-engine.mjs", "/packages/core/src/crafting-engine.mjs", "/packages/core/src/social-engine.mjs", "/packages/core/src/command-service.mjs",
-  "/packages/core/src/progression.mjs", "/packages/core/src/procedural-world.mjs", "/packages/ai-director/src/director-contract.mjs", "/packages/ai-director/src/local-director.mjs", "/packages/abilities/src/ability-engine.mjs",
+  "/packages/core/src/progression.mjs", "/packages/core/src/campaign-specification.mjs", "/packages/core/src/world-validation.mjs", "/packages/core/src/procedural-world.mjs", "/packages/ai-director/src/director-contract.mjs", "/packages/ai-director/src/local-director.mjs", "/packages/abilities/src/ability-engine.mjs",
   "/packages/persistence/src/persistence-core.mjs", "/packages/persistence/src/indexeddb-campaign-store.mjs",
   "/packages/persistence/src/campaign-ability-service.mjs", "/packages/persistence/src/ability-engine.mjs",
 ];
