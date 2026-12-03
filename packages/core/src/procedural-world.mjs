@@ -253,7 +253,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
       settingPrompt,
       style: styleId,
       tone: /\b(dark|grim|horror|noir)\b/i.test(settingPrompt) ? "somber" : /\b(hope|bright|cozy|optimistic)\b/i.test(settingPrompt) ? "hopeful" : "adventurous",
-      premise: mainStory.premise
+      premise: "A new " + styleId.replace(/([A-Z])/g, " $1").toLowerCase() + " story is unfolding across " + regionName + ". A recurring sign has appeared, and its meaning is not yet understood."
     },
     worldFacts: ["Regional borders and routes were not always arranged this way.", "At least one public account of the crisis is incomplete.", "The opposing group has a practical objective and is not acting at random."],
     locations,
