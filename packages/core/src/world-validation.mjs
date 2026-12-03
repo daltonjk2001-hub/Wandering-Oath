@@ -96,6 +96,11 @@ export function validateGeneratedWorld(world, specification) {
   const startValid = locations.filter(row => row.id === world.currentLocationId && row.discovered === true).length === 1 &&
     locations.filter(row => row.discovered === true).length === 1;
   check("starting-visibility", startValid, "Only the selected starting location may be initially discovered.");
+  const opening = world?.openingScene;
+  const openingLocation = locations.find(row => row.id === opening?.locationId);
+  check("opening-scene-reference", Boolean(openingLocation) && opening.location === openingLocation.name &&
+    nonEmpty(opening.title) && nonEmpty(opening.description) && nonEmpty(opening.objective) && nonEmpty(opening.pressure),
+    "Generated opening scene is missing required content or its starting-location reference.");
 
   const factions = world?.factions ?? [];
   check("faction-records", factions.length >= 3 && factions.every(row =>
