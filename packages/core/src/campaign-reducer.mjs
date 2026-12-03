@@ -731,7 +731,7 @@ export function reduceCampaignCommand(state, command) {
     case "addInventoryItem": case "consumeInventoryItem": case "setInventoryItemEquipped": case "adjustCurrency": case "adjustExpeditionSupply":
       return reduceResourceCommand(state,command.type,payload);
     case "takeRest": return takeRest(state,payload);
-    case "createNpcRelationship": case "recordNpcRelationshipEvent": case "recordFaction": case "setFactionStanding":
+    case "createNpcRelationship": case "recordNpcRelationshipEvent": case "recordFaction": case "updateFactionProfile": case "setFactionStanding":
     case "recordLeverage": case "applyLeverage": case "createGoalClock": case "advanceGoalClock":
     case "recordFactionTurn": case "resolveSocialCheck":
       return reduceSocialCommand(state,command.type,payload);
