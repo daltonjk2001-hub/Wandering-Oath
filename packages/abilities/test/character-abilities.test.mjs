@@ -164,6 +164,12 @@ test("Negotiation Pivot records a bounded alternative without granting a concess
   });
   assert.equal(result.allowed,true);
   assert.equal(result.pivot.evaluation,"awaiting-normal-NPC-response");
+  const repeated = activate(state,"negotiationPivot",{
+    socialCheckId:"social-1",coreRequest:"Secure passage before nightfall.",
+    alternativeTerm:"Post a bond instead of an upfront payment.",
+  });
+  assert.equal(repeated.allowed,false);
+  assert.equal(repeated.code,"ability-use-already-spent");
 });
 
 test("Networked Contact requires an established recorded intermediary", () => {
@@ -240,6 +246,12 @@ test("Diagnostic Mind records a focused question tied to an actual examined targ
   });
   assert.equal(result.allowed,true);
   assert.equal(result.diagnostic.answerStatus,"awaiting-evidence-bounded-adjudication");
+  const repeated = activate(state,"diagnosticMind",{
+    targetType:"item",targetId:"pump",evidence:["The handle catches halfway through its travel."],
+    question:"Which observed component should be inspected first?",
+  });
+  assert.equal(repeated.allowed,false);
+  assert.equal(repeated.code,"ability-use-already-spent");
 });
 
 test("Field Engineer records a bounded adaptation and the campaign command advances actual four-hour watches", () => {
@@ -302,6 +314,9 @@ test("Spell Shaping alters presentation only; Magical Ward delegates to the stan
   const shaped = activate(state,"spellShaping",{spellId:"aegis_ward",presentation:"A translucent ring of harbor-blue light."});
   assert.equal(shaped.allowed,true);
   assert.equal(shaped.spellMechanicsChanged,false);
+  const secondShape = activate(state,"spellShaping",{spellId:"aegis_ward",presentation:"A ring of pale silver runes."});
+  assert.equal(secondShape.allowed,false);
+  assert.equal(secondShape.code,"spell-presentation-already-shaped");
   const ward = activate(state,"magicalWard",{spellId:"aegis_ward",targetId:state.activeCharacter.id,stakes:"The party needs a brief ward before entering the exposed quay."});
   assert.equal(ward.allowed,true);
   assert.equal(ward.magicDispatch.type,"beginSpellCast");
@@ -357,4 +372,21 @@ test("Arcane Architect records, validates, and catalogs only an explicitly revie
   assert.equal(begun.allowed,true);
   assert.equal(begun.code,"group-ritual-started");
   assert.equal(state.abilityState.ritualInstances[proposal.proposal.id].mode,"group");
+});
+
+
+test("Improviser aid is removed from inventory and marked expired when its scene ends", () => {
+  const state = campaign();
+  const inventory = state.resourceState.inventories[state.activeCharacter.id];
+  inventory.items.push({id:"canvas",name:"Canvas Scrap",category:"material",materialGrade:"Common",quantity:1,bulk:1,condition:"intact"});
+  const result = activate(state,"improviser",{
+    name:"Temporary Rain Hood",function:"Keep light rain off a bundle.",
+    description:"A folded canvas cover.",materials:[{itemId:"canvas",quantity:1}],
+  });
+  assert.equal(result.allowed,true);
+  state.scene.status = "completed";
+  evaluateCharacterAbilityMonitors(state,"scene-ended");
+  assert.equal(inventory.items.some(row=>row.id===result.aid.id),false);
+  assert.equal(state.improvisedAids[0].status,"expired");
+  assert.equal(state.domainEvents.some(row=>row.type==="ImprovisedAidExpired"),true);
 });
