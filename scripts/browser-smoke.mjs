@@ -236,7 +236,8 @@ async function main() {
     await devtools.evaluate(`(() => { const form=document.querySelector("#world-discovery-form"); form.elements.type.value="location"; form.requestSubmit(); })()`);
     await devtools.waitFor(`document.querySelectorAll(".world-discovery").length >= 1`, "procedural world discovery");
     const generatedWorld = (await readCampaignRecords(devtools))[0].state;
-    assert(generatedWorld.world.locations.length === 7, "A discovered location is persisted in the generated world");
+    assert(generatedWorld.world.locations.length === 6, "Discovery reveals one of the six campaign-generated map locations");
+    assert(generatedWorld.world.locations.filter(location => location.discovered).length === 2, "The discovered location is marked as known in saved world state");
     assert(generatedWorld.world.discoveries.some(item => item.type === "location"), "World discovery is written to campaign history");
     assert(await devtools.evaluate(`!!document.querySelector("[data-explore-world-location]")`), "Newly generated locations can be explored from the world panel");
     assert(await devtools.evaluate(`document.querySelector('#director-status')?.innerText === 'Local engine ready'`), "AI Director reports the native offline engine as ready");
