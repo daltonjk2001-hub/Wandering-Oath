@@ -19,6 +19,7 @@ function hashText(value) {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 function nonEmpty(value) { return typeof value === "string" && value.trim().length > 0; }
+function isRecord(value) { return Boolean(value) && typeof value === "object" && !Array.isArray(value); }
 function hasStatus(value) { return WORLD_ENTITY_STATUSES.has(value); }
 
 export function validateGeneratedWorld(world, specification) {
@@ -188,21 +189,85 @@ export function createGenerationManifest(world, specification, validationReport)
       startingRegion: specification.settings.startingRegion
     },
     initialRecordIds: categories,
-    contentProvenance: Object.entries(categories).map(([category, recordIds]) => ({
-      category, recordIds: [...recordIds], source: "seeded-procedural-grammar",
-      generatorVersion: world.generatorVersion
+    contentProvenance: [
+      { category: "world", records: [world.identity] },
+      { category: "locations", records: world.locations },
+      { category: "factions", records: world.factions },
+      { category: "npcs", records: world.npcs },
+      { category: "quests", records: world.sideQuests },
+      { category: "rumors", records: world.rumorLeads ?? [] },
+      { category: "mainStory", records: [world.mainStory, ...(world.mainStory.acts ?? [])] }
+    ].map(group => ({
+      category: group.category,
+      records: group.records.map(record => ({
+        id: record.id,
+        source: record.provenance?.sourceType ?? "seeded-procedural-grammar",
+        templateId: record.provenance?.templateId ?? "native-campaign-foundation-v1",
+        generatorVersion: record.provenance?.generatorVersion ?? world.generatorVersion,
+        seed: world.seed
+      }))
     })),
-    validationReport: structuredClone(validationReport)
+    validationReport: {
+      ...structuredClone(validationReport),
+      checkCount: validationReport.checks.length,
+      generatorVersion: world.generatorVersion,
+      worldSchemaVersion: world.schemaVersion
+    }
   };
 }
 
 export function validateGeneratedDiscovery(world, discovery) {
   const errors = [];
   const locations = new Set((world?.locations ?? []).map(row => row.id));
+  const factions = new Set((world?.factions ?? []).map(row => row.id));
+  const npcs = new Set((world?.npcs ?? []).map(row => row.id));
   if (!discovery || !nonEmpty(discovery.id) || !nonEmpty(discovery.title) || !nonEmpty(discovery.summary)) errors.push("Discovery identity or text is missing.");
   if (!discovery || !["location", "sideQuest", "npc", "faction", "rumor", "treasure", "encounter"].includes(discovery.type)) errors.push("Discovery type is unsupported.");
   if (discovery && discovery.locationId != null && !locations.has(discovery.locationId) && discovery.type !== "location") errors.push("Discovery location reference is invalid.");
-  if (discovery?.type === "rumor" && (!discovery.rumor || !nonEmpty(discovery.rumor.id) || !nonEmpty(discovery.rumor.clue) || !locations.has(discovery.rumor.locationId))) errors.push("Generated rumor lead is invalid.");
-  if (discovery?.type === "location" && (!discovery.location || !nonEmpty(discovery.location.id) || !nonEmpty(discovery.location.name))) errors.push("Generated location is invalid.");
+  const record = discovery?.location ?? discovery?.quest ?? discovery?.npc ?? discovery?.faction ??
+    discovery?.rumor ?? discovery?.cache ?? discovery?.encounter;
+  if (record && !nonEmpty(record.provenance?.templateId)) errors.push("Generated record is missing content provenance.");
+  if (discovery?.type === "location") {
+    const row = discovery.location;
+    if (!row || !nonEmpty(row.id) || !nonEmpty(row.name) || !nonEmpty(row.summary) ||
+        row.region !== world.identity.regionName || !Array.isArray(row.connections) ||
+        !Array.isArray(row.exits) || row.connections.some(id => !locations.has(id) && id !== discovery.id) ||
+        row.connections.includes(row.id)) errors.push("Generated location schema or graph references are invalid.");
+  }
+  if (discovery?.type === "sideQuest") {
+    const quest = discovery.quest;
+    if (!quest || !npcs.has(quest.giverNpcId) || !locations.has(quest.locationId) ||
+        !Array.isArray(quest.objectives) || !quest.objectives.length ||
+        !Number.isInteger(quest.rewardIntent?.advancementPoints) ||
+        quest.rewardIntent.advancementPoints < 1 || quest.rewardIntent.advancementPoints > 3) errors.push("Generated side-quest references, objectives, or reward are invalid.");
+  }
+  if (discovery?.type === "npc") {
+    const npc = discovery.npc;
+    if (!npc || !locations.has(npc.locationId) || !Array.isArray(npc.motives) || !Array.isArray(npc.limits) ||
+        !Array.isArray(npc.knowledge) || npc.knowledge.some(item => !nonEmpty(item.source) || !KNOWLEDGE_VISIBILITY.has(item.visibility))) errors.push("Generated NPC dossier or knowledge provenance is invalid.");
+  }
+  if (discovery?.type === "faction") {
+    const faction = discovery.faction;
+    if (!faction || !nonEmpty(faction.goal) || !Array.isArray(faction.constraints) || !Array.isArray(faction.assets)) errors.push("Generated faction dossier is incomplete.");
+  }
+  if (discovery?.type === "rumor") {
+    const rumor = discovery.rumor;
+    const sourceValid = rumor?.sourceType === "npc" ? npcs.has(rumor.sourceId) :
+      rumor?.sourceType === "faction" ? factions.has(rumor.sourceId) :
+      rumor?.sourceType === "location" ? locations.has(rumor.sourceId) : false;
+    if (!rumor || !nonEmpty(rumor.id) || !nonEmpty(rumor.clue) || !locations.has(rumor.locationId) ||
+        !sourceValid || !nonEmpty(rumor.provenance?.templateId)) errors.push("Generated rumor lead is invalid.");
+  }
+  if (discovery?.type === "treasure") {
+    const cache = discovery.cache;
+    if (!cache || !locations.has(cache.locationId) || !nonEmpty(cache.item?.itemId) ||
+        !nonEmpty(cache.item?.name) || !Number.isInteger(cache.item?.quantity) || cache.item.quantity < 1) errors.push("Generated treasure cache or item ownership data is invalid.");
+  }
+  if (discovery?.type === "encounter") {
+    const encounter = discovery.encounter;
+    if (!encounter || !locations.has(encounter.locationId) || encounter.status !== "prepared" ||
+        encounter.startStatus !== "prepared" || !nonEmpty(encounter.intent) ||
+        !Array.isArray(encounter.capabilities) || !Number.isInteger(encounter.threatBudget)) errors.push("Generated encounter schema or prepared-state boundary is invalid.");
+  }
   return { schemaVersion: 1, status: errors.length ? "failed" : "passed", valid: errors.length === 0, errors };
 }
