@@ -118,6 +118,7 @@ test("Expedition Routine warns once when a tracked supply threshold is reached",
 test("Remote Outfitter records access without creating free stock", () => {
   const state = campaign();
   const before = structuredClone(state.resourceState.expeditionSupplies);
+  state.journal.push({kind:"world",text:"Lantern Quay Market has stalls selling ordinary food, water, and fuel."});
   const result = activate(state,"remoteOutfitter",{
     settledRegion:true,supplyNetworkKnown:true,settledPlace:state.scene.location,sourceType:"market",
     sourceName:"Lantern Quay Market",accessBasis:"A public market operates in this settled harbor.",
