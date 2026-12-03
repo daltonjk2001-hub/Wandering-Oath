@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDirectorContext } from "../src/director-contract.mjs";
 import { generateLocalDirectorResponse } from "../src/local-director.mjs";
+import { resolvePoolCheck } from "../../core/src/dice.mjs";
 
 function sampleState() {
   return {
@@ -104,6 +105,34 @@ test("resolved success, partial success, failure and impossible checks are narra
   assert.match(failure.narration,/not become an arbitrary catastrophe/i);
   assert.match(impossible.narration,/No dice were rolled/i);
   for(const output of [success,partial,failure,impossible]) assert.equal(output.suggestedCheck,null);
+});
+
+test("the Director narrates real mixed-dice rolls for success, partial success and failure",()=>{
+  const context=createDirectorContext(sampleState());
+  const intent="I cross the broken causeway using the stones I identified.";
+  const observed=new Map();
+  for(let seed=1;seed<=200&&observed.size<3;seed++){
+    const roll=resolvePoolCheck({
+      attributeRank:context.playerCharacter.attributes.Awareness,
+      skillRank:context.playerCharacter.skills.Navigation,
+      difficulty:"moderate",partialAllowed:true,rngState:seed,
+    });
+    if(!["success","partial","failure"].includes(roll.outcome)||observed.has(roll.outcome))continue;
+    const narration=generateLocalDirectorResponse({
+      context,playerIntent:intent,
+      checkResolution:{
+        ...roll,attribute:"Awareness",skill:"Navigation",difficulty:"moderate",
+        stakes:"A wrong step costs time and lets the tide rise.",
+      },
+    });
+    observed.set(roll.outcome,narration.narration);
+  }
+  assert.deepEqual([...observed.keys()].sort(),["failure","partial","success"]);
+  assert.match(observed.get("success"),/check succeeds/i);
+  assert.match(observed.get("partial"),/partial success/i);
+  assert.match(observed.get("partial"),/Declared stakes/i);
+  assert.match(observed.get("failure"),/fails to achieve/i);
+  assert.match(observed.get("failure"),/not become an arbitrary catastrophe/i);
 });
 
 test("mundane actions and structured magic/combat/travel are not routed through generic checks",()=>{
