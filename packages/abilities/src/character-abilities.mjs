@@ -333,8 +333,13 @@ function activateRemoteOutfitter(campaign, request) {
   } else if (!["market","exchange"].includes(request.sourceType)) {
     return no("supply-source-type-invalid", "Choose a market, contact, or exchange source.");
   }
+  const sourceName = clean(request.sourceName).toLowerCase();
+  const sourceRecorded = (campaign.journal ?? []).some(row => (row.text ?? "").toLowerCase().includes(sourceName)) ||
+    (campaign.factions ?? []).some(row => (row.name ?? "").toLowerCase() === sourceName) ||
+    (campaign.npcRoster ?? []).some(row => row.present !== false && (row.name ?? "").toLowerCase() === sourceName);
   if (request.sourceType === "exchange" && !safeText(request.exchangeTerms, 240)) return no("exchange-terms-required", "Record the plausible goods, service, or obligation expected in exchange.");
-  if (request.sourceType === "market" && !safeText(request.localAvailabilityBasis, 120)) return no("market-evidence-required", "Record what establishes that this ordinary supply network exists locally.");
+  if (request.sourceType === "market" && (!safeText(request.localAvailabilityBasis, 120) || !sourceRecorded)) return no("market-evidence-required", "A market or supplier must already be recorded in the campaign journal, faction roster, or present NPC roster.");
+  if (request.sourceType === "exchange" && !sourceRecorded) return no("exchange-source-not-recorded", "The exchange party must already be present as an NPC, faction, or journal-recorded source.");
   const record = appendRecord(campaign, "outfitterLeads", "outfitter-lead", {
     abilityId:"remoteOutfitter", settledPlace:clean(request.settledPlace), sourceName:clean(request.sourceName), sourceType:request.sourceType,
     accessBasis:clean(request.accessBasis), supplyTypes:[...request.supplyTypes], contact,
@@ -396,7 +401,7 @@ function activateNegotiationPivot(campaign, request) {
 function activateNetworkedContact(campaign, request) {
   if (!safeText(request.purpose, 240)) return no("contact-purpose-required", "State the concrete purpose for the contact lead.");
   const relationship = relationshipById(campaign, request.relationshipId);
-  if (!relationship?.contact || relationship.contact.willingness === "unwilling") return no("network-contact-not-established", "Choose an existing recorded community relationship with a contact role and access that is not explicitly unwilling.");
+  if (!relationship?.contact || relationship.contact.willingness === "unwilling" || !npcById(campaign, relationship.npcId)) return no("network-contact-not-established", "Choose an existing relationship to a present NPC with a contact role and access that is not explicitly unwilling.");
   const used = useSession(campaign, "networkedContact");
   if (used) return used;
   const record = appendRecord(campaign, "contactLeads", "contact-lead", {
@@ -417,7 +422,7 @@ function activateBrokerNetwork(campaign, request) {
     return no("broker-terms-required", "Record the purpose, common terms, and separate terms each party would need to consider the meeting or exchange.");
   }
   const relationships = request.relationshipIds.map(relationshipById.bind(null, campaign));
-  if (relationships.some(row => !row || !row.contact || row.contact.willingness === "unwilling")) {
+  if (relationships.some(row => !row || !row.contact || row.contact.willingness === "unwilling" || !npcById(campaign, row.npcId))) {
     return no("broker-party-not-receptive", "Both parties need an existing contact relationship and must be willing, cautious, or potentially receptive rather than explicitly unwilling.");
   }
   if (relationships[0].npcId === relationships[1].npcId) return no("broker-parties-not-distinct", "The two parties must be different NPCs.");
