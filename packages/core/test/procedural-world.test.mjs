@@ -417,6 +417,11 @@ test("manual AP and major milestone commands require valid, unused recorded evid
   const unrelatedAward=command(state,"awardAP",{amount:1,reason:"Session start is not progression evidence",evidenceEventId:unrelated.id});
   assert.equal(unrelatedAward.allowed,false);
   assert.equal(unrelatedAward.code,"ap-evidence-invalid");
+  const derivedCompletion={id:state.campaignId+":derived-completion",type:"WorldSideQuestCompleted",data:{rewardAP:1}};
+  state.domainEvents.push(derivedCompletion);
+  const derivedAward=command(state,"awardAP",{amount:1,reason:"A completion reward cannot be claimed twice",evidenceEventId:derivedCompletion.id});
+  assert.equal(derivedAward.allowed,false);
+  assert.equal(derivedAward.code,"ap-evidence-invalid");
   const award=command(state,"awardAP",{amount:2,reason:"A lead was verified",evidenceEventId:evidence.id});
   assert.equal(award.allowed,true,award.message);
   const duplicate=command(state,"awardAP",{amount:1,reason:"Reuse the same event",evidenceEventId:evidence.id});

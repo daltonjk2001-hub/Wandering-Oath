@@ -35,7 +35,6 @@ const PROGRESSION_EVIDENCE_TYPES = new Set([
   "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded",
   "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded",
   "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved",
-  "WorldQuestObjectiveCompleted", "WorldSideQuestCompleted", "MainStoryActCompleted", "MainStoryCompleted",
 ]);
 function progressionEvidence(state, eventId) {
   const used = new Set(state.activeCharacter?.progressionEvidenceEventIds ?? []);
