@@ -67,6 +67,35 @@ test("the world concept selects setting-specific generation vocabulary without l
   assert.equal(space.generationNotes.externalProvider, false);
 });
 
+test("campaign-seeded hidden locations and side-quest leads are revealed before new records are added", () => {
+  const world = generateProceduralWorld({ seed: 8181, setting: "High fantasy" });
+  const startingLocationCount = world.locations.length;
+  for (let sequence = 1; sequence <= 6; sequence += 1) {
+    const discovery = generateProceduralDiscovery({ world, sequence, type: "location" });
+    const index = world.locations.findIndex(row => row.id === discovery.location.id);
+    if (index >= 0) world.locations[index] = discovery.location;
+    else world.locations.push(discovery.location);
+  }
+  assert.equal(world.locations.length, startingLocationCount);
+  assert.equal(world.locations.every(row => row.discovered), true);
+  const extraLocation = generateProceduralDiscovery({ world, sequence: 7, type: "location" });
+  assert.equal(extraLocation.location.id, extraLocation.id);
+  assert.equal(extraLocation.location.discovered, true);
+
+  const sideQuestWorld = generateProceduralWorld({ seed: 8282, setting: "High fantasy" });
+  const initialQuestCount = sideQuestWorld.sideQuests.length;
+  for (let sequence = 1; sequence <= initialQuestCount; sequence += 1) {
+    const discovery = generateProceduralDiscovery({ world: sideQuestWorld, sequence, type: "sideQuest" });
+    const index = sideQuestWorld.sideQuests.findIndex(row => row.id === discovery.quest.id);
+    if (index >= 0) sideQuestWorld.sideQuests[index] = discovery.quest;
+    else sideQuestWorld.sideQuests.push(discovery.quest);
+  }
+  assert.equal(sideQuestWorld.sideQuests.length, initialQuestCount);
+  assert.equal(sideQuestWorld.sideQuests.every(row => row.status === "discovered"), true);
+  const extraQuest = generateProceduralDiscovery({ world: sideQuestWorld, sequence: 4, type: "sideQuest" });
+  assert.equal(extraQuest.quest.id, extraQuest.id);
+});
+
 test("each supported discovery kind is deterministic, distinct, and bounded", () => {
   const world = generateProceduralWorld({ seed: 1414, setting: "High fantasy" });
   const first = generateProceduralDiscovery({ world, sequence: 1, type: "location" });
