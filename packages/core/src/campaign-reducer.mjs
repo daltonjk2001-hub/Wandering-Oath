@@ -897,7 +897,9 @@ export function reduceCampaignCommand(state, command) {
           state.npcRoster.pop();
           return relationship;
         }
-        state.world.npcs.push(structuredClone(generated));
+        const dossierIndex = state.world.npcs.findIndex(row => row.id === generated.id);
+        if (dossierIndex >= 0) state.world.npcs[dossierIndex] = structuredClone(generated);
+        else state.world.npcs.push(structuredClone(generated));
       }
       state.world.discoverySequence = sequence;
       state.world.discoveries ??= [];
