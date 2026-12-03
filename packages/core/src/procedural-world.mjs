@@ -298,6 +298,15 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
   const id = stableId("discovery", world.seed, sequence);
 
   if (type === "location") {
+    const hidden = (world.locations || []).filter(row => row.discovered !== true && row.status !== "discovered");
+    if (hidden.length) {
+      const location = structuredClone(hidden[(sequence - 1) % hidden.length]);
+      location.discovered = true;
+      location.rumored = false;
+      location.status = "discovered";
+      location.discoveredFromLocationId = locationId;
+      return { id, type, title: location.name, summary: location.summary, locationId, status: "discovered", location };
+    }
     const name = makeLocationName(random, style, new Set((world.locations || []).map(row => row.name)));
     const location = {
       id, name, kind: choose(random, ["Settlement", "Ruin", "Landmark", "Frontier site", "Hazard zone"]),
@@ -310,6 +319,14 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     return { id, type, title: name, summary: location.summary, locationId, status: "discovered", location };
   }
   if (type === "sideQuest") {
+    const hidden = (world.sideQuests || []).filter(row => row.status === "undiscovered");
+    if (hidden.length) {
+      const quest = structuredClone(hidden[(sequence - 1) % hidden.length]);
+      quest.status = "discovered";
+      quest.discoveredAtLocationId = locationId;
+      quest.summary = quest.giverName + " has a specific request connected to events near " + (anchor?.name || "the current area") + ".";
+      return { id, type, title: quest.title, summary: quest.summary, locationId, status: "discovered", quest };
+    }
     const knownNpcs = (world.npcs ?? []).filter(row => row.discovered === true);
     const questNpcs = knownNpcs.length ? knownNpcs : [{ id: null, name: "A local contact" }];
     const questLocations = anchor ? [anchor] : world.locations;
@@ -317,6 +334,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     quest.id = id;
     quest.discoveredAtLocationId = locationId;
     quest.summary = quest.giverName + " has a specific request connected to events near " + (anchor?.name || "the current area") + ".";
+    world.sideQuests.push(structuredClone(quest));
     return { id, type, title: quest.title, summary: quest.summary, locationId, status: "discovered", quest };
   }
   if (type === "npc") {
