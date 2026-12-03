@@ -346,7 +346,6 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       const used = new Set((world.npcs || []).map(row => row.name));
       npc = makeNpc(random, world.seed, 20000 + sequence, locationId, used);
       npc.id = id;
-      world.npcs.push(structuredClone(npc));
     }
     npc.discovered = true;
     npc.present = true;
