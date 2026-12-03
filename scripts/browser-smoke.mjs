@@ -581,7 +581,10 @@ async function main() {
     await devtools.waitFor(`!!document.querySelector('#end-session')`, "campaign reopen");
     assert(await devtools.evaluate(`document.querySelector('.character-card h2')?.innerText === 'Browser Scout'`), "Saved campaign reopens with the same player character");
     assert(await devtools.evaluate(`document.querySelector('.time-value')?.innerText.includes('12:00')`), "Saved campaign reopens with persistent world time");
-    assert(await devtools.evaluate(`document.querySelector('.journal-list')?.innerText.includes('field notes')`), "Saved campaign reopens with its prior action and check journal");
+    const reopenedCampaign = (await readCampaignRecords(devtools))[0]?.state;
+    assert(reopenedCampaign?.journal?.some(entry => entry.kind === 'player' && entry.text.includes('field notes')) &&
+      reopenedCampaign?.journal?.some(entry => entry.kind === 'roll' && entry.details?.skill === 'Investigation'),
+      "Saved campaign reopens with its prior action and check journal in IndexedDB (journal UI shows only the latest 45 entries)");
 
     await devtools.send("Page.reload", { ignoreCache: true });
     await devtools.waitFor(`!!document.querySelector('[data-campaign]')`, "application hard reload and save list");
