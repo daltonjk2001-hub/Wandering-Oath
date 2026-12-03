@@ -206,7 +206,7 @@ function recordDirectorNarration(state, payload) {
   });
   pushEvent(state, "DirectorNarrationRecorded", "Local Director narration recorded for the current scene.", {
     journalId: journalEntry.id, sceneId: state.scene.id, actionId: latestPlayerEntry.id,
-    model: payload.providerModel ?? null, choiceCount: choices.length, hasSuggestedCheck: Boolean(suggestedCheck),
+    engine: "Wandering Oath Local Director v1", choiceCount: choices.length, hasSuggestedCheck: Boolean(suggestedCheck),
   });
   return ok("director-narration-recorded", "Local Director narration saved to the campaign journal.", { journalId: journalEntry.id });
 }
