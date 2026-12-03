@@ -945,6 +945,8 @@ export function reduceCampaignCommand(state, command) {
       if (!quest) return no("world-quest-not-found", "That generated side quest is not in this campaign.");
       if (quest.status !== "discovered") return no("world-quest-not-available", "Only a discovered side quest can be accepted.");
       quest.status = "active";
+      const questDiscovery = (state.world.discoveries ?? []).find(row => row.type === "sideQuest" && row.quest?.id === quest.id);
+      if (questDiscovery?.quest) questDiscovery.quest.status = "active";
       pushEvent(state, "WorldSideQuestAccepted", quest.title + " accepted.", { questId: quest.id });
       appendJournal(state, "world", "Side quest accepted: " + quest.title + ".");
       return ok("world-quest-accepted", "Side quest accepted.", { quest: structuredClone(quest) });
@@ -1039,6 +1041,8 @@ export function reduceCampaignCommand(state, command) {
       if (!added.allowed) return added;
       cache.status = "claimed";
       cache.claimedBy = state.activeCharacter.id;
+      const treasureDiscovery = (state.world.discoveries ?? []).find(row => row.type === "treasure" && row.cache?.id === cache.id);
+      if (treasureDiscovery) treasureDiscovery.status = "claimed";
       pushEvent(state, "WorldTreasureClaimed", cache.name + " was collected.", { discoveryId: cache.id, itemId: added.item?.id ?? null });
       appendJournal(state, "world", "Collected " + cache.name + " from the generated world.");
       return ok("world-treasure-claimed", "Treasure was added through the inventory system.", { cache: structuredClone(cache), item: added.item });
