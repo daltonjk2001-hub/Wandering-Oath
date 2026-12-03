@@ -27,7 +27,7 @@ const WORLD_PROGRESS_EVIDENCE_TYPES = new Set([
   "MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed",
   "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded",
   "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded",
-  "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved",
+  "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved", "WorldSideQuestCompleted",
 ]);
 function worldProgressEvidence(state, eventId, usedIds = []) {
   if (!safeText(eventId, 180) || usedIds.includes(eventId)) return null;
@@ -952,6 +952,7 @@ export function reduceCampaignCommand(state, command) {
       return ok("world-quest-accepted", "Side quest accepted.", { quest: structuredClone(quest) });
     }
     case "completeWorldQuestObjective": {
+      if (!state.chapter.active) return no("session-not-active", "Start a chapter before completing a side-quest objective.");
       if (payload.confirmed !== true || !safeText(payload.resolution, 500)) return no("quest-objective-confirmation-required", "Confirm the objective result and explain how the recorded evidence resolves it.");
       const quest = (state.world?.sideQuests ?? []).find(row => row.id === payload.questId);
       if (!quest || quest.status !== "active") return no("world-quest-not-active", "Choose an active side quest in this campaign.");
@@ -990,6 +991,7 @@ export function reduceCampaignCommand(state, command) {
       });
     }
     case "advanceMainStory": {
+      if (!state.chapter.active) return no("session-not-active", "Start a chapter before advancing the main story.");
       if (payload.confirmed !== true || !safeText(payload.resolution, 500)) return no("main-story-confirmation-required", "Confirm the story milestone and explain how the recorded evidence resolves the current act.");
       const main = state.world?.mainStory;
       if (!main || main.status !== "active") return no("main-story-not-active", "There is no active main story to advance.");
