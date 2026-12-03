@@ -22,6 +22,10 @@ function command(state, type, payload = {}) {
 test("new campaigns receive a generated world, main story, and linked opening scene", () => {
   const state = campaign(123456);
   const world = state.world;
+  const initialized = command(state, "initializeCampaign");
+  assert.equal(initialized.allowed, true, initialized.message);
+  assert.equal(state.factions.length, 3);
+  assert.equal(state.factions.some(faction => faction.name === world.factions[0].name), true);
   assert.equal(world.generatorVersion, PROCEDURAL_WORLD_VERSION);
   assert.ok(world.identity.name);
   assert.ok(world.identity.premise);
@@ -37,6 +41,7 @@ test("new campaigns receive a generated world, main story, and linked opening sc
   assert.equal(state.chapter.title, world.mainStory.acts[0].title);
   assert.notEqual(state.scene.title, "The Bell at Lantern Quay");
   assert.equal(state.meta.setting, world.identity.name);
+  assert.equal(world.identity.premise.includes(world.factions[0].name), false);
   assert.equal(world.sideQuests.every(quest => quest.status === "undiscovered"), true);
   assert.equal(world.locations.filter(location => location.discovered).length, 1);
 });
