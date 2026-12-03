@@ -23,6 +23,20 @@ const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...ex
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
 const safeText = (value, max = 2000) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
 
+const WORLD_PROGRESS_EVIDENCE_TYPES = new Set([
+  "MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed",
+  "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded",
+  "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded",
+  "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved",
+]);
+function worldProgressEvidence(state, eventId, usedIds = []) {
+  if (!safeText(eventId, 180) || usedIds.includes(eventId)) return null;
+  const event = (state.domainEvents ?? []).find(row => row.id === eventId);
+  if (!event || !WORLD_PROGRESS_EVIDENCE_TYPES.has(event.type)) return null;
+  if (event.type === "MixedDiceCheckResolved" && !["success", "partial", "automatic"].includes(event.data?.outcome)) return null;
+  return event;
+}
+
 function pushEvent(state, type, summary, data = {}) {
   state.eventSequence = (state.eventSequence ?? 0) + 1;
   const event = { id: `${state.campaignId}:event:${state.eventSequence}`, sequence: state.eventSequence, type, summary, data: structuredClone(data), at: new Date().toISOString() };
@@ -920,6 +934,81 @@ export function reduceCampaignCommand(state, command) {
       pushEvent(state, "WorldSideQuestAccepted", quest.title + " accepted.", { questId: quest.id });
       appendJournal(state, "world", "Side quest accepted: " + quest.title + ".");
       return ok("world-quest-accepted", "Side quest accepted.", { quest: structuredClone(quest) });
+    }
+    case "completeWorldQuestObjective": {
+      if (payload.confirmed !== true || !safeText(payload.resolution, 500)) return no("quest-objective-confirmation-required", "Confirm the objective result and explain how the recorded evidence resolves it.");
+      const quest = (state.world?.sideQuests ?? []).find(row => row.id === payload.questId);
+      if (!quest || quest.status !== "active") return no("world-quest-not-active", "Choose an active side quest in this campaign.");
+      const objective = (quest.objectives ?? []).find(row => row.id === payload.objectiveId);
+      if (!objective || objective.status !== "active") return no("quest-objective-not-active", "Only the currently active objective can be completed.");
+      quest.usedEvidenceEventIds ??= [];
+      const evidence = worldProgressEvidence(state, payload.evidenceEventId, quest.usedEvidenceEventIds);
+      if (!evidence) return no("quest-evidence-invalid", "Use a new, recorded success, discovery, completed journey, or other meaningful campaign event as evidence.");
+      objective.status = "completed";
+      objective.completedAt = new Date().toISOString();
+      objective.evidenceEventId = evidence.id;
+      objective.resolution = payload.resolution.trim();
+      quest.usedEvidenceEventIds.push(evidence.id);
+      const nextObjective = (quest.objectives ?? []).find(row => row.status === "locked");
+      if (nextObjective) {
+        nextObjective.status = "active";
+      } else {
+        quest.status = "completed";
+        quest.completedAt = new Date().toISOString();
+        const reward = Math.max(1, Math.min(3, Number(quest.rewardIntent?.advancementPoints) || 1));
+        state.activeCharacter.ap += reward;
+        state.activeCharacter.earnedAP += reward;
+        pushEvent(state, "WorldSideQuestCompleted", quest.title + " completed.", {
+          questId: quest.id, rewardAP: reward, evidenceEventId: evidence.id,
+        });
+        appendJournal(state, "world", "Side quest completed: " + quest.title + ". " + reward + " AP awarded.");
+      }
+      if (quest.status !== "completed") {
+        pushEvent(state, "WorldQuestObjectiveCompleted", quest.title + ": " + objective.description, {
+          questId: quest.id, objectiveId: objective.id, evidenceEventId: evidence.id,
+        });
+        appendJournal(state, "world", "Objective completed: " + objective.description + ". " + payload.resolution.trim());
+      }
+      return ok("world-quest-objective-completed", quest.status === "completed" ? "Side quest completed and its AP reward was awarded." : "Objective completed; the next side-quest objective is now active.", {
+        quest: structuredClone(quest), ap: state.activeCharacter.ap,
+      });
+    }
+    case "advanceMainStory": {
+      if (payload.confirmed !== true || !safeText(payload.resolution, 500)) return no("main-story-confirmation-required", "Confirm the story milestone and explain how the recorded evidence resolves the current act.");
+      const main = state.world?.mainStory;
+      if (!main || main.status !== "active") return no("main-story-not-active", "There is no active main story to advance.");
+      const act = (main.acts ?? [])[main.currentActIndex ?? 0];
+      if (!act || act.status !== "active") return no("main-story-act-not-active", "There is no active main-story act.");
+      main.usedEvidenceEventIds ??= [];
+      const evidence = worldProgressEvidence(state, payload.evidenceEventId, main.usedEvidenceEventIds);
+      if (!evidence) return no("main-story-evidence-invalid", "Use a new, recorded success, discovery, completed journey, or other meaningful campaign event as evidence.");
+      const finalAct = main.currentActIndex === main.acts.length - 1;
+      if (finalAct && !main.endingPaths.includes(payload.endingPath)) return no("main-story-ending-required", "Choose one of the generated story's available ending paths.");
+      if (!finalAct && payload.endingPath !== undefined) return no("main-story-ending-too-early", "The main story ending can only be chosen in its final act.");
+      act.status = "completed";
+      act.completedAt = new Date().toISOString();
+      act.evidenceEventId = evidence.id;
+      act.resolution = payload.resolution.trim();
+      main.usedEvidenceEventIds.push(evidence.id);
+      const reward = 1;
+      state.activeCharacter.ap += reward;
+      state.activeCharacter.earnedAP += reward;
+      if (finalAct) {
+        main.status = "completed";
+        main.completedAt = new Date().toISOString();
+        main.endingPath = payload.endingPath;
+      } else {
+        main.currentActIndex += 1;
+        main.acts[main.currentActIndex].status = "active";
+      }
+      pushEvent(state, finalAct ? "MainStoryCompleted" : "MainStoryActCompleted", finalAct ? main.title + " completed." : act.title + " completed.", {
+        mainStoryId: main.id, actId: act.id, evidenceEventId: evidence.id,
+        endingPath: finalAct ? main.endingPath : null, rewardAP: reward,
+      });
+      appendJournal(state, "world", (finalAct ? "Main story completed: " : "Main-story act completed: ") + act.title + ". " + payload.resolution.trim() + " " + reward + " AP awarded.");
+      return ok("main-story-advanced", finalAct ? "The generated campaign's main story is complete. The chosen ending is now part of its history." : "Main-story act completed; the next act is now active.", {
+        mainStory: structuredClone(main), ap: state.activeCharacter.ap,
+      });
     }
     case "claimWorldTreasure": {
       const cache = (state.world?.treasureCaches ?? []).find(row => row.id === payload.discoveryId);
