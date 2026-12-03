@@ -2,6 +2,7 @@ import { createEncounterState, createTravelState, createRitualState } from "../.
 import { normalizeSeed } from "./dice.mjs";
 import { CORE_SPELL_LIBRARY, DEFAULT_MAGIC_SETTING_PROFILE, strainCapacityForResolve } from "./magic.mjs";
 import { generateProceduralWorld } from "./procedural-world.mjs";
+import { createCampaignSpecification, validateCampaignSpecification } from "./campaign-specification.mjs";
 
 // These five templates are the authoritative Stage 13 Early checkpoint sheets (12 AP),
 // not the earlier unpriced Stage 4 Advanced snapshots.
@@ -455,12 +456,20 @@ function randomSeed() {
   return normalizeSeed(`${Date.now()}-${Math.random()}`);
 }
 
-export function createCampaignState({ campaignId, campaignName, characterName, archetype = "scout", setting = "High fantasy adventure", seed = randomSeed() }) {
+export function createCampaignState({ campaignId, campaignName, characterName, archetype = "scout", setting = "High fantasy adventure", seed = randomSeed(), campaignSpecification = null }) {
   if (!campaignId || !characterName?.trim()) throw new TypeError("Campaign and character IDs/names are required.");
   const template = ARCHETYPES[archetype];
   if (!template) throw new RangeError(`Unknown archetype: ${archetype}`);
   const now = new Date().toISOString();
-  const world = generateProceduralWorld({ seed, campaignName, characterName, archetype, setting });
+  const specification = campaignSpecification
+    ? structuredClone(campaignSpecification)
+    : createCampaignSpecification({ rawConcept: setting, playerReviewed: true });
+  if (campaignSpecification && specification.playerReviewed !== true) {
+    throw new TypeError("The Campaign Specification must be explicitly reviewed before campaign creation.");
+  }
+  const specificationValidation = validateCampaignSpecification(specification);
+  if (!specificationValidation.valid) throw new TypeError("Campaign Specification validation failed: " + specificationValidation.errors.join(" "));
+  const world = generateProceduralWorld({ seed, campaignName, characterName, archetype, setting: specification.rawConcept, specification });
   const attributes = structuredClone(template.attributes);
   const skills = structuredClone(template.skills);
   const setupAPLedger = structuredClone(template.setupAPLedger);
@@ -504,7 +513,9 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
   return {
     schemaVersion: 1, campaignId,
     magicState: { spellLibrary: structuredClone(CORE_SPELL_LIBRARY), settingProfile: structuredClone(DEFAULT_MAGIC_SETTING_PROFILE), riskLedger: [], pendingCast: null, castSequence: 0 },
-    meta: { name: campaignName?.trim() || `${characterName.trim()}'s Chronicle`, setting: setting.trim(), settingPrompt: world.identity.settingPrompt, worldName: world.identity.name, createdAt: now, updatedAt: now, status: "active", rulesVersion: "mixed-dice-v1" },
+    meta: { name: campaignName?.trim() || `${characterName.trim()}'s Chronicle`, setting: specification.rawConcept, settingPrompt: specification.rawConcept, worldName: world.identity.name, createdAt: now, updatedAt: now, status: "active", rulesVersion: "mixed-dice-v1" },
+    campaignSpecification: structuredClone(specification),
+    generationManifest: structuredClone(world.generationManifest),
     activeCharacter,
     party: [], // Solo mode starts with exactly one PC; NPCs live in the world roster, never the PC party.
     npcRoster: [],
