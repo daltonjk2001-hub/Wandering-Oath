@@ -311,7 +311,11 @@ function activateExpeditionRoutine(campaign, request) {
 }
 
 function activateRemoteOutfitter(campaign, request) {
-  if (request.settledRegion !== true || request.supplyNetworkKnown !== true) return no("supply-network-unavailable", "Remote Outfitter requires a settled region and an established ordinary supply network.");
+  if (request.settledRegion !== true || request.supplyNetworkKnown !== true || !safeText(request.settledPlace, 120)) return no("supply-network-unavailable", "Remote Outfitter requires a named settled region and an established ordinary supply network.");
+  const place = clean(request.settledPlace).toLowerCase();
+  const scenePlace = (campaign.scene?.location ?? "").toLowerCase();
+  const placeRecorded = scenePlace === place || (campaign.journal ?? []).some(row => (row.text ?? "").toLowerCase().includes(place)) || (campaign.factions ?? []).some(row => (row.name ?? "").toLowerCase() === place);
+  if (!placeRecorded) return no("settled-place-not-recorded", "The settled place must match the current scene, a campaign journal record, or a known faction location.");
   if (!safeText(request.sourceName, 120) || !safeText(request.accessBasis, 240)) return no("supply-source-context-required", "Identify a plausible local source and the recorded basis for access.");
   if (!Array.isArray(request.supplyTypes) || request.supplyTypes.length < 1 || request.supplyTypes.some(type => !SUPPLY_TYPES.includes(type)) || new Set(request.supplyTypes).size !== request.supplyTypes.length) {
     return no("ordinary-supply-types-invalid", "Choose one or more unique ordinary supply types: food, water, fuel, or medicine.");
@@ -327,7 +331,7 @@ function activateRemoteOutfitter(campaign, request) {
   if (request.sourceType === "exchange" && !safeText(request.exchangeTerms, 240)) return no("exchange-terms-required", "Record the plausible goods, service, or obligation expected in exchange.");
   if (request.sourceType === "market" && !safeText(request.localAvailabilityBasis, 120)) return no("market-evidence-required", "Record what establishes that this ordinary supply network exists locally.");
   const record = appendRecord(campaign, "outfitterLeads", "outfitter-lead", {
-    abilityId:"remoteOutfitter", sourceName:clean(request.sourceName), sourceType:request.sourceType,
+    abilityId:"remoteOutfitter", settledPlace:clean(request.settledPlace), sourceName:clean(request.sourceName), sourceType:request.sourceType,
     accessBasis:clean(request.accessBasis), supplyTypes:[...request.supplyTypes], contact,
     exchangeTerms:safeText(request.exchangeTerms, 240) ? clean(request.exchangeTerms) : null,
     availabilityBasis:safeText(request.localAvailabilityBasis, 120) ? clean(request.localAvailabilityBasis) : null,
