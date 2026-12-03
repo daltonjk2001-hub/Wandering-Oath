@@ -1,4 +1,5 @@
 import { createDirectorContext, validateDirectorOutput } from "./director-contract.mjs";
+import { buildPool, DIFFICULTY_TARGETS, DICE_FACE_RULES } from "../../core/src/dice.mjs";
 
 const SKILL_ATTRIBUTE = Object.freeze({
   "Animal Handling":"Awareness", "Arcane Lore":"Intellect", Athletics:"Might", Crafting:"Intellect",
@@ -102,44 +103,69 @@ function classifyIntent(intent) {
   return INTENTS.find(item => item.pattern.test(intent))?.id ?? "general";
 }
 
+function sceneDifficulty(context, intentId, playerIntent) {
+  let index = 1; // A meaningful uncertain task starts at Moderate.
+  const hard = /\\b(guard|unseen|without being noticed|heavily guarded|under fire|pursuit|chase|escape|locked|reinforced|collapsing|racing against|no time|last chance)\\b/i.test(playerIntent);
+  const advantage = /\\b(crowd|cover|shadows|distraction|prepared|with help|with a tool|leverage|known route|high ground)\\b/i.test(playerIntent);
+  if (hard) index++;
+  if (advantage) index--;
+  const activeClock = (context.clocks??[]).some(clock =>
+    clock.status==="active" && clock.segments>0 && clock.progress/clock.segments >= 0.75
+  );
+  const urgentPressure = /\\b(rising|closing|soon|urgent|alarm|pursuit|collaps|flood|fire|storm|chasing|deadline|last chance)\\b/i.test(context.scene.pressure ?? "");
+  const pressureTokens = (context.scene.pressure ?? "").toLowerCase().match(/[a-z]{4,}/g) ?? [];
+  const intentTokens = new Set((playerIntent.toLowerCase().match(/[a-z]{4,}/g) ?? [])
+    .filter(word => !["with","from","that","this","then","them","your","into","past","using"].includes(word)));
+  const pressureRelevant = pressureTokens.some(word => intentTokens.has(word)) ||
+    (["travel","physical","survival"].includes(intentId) && urgentPressure);
+  if (activeClock || (urgentPressure && pressureRelevant)) index++;
+  return DIFFICULTIES[Math.max(0,Math.min(DIFFICULTIES.length-1,index))];
+}
+
+function maximumSuccesses(dice) {
+  return dice.reduce((total,sides) => {
+    const rules=DICE_FACE_RULES[sides];
+    return total+Math.max(
+      rules.success.length ? 1 : 0,
+      rules.surge.length ? 2 : 0,
+    );
+  },0);
+}
+
 function chooseCheck(context, intentId, playerIntent) {
   const { attributes, skills } = context.playerCharacter;
   const skillOptions = {
-    combat: /\b(shoot|arrow|bow|crossbow|ranged)\b/i.test(playerIntent)
+    combat: /\\b(shoot|arrow|bow|crossbow|ranged)\\b/i.test(playerIntent)
       ? ["Ranged Weapons","Melee Weapons","Defense"] : ["Melee Weapons","Defense","Ranged Weapons"],
     magic: ["Spellcasting","Arcane Lore"],
     "social-deception": ["Deception","Insight","Persuasion"],
-    "social-influence": /\b(listen|read|notice|sense)\b/i.test(playerIntent)
+    "social-influence": /\\b(listen|read|notice|sense)\\b/i.test(playerIntent)
       ? ["Insight","Persuasion","Deception"] : ["Persuasion","Insight","Deception"],
     stealth: ["Stealth","Sleight of Hand"],
     medicine: ["Medicine","Survival"],
     crafting: ["Crafting","Investigation"],
     animal: ["Animal Handling","Insight"],
-    travel: /\b(track|tracks|trail|footprints)\b/i.test(playerIntent)
+    travel: /\\b(track|tracks|trail|footprints)\\b/i.test(playerIntent)
       ? ["Tracking","Survival","Navigation"] : ["Navigation","Survival","Tracking"],
     physical: ["Athletics","Melee Weapons","Survival"],
-    investigation: /\b(listen|hear|sound|voice|footstep)\b/i.test(playerIntent)
+    investigation: /\\b(listen|hear|sound|voice|footstep)\\b/i.test(playerIntent)
       ? ["Insight","Investigation","Tracking"] : ["Investigation","Insight","History","Arcane Lore"],
     survival: ["Survival","Athletics"],
     general: ["Insight","Investigation","Survival"],
   }[intentId] ?? ["Investigation"];
   const available = skillOptions.filter(skill => Object.hasOwn(skills,skill));
-  const ordered = available.length ? available : Object.keys(skills);
-  ordered.sort((a,b) => (Number(skills[b])||0)-(Number(skills[a])||0));
-  const skill = ordered[0];
-  const attribute = SKILL_ATTRIBUTE[skill] && Object.hasOwn(attributes,SKILL_ATTRIBUTE[skill])
-    ? SKILL_ATTRIBUTE[skill] : Object.keys(attributes)[0];
-  const rank = Number(skills[skill])||0;
-  const activeClocks = (context.clocks??[]).filter(clock => clock.status==="active" && clock.segments>0);
-  const urgentClock = activeClocks.some(clock => clock.progress/clock.segments >= 0.75);
-  const urgency = /\b(rising|closing|soon|urgent|alarm|pursuit|collaps|flood|fire|storm|chasing|deadline|last chance)\b/i.test(context.scene.pressure ?? "");
-  let difficultyIndex = 1;
-  if (context.scene.pressure) difficultyIndex++;
-  if (urgentClock || urgency) difficultyIndex++;
-  if (rank >= 4) difficultyIndex--;
-  if (rank <= 1) difficultyIndex++;
-  difficultyIndex = Math.max(0,Math.min(DIFFICULTIES.length-1,difficultyIndex));
-  return { attribute, skill, rank, difficulty:DIFFICULTIES[difficultyIndex] };
+  const ordered = (available.length ? available : Object.keys(skills))
+    .sort((a,b) => (Number(skills[b])||0)-(Number(skills[a])||0));
+  const difficulty = sceneDifficulty(context,intentId,playerIntent);
+  const target = DIFFICULTY_TARGETS[difficulty];
+  for (const skill of ordered) {
+    const attribute = SKILL_ATTRIBUTE[skill] && Object.hasOwn(attributes,SKILL_ATTRIBUTE[skill])
+      ? SKILL_ATTRIBUTE[skill] : Object.keys(attributes)[0];
+    const rank = Number(skills[skill])||0;
+    const pool = buildPool(Number(attributes[attribute]),rank);
+    if (maximumSuccesses(pool) >= target) return { attribute,skill,rank,difficulty,pool };
+  }
+  return null;
 }
 
 function relevantNpc(context) {
@@ -176,7 +202,7 @@ function makeChoices(context, intentId, seed, check) {
 
 function clipIntent(intent) { return intent.length > 900 ? intent.slice(0,900) + "…" : intent; }
 
-function actionFrame(context, intentId, playerIntent, check) {
+function actionFrame(context, intentId, playerIntent, check, checkUnavailable = false) {
   const action = clipIntent(playerIntent);
   const place = context.scene.location || context.scene.title || "the current scene";
   const pressure = context.scene.pressure
@@ -200,8 +226,12 @@ function actionFrame(context, intentId, playerIntent, check) {
     general:"The attempt stays open until the rules engine resolves any meaningful uncertainty.",
   };
   const uncertainty = check
+    ? `A fitting rules check is ${check.attribute} + ${check.skill} at ${check.difficulty.replace(/[A-Z]/g,"   const uncertainty = check
     ? `A fitting rules check is ${check.attribute} + ${check.skill} at ${check.difficulty.replace(/[A-Z]/g," $&").toLowerCase()} difficulty. That is a recommendation, not a roll.`
-    : "No check is recommended yet; resolve this as a straightforward interaction or choose a more specific approach.";
+    : "No check is recommended yet; resolve this as a straightforward interaction or choose a more specific approach.";").toLowerCase()} difficulty. That is a recommendation, not a roll.`
+    : checkUnavailable
+      ? "The available Attribute and Skill pools cannot reach this task's target. No dice are rolled and no impossible check is suggested. Change the approach, find leverage, or improve the circumstances first."
+      : "No check is recommended yet; resolve this as a straightforward interaction or choose a more specific approach.";
   return {
     narration:`${intros[intentId] ?? intros.general} You attempt: “${action}” ${pressure} ${uncertainty}`,
     sceneFocus:focus || place,
@@ -266,8 +296,9 @@ export function generateLocalDirectorResponse({ context, playerIntent, checkReso
   const intent = playerIntent.trim();
   const intentId = classifyIntent(intent);
   const seed = hash(`${context.scene.id}|${context.eventSequence}|${intent}`);
-  const check = checkResolution ? null : (shouldRecommendCheck(context,intentId,intent) ? chooseCheck(context,intentId,intent) : null);
-  const frame = checkResolution ? outcomeFrame(context,intent,checkResolution) : actionFrame(context,intentId,intent,check);
+  const checkEligible = !checkResolution && shouldRecommendCheck(context,intentId,intent);
+  const check = checkEligible ? chooseCheck(context,intentId,intent) : null;
+  const frame = checkResolution ? outcomeFrame(context,intent,checkResolution) : actionFrame(context,intentId,intent,check,checkEligible && !check);
   const output = {
     narration:frame.narration,
     sceneFocus:frame.sceneFocus,
