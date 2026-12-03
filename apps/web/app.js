@@ -479,6 +479,8 @@ function renderGame() {
             <div class="ability-buy"><label for="ability-choice">Ability catalogue</label><select id="ability-choice">${ABILITY_CATALOGUE.map(item=>`<option value="${item.id}">${escapeHtml(item.name)} · Tier ${item.tier} · ${item.costAP} AP</option>`).join("")}</select><button id="preview-ability" class="button subtle wide small">Review requirements</button><div id="ability-purchase-preview"></div></div>
             ${owned.includes("coordinatedAssault") && encounter ? `<div class="tool-inline"><label>Existing feature<select id="feature-kind"><option value="lever">Lever</option><option value="barrier">Barrier</option><option value="obstruction">Obstruction</option><option value="line_of_sight">Line of sight</option><option value="other_environmental">Other environmental feature</option></select></label>${btn("activate-coordinated","Use Solo Tempo Follow-Through","subtle wide")}</div>` : ""}
           </section>
+
+          ${owned.length ? `<section class="side-panel ability-use-panel"><div class="panel-heading"><h3>Activate a purchased ability</h3><span>${owned.length} owned</span></div><form id="character-ability-form" class="inline-form"><label>Purchased ability<select name="abilityId">${ABILITY_CATALOGUE.filter(item=>owned.includes(item.id)).map(item=>`<option value="${item.id}">${escapeHtml(item.name)} · ${escapeHtml(item.family)}</option>`).join("")}</select></label><label>Ability request (JSON)<textarea name="request" rows="5" required spellcheck="false" placeholder='{"action":"...","targetId":"..."}'>{}</textarea></label><button class="button primary small">Activate ability</button></form><p class="microcopy">Use the action and fields documented for the selected ability. Requests must reference campaign records, carried items, known spells, or established NPCs and factions. Successful use is saved to the campaign journal. Abilities do not roll dice or bypass subsystem costs.</p></section>` : ""}
           ${renderDirectorPanel(s)}
         </aside>
       </main>
@@ -730,6 +732,17 @@ function bindGameEvents() {
     runCommand("advanceSkill", { skill:d.get("skill"), techniqueChoice:d.get("techniqueChoice") });
   });
   document.getElementById("preview-ability")?.addEventListener("click", previewAbilityForPurchase);
+  document.getElementById("character-ability-form")?.addEventListener("submit", event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    try {
+      const request = JSON.parse(data.get("request") || "{}");
+      runCommand("activateCharacterAbility", { abilityId:data.get("abilityId"), request });
+    } catch (error) {
+      errorMessage = "Ability request must be valid JSON: " + (error?.message ?? "invalid request");
+      renderGame();
+    }
+  });
   document.getElementById("activate-coordinated")?.addEventListener("click", () => {
     const f = document.getElementById("feature-kind").value;
     runCommand("activateCoordinatedAssault", { request: { mode:"solo", encounterId:selectedState.encounter.id, round:selectedState.encounter.round, feature:{ exists:true, reachable:true, kind:f, nonDamaging:true, ordinarilyMainAction:true, requiresCheck:false } } });

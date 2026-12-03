@@ -12,6 +12,7 @@ import { reduceMagicCommand, activeMagicGuardBonus, advanceMagicRound, advanceMa
 import { initializeResourceState, reduceResourceCommand, resourceCheckModifier, advanceResourceHours, addRestRecoveryAfterTime } from "./resource-engine.mjs";
 import { reduceCraftingCommand } from "./crafting-engine.mjs";
 import { reduceSocialCommand } from "./social-engine.mjs";
+import { activateCharacterAbility } from "../../abilities/src/character-abilities.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -250,7 +251,7 @@ function combatantsForState(state) {
     armorProtection:Number.isInteger(pcCombat.armorProtection) ? pcCombat.armorProtection : 0,
     magicalGuardBonus:activeMagicGuardBonus(pc), knownSpells:pc.knownSpells??[], strain:pc.strain??0,
     strainCapacity:pc.strainCapacity??(3+(pc.attributes.Resolve??1)), magicEffects:pc.magicEffects??[], sustainedSpell:pc.sustainedSpell??null,
-    injuries:pc.injuries, initiativeApproach:"aware",
+    injuries:pc.injuries, weapon:pcCombat.weapon ?? null, initiativeApproach:"aware",
   })];
   for (const npc of state.npcRoster.filter(row => row.present !== false && row.capable === true)) {
     const profile = normalizeNpcCombatProfile(npc.combat ?? {});
@@ -781,6 +782,24 @@ export function reduceCampaignCommand(state, command) {
       return ok("combat-profile-configured","Combat defensive profile saved.",{combatProfile:state.activeCharacter.combatProfile});
     }
     case "startEncounter": return startEncounter(state, payload);
+    case "activateCharacterAbility": {
+      const result = activateCharacterAbility(state, payload);
+      if (!result.allowed) return result;
+      let magicResult = null;
+      if (result.magicDispatch) {
+        magicResult = reduceMagicCommand(state, result.magicDispatch.type, result.magicDispatch.payload);
+        if (!magicResult.allowed) return magicResult;
+      }
+      let timeResult = null;
+      if (result.timeWatchesToAdvance) {
+        timeResult = advanceWatch(state, { watches:result.timeWatchesToAdvance });
+        if (!timeResult.allowed) return timeResult;
+      }
+      const details = { abilityId:payload.abilityId, result:structuredClone(result), magicResult:magicResult ? structuredClone(magicResult) : null, timeResult:timeResult ? structuredClone(timeResult) : null };
+      pushEvent(state, "CharacterAbilityActivated", result.message, details);
+      appendJournal(state, "system", result.message, details);
+      return ok(result.code, result.message, { abilityId:payload.abilityId, abilityResult:result, magicResult, timeResult });
+    }
     case "defineSpell": case "setMagicSettingProfile": case "resolveMagicRisk": case "unlockMagicTradition": case "learnSpell": case "beginSpellCast": case "resolveSpellCast":
     case "beginSpellRitual": case "completeSpellRitualStage": case "beginNextSpellRitualStage":
     case "protectSpellRitualCheckpoint": case "interruptSpellRitual": case "abandonSpellRitual":

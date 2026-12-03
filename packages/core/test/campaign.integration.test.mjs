@@ -667,3 +667,32 @@ test("world time and daily rest/Medicine recovery cannot advance during structur
   assert.equal(after.state.worldTime.elapsedHours,0);
   assert.equal(after.state.activeCharacter.injuries[0].treatment.recoveryPoints,0);
 });
+
+
+test("Stage 35 ability activation commits its record and journal through the campaign save service",async()=>{
+  const campaignId=id();
+  const state=createCampaignState({
+    campaignId,campaignName:"Stage 35 Persistence",characterName:"Ability Tester",archetype:"scout",seed:45678,
+  });
+  state.activeCharacter.ownedAbilities.push("diagnosticMind");
+  const service=buildService();
+  const created=await service.createCampaign(state);
+  assert.equal(created.allowed,true);
+  const started=await service.dispatch(campaignId,"startSession");
+  assert.equal(started.allowed,true);
+  const before=await service.load(campaignId);
+  const activated=await service.dispatch(campaignId,"activateCharacterAbility",{
+    abilityId:"diagnosticMind",
+    request:{
+      targetType:"scene",targetId:before.state.scene.id,
+      evidence:["The harbor bell rings out of sequence."],
+      question:"Which recorded part of the bell mechanism should be inspected first?",
+    },
+  },before.revision);
+  assert.equal(activated.allowed,true);
+  const reloaded=await buildService().load(campaignId);
+  assert.equal(reloaded.state.diagnosticRequests.length,1);
+  assert.equal(reloaded.state.diagnosticRequests[0].targetId,reloaded.state.scene.id);
+  assert.equal(reloaded.state.domainEvents.some(row=>row.type==="CharacterAbilityActivated"),true);
+  assert.equal(reloaded.state.journal.some(row=>row.text.includes("Start by reproducing and isolating")),true);
+});

@@ -1,7 +1,8 @@
 # Stage 34 — Native AI Director Integration and Testing
 
-**Status:** NATIVE ENGINE IMPLEMENTED AND VERIFIED ON BRANCH — draft PR, not merged.
-**Verified commit:** a7da0865434aa117f14c297712ed546eeba3ad7d
+**Status:** MERGED INTO MAIN via PR #10 on 2026-12-03.
+**Verified commit:** d5fd195dde77a307026f91872adbce9189ab949d
+**Merge commit:** 509242dc9a255b963fabaf420774c8eecefbe3b1
 **Branch:** stage-34-ai-director-integration
 **Baseline:** Stage 33 merge commit 1642f7f93aaeb7f2ca48671fafa3344e6cd709a3
 
@@ -68,4 +69,4 @@ The browser exercised a real rules-engine failure for the Scout's Stealth attemp
 
 This is our own in-game decision and narration engine, not a newly trained general-purpose language model. It uses local campaign-aware classification, planning rules, and authored narrative structures. It does not require an external provider, API key, subscription, or network request. Future expansion can deepen NPC autonomous behavior, world simulation, and narrative generation while preserving the campaign rules engine as the mechanical authority.
 
-The report-only latest branch head must finish its automated workflow before merge review. PR #10 remains a draft and is not merged.
+PR #10 was merged into main at merge commit 509242dc9a255b963fabaf420774c8eecefbe3b1. The native Director is therefore included in the main branch. Stage 35 ability work is tracked separately in PR #11.
