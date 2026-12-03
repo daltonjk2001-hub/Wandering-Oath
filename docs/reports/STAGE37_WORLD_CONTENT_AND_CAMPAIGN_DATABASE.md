@@ -1,7 +1,7 @@
 # Stage 37 — World Content and Campaign Database
 
-**Status:** Implemented on dependent branch stage-37-world-content-database; final CI validation pending.  
-**Base:** Stage 36 PR #12 head c97f5c6e6114c353e17b137bc0b0a17cdc567b37. Stage 36 remains open and is not merged.
+**Status:** Complete — implementation, integrated verification, production build, and browser validation passed. Ready for review in [PR #13](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/13).  
+**Base:** Stage 36 was merged to `main` in [PR #12](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/12), merge commit `40acec01c273dfbbab76abc73ab123173b80b33f`. Stage 37 implementation commit: `56c9ce71d64b1eeadc8920ad314e375491ad02fc`.
 
 ## Objective
 
@@ -52,4 +52,13 @@ Existing NPC relationships, faction Standing, inventory, combat, travel, magic, 
 
 ## Verification
 
-Pending the Stage 37 branch workflow: integrated Node suite, independent 64-case Stage 20/21 regression, production build, Chromium end-to-end browser workflow including the content authoring/instantiation/claim/discovery paths and offline reopen, and zero uncaught browser runtime errors. Results will be written here against the exact validated commit.
+Verified against implementation commit `56c9ce71d64b1eeadc8920ad314e375491ad02fc` in both the push and pull-request workflows:
+
+- **289/289** integrated Node tests passed; 0 failures.
+- **64/64** independent Stage 21 executable regression cases passed.
+- Production build completed successfully.
+- **95/95** Chromium browser smoke assertions passed on Chrome 158.0.8127.107.
+- **0** uncaught browser runtime errors.
+- Browser checks include campaign pack selection, content-panel rendering, scene-location sync, NPC instantiation, world item availability and claiming, evidence-backed quest progress, unverified rumor discovery, source-backed world-event triggering, custom content authoring, offline precache, and saved-campaign reopen while offline.
+
+Push workflow: [run 47146020695](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47146020695). Pull-request workflow: [run 47146387819](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47146387819). Both completed successfully.
