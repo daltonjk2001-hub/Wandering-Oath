@@ -215,9 +215,14 @@ async function main() {
       document.querySelector('[name=campaignName]').value='Stage 23 Browser Verification';
       document.querySelector('[name=characterName]').value='Browser Scout';
       document.querySelector('[name=archetype]').value='scholarMage';
-      document.querySelector('[name=setting]').value='Lantern Quay Test Coast';
+      document.querySelector('[name=setting]').value='A fantasy cyberpunk detective mystery in a flooded orbital city';
       document.querySelector('#create-form').requestSubmit();
     `);
+    await devtools.waitFor(`!!document.querySelector('#confirm-campaign-generation')`, "Campaign Specification review");
+    assert(await devtools.evaluate(`document.querySelector('#campaign-spec-review')?.innerText.includes('Hybrid Fantasy + Science fiction + Mystery / horror')`), "Hybrid freeform concept is parsed into a reviewable Campaign Specification");
+    assert(await devtools.evaluate(`document.querySelector('#campaign-spec-review')?.innerText.includes('Generated foundation preview')`), "Player sees a non-spoiler generated-campaign overview before saving");
+    assert(await devtools.evaluate(`document.querySelector('#campaign-spec-review')?.innerText.includes('Hidden faction/NPC dossiers')`), "Review screen explicitly preserves hidden dossier boundaries");
+    await devtools.evaluate(`document.querySelector('#confirm-campaign-generation').click()`);
     await devtools.waitFor(`!!document.querySelector('#start-session')`, "new campaign view");
     assert(await devtools.evaluate(`document.body.innerText.includes('Browser Scout')`), "Campaign creation stores and renders the one player character");
     let records = await readCampaignRecords(devtools);
@@ -225,7 +230,11 @@ async function main() {
     const created = records[0];
     assert(created.state.party.length === 0 && created.state.activeCharacter.role === "player-character", "Solo campaign has one PC and does not put NPCs into a PC party");
     assert(created.state.activeCharacter.name === "Browser Scout", "Character identity survives initial IndexedDB write");
-    assert(created.state.world?.generatorVersion === "native-procedural-v1.0.0", "New campaign stores a native procedural world instead of requiring a content pack");
+    assert(created.state.world?.generatorVersion === "native-procedural-v1.1.0", "New campaign stores the versioned native procedural world instead of requiring a content pack");
+    assert(created.state.world?.schemaVersion === 2 && created.state.world?.generationManifest?.validationReport?.status === "passed", "New campaign stores a schema-validated generation manifest");
+    assert(created.state.campaignSpecification?.playerReviewed === true, "Campaign save records the player's approved Campaign Specification");
+    assert(created.state.world?.identity?.style === "hybrid", "Hybrid concept survives review and campaign creation");
+    assert(created.state.world?.rumorLeads?.length === 3 && created.state.world.rumorLeads.every(row=>row.visibility==="hidden"), "Campaign starts with structured hidden rumor leads");
     assert(created.state.world?.mainStory?.acts?.length === 3, "New campaign stores a generated three-act main story");
     assert(created.state.scene?.locationId === created.state.world?.currentLocationId, "Generated opening scene points to its generated starting location");
     assert(await devtools.evaluate(`!!document.querySelector("#world-discovery-form")`), "Generated-world discovery controls render in the campaign view");
@@ -240,6 +249,12 @@ async function main() {
     assert(generatedWorld.world.locations.filter(location => location.discovered).length === 2, "The discovered location is marked as known in saved world state");
     assert(generatedWorld.world.discoveries.some(item => item.type === "location"), "World discovery is written to campaign history");
     assert(await devtools.evaluate(`!!document.querySelector("[data-explore-world-location]")`), "Newly generated locations can be explored from the world panel");
+    await devtools.evaluate(`(() => { const form=document.querySelector("#world-discovery-form"); form.elements.type.value="rumor"; form.requestSubmit(); })()`);
+    await devtools.waitFor(`document.querySelectorAll(".world-discovery").length >= 2`, "structured rumor discovery");
+    const rumorState=(await readCampaignRecords(devtools))[0].state;
+    assert(rumorState.world.rumorLeads.some(row=>row.visibility==="discovered"&&row.status==="discovered"), "Rumor discovery changes only the selected lead to discovered");
+    assert(rumorState.world.generationManifest.discoveryRecords.some(row=>row.type==="rumor"), "Rumor discovery is recorded in the generation manifest");
+    assert(await devtools.evaluate(`document.body.innerText.includes('Rumor leads:')`), "Player sees only the newly discovered rumor lead");
     assert(await devtools.evaluate(`document.querySelector('#director-status')?.innerText === 'Local engine ready'`), "AI Director reports the native offline engine as ready");
     assert(await devtools.evaluate(`document.querySelector('.ai-panel')?.innerText.includes('NO EXTERNAL PROVIDER')`), "AI Director clearly discloses that it runs locally without an external provider");
 
