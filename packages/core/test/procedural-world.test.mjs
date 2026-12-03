@@ -102,7 +102,7 @@ test("saved commands persist locations, side quests, NPCs, treasure, and prepare
   assert.equal(encounter.discovery.encounter.status, "prepared");
   assert.equal(state.encounter, null);
   assert.equal(state.party.length, 0);
-  assert.equal(state.npcRoster.length, 2);
+  assert.equal(state.npcRoster.length, 3);
   assert.equal(state.npcRoster.filter(row => row.capable === true).length, 1);
   assert.equal(state.npcRoster.find(row => row.role === "Generated encounter threat")?.present, false);
   const accepted = command(state, "acceptWorldQuest", { questId: quest.discovery.quest.id });
