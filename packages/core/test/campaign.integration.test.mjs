@@ -694,5 +694,5 @@ test("Stage 35 ability activation commits its record and journal through the cam
   assert.equal(reloaded.state.diagnosticRequests.length,1);
   assert.equal(reloaded.state.diagnosticRequests[0].targetId,reloaded.state.scene.id);
   assert.equal(reloaded.state.domainEvents.some(row=>row.type==="CharacterAbilityActivated"),true);
-  assert.equal(reloaded.state.journal.some(row=>row.text.includes("A focused diagnostic question is recorded")),true);
+  assert.equal(reloaded.state.journal.some(row=>row.text.includes("Start by reproducing and isolating")),true);
 });
