@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createCampaignState } from "../src/campaign-state.mjs";
 import { generateProceduralWorld, generateProceduralDiscovery, PROCEDURAL_WORLD_VERSION } from "../src/procedural-world.mjs";
 import { dispatchRpgCommand } from "../src/command-service.mjs";
+import { createCampaignSpecification, validateCampaignSpecification, approveCampaignSpecification } from "../src/campaign-specification.mjs";
+import { validateGeneratedWorld, WORLD_SCHEMA_VERSION, GENERATION_MANIFEST_VERSION } from "../src/world-validation.mjs";
 
 function campaign(seed, overrides = {}) {
   return createCampaignState({
@@ -27,6 +29,7 @@ test("new campaigns receive a generated world, main story, and linked opening sc
   assert.deepEqual(state.factions, []);
   assert.equal(world.factions.every(faction => faction.discovered === false), true);
   assert.equal(world.generatorVersion, PROCEDURAL_WORLD_VERSION);
+  assert.equal(world.schemaVersion, WORLD_SCHEMA_VERSION);
   assert.ok(world.identity.name);
   assert.ok(world.identity.premise);
   assert.equal(world.locations.length, 6);
@@ -34,7 +37,15 @@ test("new campaigns receive a generated world, main story, and linked opening sc
   assert.equal(world.npcs.length, 5);
   assert.equal(world.mainStory.acts.length, 3);
   assert.equal(world.sideQuests.length, 3);
+  assert.equal(world.rumorLeads.length, 3);
+  assert.equal(world.rumorLeads.every(rumor => rumor.status === "hidden" && rumor.visibility === "hidden"), true);
   assert.equal(world.mainStory.status, "active");
+  assert.equal(state.campaignSpecification.playerReviewed, true);
+  assert.equal(state.generationManifest.manifestVersion, GENERATION_MANIFEST_VERSION);
+  assert.equal(state.generationManifest.validationReport.status, "passed");
+  assert.equal(state.generationManifest.promptHash, state.campaignSpecification.rawConceptHash);
+  assert.equal("rawConcept" in state.generationManifest, false);
+  assert.equal(validateGeneratedWorld(world, state.campaignSpecification).valid, true);
   assert.equal(world.currentLocationId, state.scene.locationId);
   assert.equal(state.scene.title, world.openingScene.title);
   assert.equal(state.scene.location, world.locations[0].name);
@@ -45,6 +56,71 @@ test("new campaigns receive a generated world, main story, and linked opening sc
   assert.equal(world.identity.premise.includes(world.factions[0].name), false);
   assert.equal(world.sideQuests.every(quest => quest.status === "undiscovered"), true);
   assert.equal(world.locations.filter(location => location.discovered).length, 1);
+  assert.equal(world.locations.every(location => location.connections.length > 0), true);
+  assert.equal(world.locations.every(location => location.connections.every(id => world.locations.find(other => other.id === id)?.connections.includes(location.id))), true);
+});
+
+test("hybrid freeform concepts become a reviewable multi-genre Campaign Specification", () => {
+  const draft = createCampaignSpecification({
+    rawConcept: "A fantasy cyberpunk detective mystery in a flooded orbital city",
+    tone: "somber", difficulty: "difficult", scale: "planetary",
+    technologyLevel: "advanced", magicLevel: "rare",
+    themes: "memory, political intrigue", contentBoundaries: "no graphic violence",
+  });
+  const validation = validateCampaignSpecification(draft);
+  assert.equal(validation.valid, true, validation.errors.join("; "));
+  assert.deepEqual(draft.genres, ["fantasy", "scienceFiction", "mystery"]);
+  assert.equal(draft.genreMode, "hybrid");
+  assert.equal(draft.rawConcept, "A fantasy cyberpunk detective mystery in a flooded orbital city");
+  assert.equal(draft.settings.technologyLevel, "advanced");
+  assert.equal(draft.playerReviewed, false);
+  const approved = approveCampaignSpecification(draft);
+  assert.equal(approved.playerReviewed, true);
+  const world = generateProceduralWorld({ seed: 818, specification: approved });
+  assert.equal(world.identity.style, "hybrid");
+  assert.deepEqual(world.identity.genres, draft.genres);
+  assert.equal(world.campaignSpecification.rawConcept, draft.rawConcept);
+});
+
+test("Campaign Specification detects a blocking no-magic / mandatory-spellcasting contradiction", () => {
+  const conflicting = createCampaignSpecification({
+    rawConcept: "A fantasy world where mandatory spellcasting is required to solve every crisis",
+    magicLevel: "none",
+    playerReviewed: true,
+  });
+  const validation = validateCampaignSpecification(conflicting);
+  assert.equal(validation.valid, false);
+  assert.equal(validation.errors.some(message => message.includes("magic")), true);
+  assert.throws(() => createCampaignState({
+    campaignId: "blocked-conflict", campaignName: "Blocked", characterName: "Test",
+    seed: 1919, campaignSpecification: conflicting,
+  }), /Campaign Specification validation failed/);
+});
+
+test("generated-world reference validator catches broken graph edges and missing dossier references", () => {
+  const state = campaign(5151);
+  const brokenGraph = structuredClone(state.world);
+  brokenGraph.locations[0].connections.push("missing-location");
+  assert.equal(validateGeneratedWorld(brokenGraph, state.campaignSpecification).valid, false);
+  const brokenQuest = structuredClone(state.world);
+  brokenQuest.sideQuests[0].giverNpcId = "missing-npc";
+  assert.equal(validateGeneratedWorld(brokenQuest, state.campaignSpecification).errors.some(message => message.includes("Side quest")), true);
+});
+
+test("generation manifest pins campaign seed, versions, inputs and stable initial record IDs without copying prompt text", () => {
+  const state = campaign(6161, { setting: "A frontier mystery with ancient machines" });
+  const manifest = state.world.generationManifest;
+  assert.equal(manifest.seed, state.world.seed);
+  assert.equal(manifest.generatorVersion, PROCEDURAL_WORLD_VERSION);
+  assert.equal(manifest.worldSchemaVersion, WORLD_SCHEMA_VERSION);
+  assert.equal(manifest.campaignSpecificationVersion, state.campaignSpecification.specificationVersion);
+  assert.equal(manifest.initialRecordIds.locations.length, 6);
+  assert.equal(manifest.initialRecordIds.factions.length, 3);
+  assert.equal(manifest.initialRecordIds.npcs.length, 5);
+  assert.equal(manifest.initialRecordIds.rumors.length, 3);
+  assert.equal(manifest.validationReport.status, "passed");
+  assert.equal(manifest.promptHash, state.campaignSpecification.rawConceptHash);
+  assert.equal(JSON.stringify(manifest).includes(state.campaignSpecification.rawConcept), false);
 });
 
 test("the same seed reproduces the same world and a new seed produces a different campaign", () => {
@@ -102,10 +178,12 @@ test("each supported discovery kind is deterministic, distinct, and bounded", ()
   const repeated = generateProceduralDiscovery({ world, sequence: 1, type: "location" });
   const quest = generateProceduralDiscovery({ world, sequence: 2, type: "sideQuest" });
   const npc = generateProceduralDiscovery({ world, sequence: 3, type: "npc" });
-  const treasure = generateProceduralDiscovery({ world, sequence: 4, type: "treasure" });
-  const encounter = generateProceduralDiscovery({ world, sequence: 5, type: "encounter" });
+  const rumor = generateProceduralDiscovery({ world, sequence: 4, type: "rumor" });
+  const treasure = generateProceduralDiscovery({ world, sequence: 5, type: "treasure" });
+  const encounter = generateProceduralDiscovery({ world, sequence: 6, type: "encounter" });
   assert.deepEqual(first, repeated);
-  assert.equal(new Set([first.id, quest.id, npc.id, treasure.id, encounter.id]).size, 5);
+  assert.equal(new Set([first.id, quest.id, npc.id, rumor.id, treasure.id, encounter.id]).size, 6);
+  assert.equal(rumor.rumor.visibility, "discovered");
   assert.equal(quest.quest.status, "discovered");
   assert.equal(npc.npc.discovered, true);
   assert.equal(treasure.cache.status, "available");
@@ -121,8 +199,12 @@ test("saved commands persist locations, side quests, NPCs, treasure, and prepare
   const npc = command(state, "generateWorldDiscovery", { type: "npc" });
   const treasure = command(state, "generateWorldDiscovery", { type: "treasure" });
   const faction = command(state, "generateWorldDiscovery", { type: "faction" });
+  const rumor = command(state, "generateWorldDiscovery", { type: "rumor" });
   const encounter = command(state, "generateWorldDiscovery", { type: "encounter" });
-  for (const result of [location, quest, npc, treasure, faction, encounter]) assert.equal(result.allowed, true, result.message);
+  for (const result of [location, quest, npc, treasure, faction, rumor, encounter]) assert.equal(result.allowed, true, result.message);
+  assert.equal(state.world.rumorLeads.find(row => row.id === rumor.discovery.id).visibility, "discovered");
+  assert.equal(rumor.discovery.rumor.sourceDisclosure, "Unidentified source");
+  assert.equal(state.world.generationManifest.discoveryRecords.some(row => row.id === rumor.discovery.id && row.type === "rumor"), true);
   assert.equal(state.world.locations.some(row => row.id === location.discovery.location.id), true);
   assert.equal(state.world.sideQuests.some(row => row.id === quest.discovery.quest.id), true);
   assert.equal(state.npcRoster.some(row => row.id === npc.discovery.npc.id), true);
