@@ -417,7 +417,7 @@ test("Serious injury downgrades one relevant Skill die, while unrelated actions 
   });
   assert.equal(melee.allowed,true);
   assert.equal(melee.check.injuryModifier,"one-skill-die-downgraded");
-  assert.deepEqual(melee.check.dice,[8,8,6]);
+  assert.deepEqual(melee.check.dice,[8,10,6],"the matching Swordplay Specialization upgrades one Skill Die after the injury downgrade");
   const unrelated=await service.dispatch(campaignId,"submitPlayerAction",{
     action:"I inspect the nearby inscription.",stakes:"I may misread the warning.",check:{attribute:"Intellect",skill:"Investigation",difficulty:"easy"},
   });
@@ -719,7 +719,7 @@ test("Stage 36 Specialization upgrades and Skill Technique declarations resolve 
   assert.equal(roll.details.specialization.id,"swordplay");
   assert.equal(roll.details.skillTechnique.name,"Exploit Opening");
   assert.equal(roll.details.skillTechnique.adjudicationRequired,true);
-  assert.ok(roll.details.dice.some(die=>die.sides===10));
+  assert.ok(roll.details.dice.includes(10));
   assert.ok(loaded.state.domainEvents.some(event=>event.type==="SkillTechniqueUsed"));
   assert.ok(loaded.state.capabilityState);
   const reloaded=await buildService().load(campaignId);

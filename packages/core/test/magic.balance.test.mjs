@@ -43,7 +43,7 @@ async function newCampaign(archetype,seed,rank=6,{injuries=[]}={}) {
   for(let next=initialRank+1;next<=rank;next++) {
     const advanced=await service.dispatch(campaignId,"advanceSkill",{
       skill:"Spellcasting",
-      techniqueChoice:next===4?"Precise Incantation":next===6?"Mastered Focus":undefined,
+      techniqueChoice:next===4?"Controlled Shaping":next===6?"Sustained Working":undefined,
     });
     assert.equal(advanced.code,"skill-advanced",archetype+" Spellcasting rank "+next+": "+advanced.message);
   }

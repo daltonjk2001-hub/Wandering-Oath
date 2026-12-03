@@ -63,7 +63,7 @@ async function newCanonicalBuildCampaign(archetype,options={}) {
   const current=state.activeCharacter.skills.Spellcasting;
   const required=options.requiredRank??1;
   for(let next=current+1;next<=required;next++) {
-    const advanced=await service.dispatch(campaignId,"advanceSkill",{skill:"Spellcasting",techniqueChoice:next===4?"Precise Incantation":next===6?"Mastered Focus":undefined});
+    const advanced=await service.dispatch(campaignId,"advanceSkill",{skill:"Spellcasting",techniqueChoice:next===4?"Controlled Shaping":next===6?"Sustained Working":undefined});
     assert.equal(advanced.code,"skill-advanced",advanced.message);
   }
   return {campaignId,service,pcId:state.activeCharacter.id,initialSpellcasting:current};
@@ -795,7 +795,7 @@ test("All 55 spells can be acquired through the finalized AP, rank, tradition, a
   const {campaignId,service}=await newMagicCampaign({ap:400,spellcasting:0,strictMagic:true});
   assert.equal((await service.dispatch(campaignId,"setMagicSettingProfile",{profileId:"open"})).allowed,true);
   for(let next=1;next<=6;next++) {
-    const result=await service.dispatch(campaignId,"advanceSkill",{skill:"Spellcasting",techniqueChoice:next===4?"Precise Incantation":next===6?"Mastered Focus":undefined});
+    const result=await service.dispatch(campaignId,"advanceSkill",{skill:"Spellcasting",techniqueChoice:next===4?"Controlled Shaping":next===6?"Sustained Working":undefined});
     assert.equal(result.code,"skill-advanced",result.message);
   }
   for(const tradition of MAGIC_TRADITIONS) {

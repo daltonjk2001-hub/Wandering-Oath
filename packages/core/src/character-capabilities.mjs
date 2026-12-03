@@ -1139,6 +1139,7 @@ export function characterCapabilitySummary(character = {}) {
     skillTechniques:profile.skillTechniques,
     specializations:profile.specializations,
     purchasedAbilities:profile.purchasedAbilities,
+    capabilities:profile.capabilities,
     total:profile.capabilities.length,
   };
 }
