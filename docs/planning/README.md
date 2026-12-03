@@ -10,7 +10,7 @@ The intended canonical repository path for the original PDF is:
 
 `docs/planning/WANDERING_OATH_MASTER_PLAN_v3.0.pdf`
 
-**Import status:** The documentation structure and README reference are in place, but the PDF binary itself is not yet committed. The original uploaded PDF is 76 pages and 1,463,722 bytes; it must be added at the path above before the plan link can be published as a working download.
+**PDF status:** The original 76-page Version 3.0 source was revised for the Stage 37 closeout on December 3, 2026. The revised 76-page PDF is supplied with the current project handoff. The PDF binary has not yet been committed at the canonical repository path above, so this planning index does not present a broken in-repository PDF link. Until the binary is committed, use this repository index, the [Stage 37 status update](STAGE37_STATUS_UPDATE.md), the Stage 37 report, and source on `main` as the repository-accessible record.
 
 ## How to read project authority
 
