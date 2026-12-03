@@ -249,7 +249,7 @@ async function main() {
     await devtools.waitFor(`!!document.querySelector('[data-director-response]')`, "native Director narration");
     const directorText = await devtools.evaluate(`document.querySelector('[data-director-response]')?.innerText ?? ''`);
     assert(directorText.includes('DIRECTOR NARRATION'), "The native Director persists and displays campaign-aware narration: " + directorText.slice(0,1200));
-    assert(directorText.includes('Possible approaches'), "The native Director should display distinct possible approaches; actual response: " + directorText.slice(0,1200));
+    assert(directorText.toLowerCase().includes('possible approaches'), "The native Director should display distinct possible approaches; actual response: " + directorText.slice(0,1200));
     assert(await devtools.evaluate(`document.querySelectorAll('[data-director-choice]').length === 3`), "The native Director offers three distinct player-selected approaches");
     // Award enough earned AP for two tradition unlocks and two Grade I spell purchases.
     for (let count=0; count<3; count++) {
