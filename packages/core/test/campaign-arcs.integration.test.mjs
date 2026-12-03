@@ -572,6 +572,6 @@ test("Stage 33 magic-under-fire campaign crosses spellcasting, combat, injury tr
   assert.ok(saved.state.domainEvents.some(row => row.type === "InjuryTreatmentAttempted"));
   assert.ok(saved.state.domainEvents.some(row => row.type === "RestCompleted"));
   assert.ok(saved.state.domainEvents.some(row => row.type === "MedicineRecoveryApplied"));
-  assert.equal(saved.party.length, 0);
-  assert.equal(saved.eventSequence, saved.state.domainEvents.at(-1).sequence);
+  assert.equal(saved.state.party.length, 0);
+  assert.equal(saved.state.eventSequence, saved.state.domainEvents.at(-1).sequence);
 });
