@@ -9,7 +9,7 @@ This replaces the pack-oriented Stage 37 proposal. The implementation branch is 
 - Added `packages/core/src/procedural-world.mjs`, an offline, deterministic generator seeded from the campaign seed and player-provided world concept.
 - New campaigns receive a generated world identity and region, six locations, three factions, five NPC dossiers, a central crisis, a three-act main storyline, three hidden side-quest leads, and a generated opening scene.
 - World concept profiles currently cover fantasy, science fiction, post-apocalyptic, modern, and mystery prompts.
-- Generated factions are instantiated in the existing social system at neutral standing, with generated identities, goals, methods, constraints, and vulnerabilities.
+- Three generated faction dossiers are saved with the world but remain undiscovered at campaign start. A player faction-discovery action instantiates them in the existing social system at neutral standing, with generated identities, goals, methods, constraints, and vulnerabilities. Further factions can be generated once the initial three are encountered.
 - The initial campaign scene and chapter title are derived from the generated world and first story act; the fixed Lantern Quay opening is removed from new campaign creation.
 - During active play, a saved command reveals the campaign's hidden initial map sites and side-quest leads first, then generates further locations and side quests after those leads are exhausted. It can also generate NPC, treasure-cache, and encounter discoveries using a persistent sequence.
 - Generated NPCs become campaign NPCs only when discovered. They receive a social relationship record, begin neutral, and are not automatically willing, combat-capable, or added to the player party.
@@ -18,7 +18,7 @@ This replaces the pack-oriented Stage 37 proposal. The implementation branch is 
 - Generated treasure caches transfer into inventory only when the player claims them at the recorded location. The existing resource/inventory system remains authoritative and duplicate collection is rejected.
 - Generated encounters create a dormant opposing combatant and remain prepared until the player starts them at the recorded location. The normal combat engine runs the encounter; ending it marks the generated record resolved.
 - Scene transitions and completed travel synchronize the active location when it matches a generated location.
-- The native Director receives current generated-world atmosphere, discovered locations, active side quests, recent discoveries, and the current main-story objective. The player-facing panel does not reveal hidden map locations or unaccepted side-quest details.
+- The native Director receives current generated-world atmosphere, discovered locations and factions, active side quests, recent discoveries, and the current main-story objective. Undiscovered faction and location information is kept out of the Director's player-visible context. The player-facing panel does not reveal hidden map locations or unaccepted side-quest details.
 - Added browser controls for world discovery, exploring generated locations, quest acceptance/objective completion, treasure collection, and main-story act/ending confirmation.
 - The service worker precaches the new generator for offline use.
 
