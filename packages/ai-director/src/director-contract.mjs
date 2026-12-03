@@ -35,6 +35,19 @@ export function createDirectorContext(state) {
         name: pickText(source.identity.name, 120),
         premise: pickText(source.identity.premise, 600),
         style: pickText(source.identity.style, 40),
+        campaignSettings: (() => {
+          const settings = source.campaignSpecification?.settings ?? {};
+          return {
+            genres: Array.isArray(source.campaignSpecification?.genres) ? source.campaignSpecification.genres.slice(0, 5) : [],
+            tone: pickText(settings.tone, 30),
+            difficulty: pickText(settings.difficulty, 30),
+            scale: pickText(settings.scale, 30),
+            technologyLevel: pickText(settings.technologyLevel, 30),
+            magicLevel: pickText(settings.magicLevel, 30),
+            themes: shortList(settings.themes, item => pickText(item, 100), 8),
+            contentBoundaries: shortList(settings.contentBoundaries, item => pickText(item, 100), 8),
+          };
+        })(),
         currentLocation: current ? {
           name: pickText(current.name, 120),
           summary: pickText(current.summary, 320),
@@ -45,7 +58,6 @@ export function createDirectorContext(state) {
         }), 8),
         mainStory: {
           title: pickText(main.title, 140),
-          premise: pickText(main.premise, 500),
           status: pickText(main.status, 30),
           currentActTitle: pickText(act?.title, 140),
           currentObjective: pickText(act?.objective, 400),
@@ -53,6 +65,10 @@ export function createDirectorContext(state) {
         activeSideQuests: shortList((source.sideQuests ?? []).filter(row => row.status === "active"), row => ({
           title: pickText(row.title, 140), summary: pickText(row.summary, 240), status: "active",
         }), 5),
+        knownRumors: shortList((source.rumorLeads ?? []).filter(row => row.status === "discovered" && row.visibility === "discovered"), row => ({
+          title: pickText(row.title, 140), clue: pickText(row.clue, 360),
+          sourceDisclosure: pickText(row.sourceDisclosure, 120), reliability: pickText(row.reliability, 30),
+        }), 8),
         recentDiscoveries: shortList(source.discoveries, row => ({
           type: pickText(row.type, 30), title: pickText(row.title, 140), summary: pickText(row.summary, 240),
         }), 5),
