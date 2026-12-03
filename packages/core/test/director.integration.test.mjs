@@ -119,7 +119,7 @@ test("AI narration rejects stale scene, stale event sequence, invalid traits, an
     basedOnEventSequence: loaded.state.eventSequence,
     narration: "A muted scrape echoes below.",
   };
-  await service.dispatch(campaignId, "addJournalNote", { text: "The player adds a new fact while the model is thinking." });
+  await service.dispatch(campaignId, "addJournalNote", { text: "The player adds a new fact while the Director is evaluating." });
   loaded = await service.load(campaignId);
   const stale = await service.dispatch(campaignId, "recordDirectorNarration", payload, loaded.revision);
   assert.equal(stale.allowed, false);
