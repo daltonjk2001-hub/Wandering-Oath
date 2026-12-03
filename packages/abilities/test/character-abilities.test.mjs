@@ -245,7 +245,9 @@ test("Diagnostic Mind records a focused question tied to an actual examined targ
     question:"Which observed component should be inspected first?",
   });
   assert.equal(result.allowed,true);
-  assert.equal(result.diagnostic.answerStatus,"awaiting-evidence-bounded-adjudication");
+  assert.equal(result.diagnostic.answerStatus,"answered-from-recorded-evidence");
+  assert.match(result.diagnostic.nextStep,/handle catches halfway through its travel/);
+  assert.equal(result.diagnostic.hiddenFactsRevealed,false);
   const repeated = activate(state,"diagnosticMind",{
     targetType:"item",targetId:"pump",evidence:["The handle catches halfway through its travel."],
     question:"Which observed component should be inspected first?",
