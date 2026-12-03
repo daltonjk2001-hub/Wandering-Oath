@@ -1,6 +1,6 @@
 # Stage 36 — Skill Techniques, Specializations, and Character Capability Integration
 
-**Status:** Implementation staged on stage-36-character-capability-integration; full verification pending.  
+**Status:** Implementation verified on stage-36-character-capability-integration; ready for review. GitHub Actions run 47135343741 passed at code commit 870970ad0a655150c6ad9a7619c4818a679647f5.  
 **Base:** Stage 35 merge commit 152d4e575acdf2bb966d5cca4163972774a5fa37.
 
 ## Objective
@@ -26,4 +26,12 @@ No existing AP price, Skill Dice rank, Stage 20 solo alternative, starting build
 
 ## Verification
 
-Pending local and GitHub Actions validation. Results will be recorded here after the branch has passed the full Node suite, independent Stage 20/21 regression, production build, and real-browser smoke test.
+GitHub Actions run [47135343741](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47135343741) completed successfully on commit 870970ad0a655150c6ad9a7619c4818a679647f5:
+
+- 272/272 integrated Node tests passed.
+- 64/64 independent Stage 20/21 executable regression cases passed.
+- Production build passed.
+- 82/82 Chromium browser smoke assertions passed.
+- Zero uncaught browser runtime errors.
+
+The CI workflow is the authoritative test environment for this implementation. The browser suite also confirmed PWA loading, offline native Director readiness, campaign creation, and the solo one-PC model.
