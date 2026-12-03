@@ -1,6 +1,8 @@
 import { normalizeSeed } from "./dice.mjs";
+import { createCampaignSpecification, validateCampaignSpecification } from "./campaign-specification.mjs";
+import { WORLD_SCHEMA_VERSION, validateGeneratedWorld, createGenerationManifest } from "./world-validation.mjs";
 
-export const PROCEDURAL_WORLD_VERSION = "native-procedural-v1.0.0";
+export const PROCEDURAL_WORLD_VERSION = "native-procedural-v1.1.0";
 
 const STYLES = Object.freeze({
   fantasy: {
@@ -89,14 +91,25 @@ function randomFor(seed) {
 function choose(random, list) { return list[random() % list.length]; }
 function stableId(prefix, seed, index) { return prefix + "-" + hash(String(seed) + "|" + String(index)).toString(36); }
 function cleanPrompt(value) {
-  return typeof value === "string" && value.trim() ? value.trim().replace(/\s+/g, " ").slice(0, 100) : "High fantasy adventure";
+  return typeof value === "string" && value.trim() ? value.trim().replace(/\s+/g, " ").slice(0, 800) : "High fantasy adventure";
 }
-function inferStyle(prompt) {
-  if (/\b(space|sci[\s-]?fi|science fiction|starship|orbital|cyberpunk|future|interstellar)\b/i.test(prompt)) return "scienceFiction";
-  if (/\b(post[\s-]?apocalyptic|wasteland|after the fall|ruined world|survival wasteland)\b/i.test(prompt)) return "postApocalyptic";
-  if (/\b(mystery|detective|noir|whodunit|investigation)\b/i.test(prompt)) return "mystery";
-  if (/\b(modern|contemporary|urban fantasy|present day|near future city)\b/i.test(prompt)) return "modern";
-  return "fantasy";
+const GENRE_STYLE = Object.freeze({
+  fantasy: "fantasy", scienceFiction: "scienceFiction", postApocalyptic: "postApocalyptic", modern: "modern", mystery: "mystery"
+});
+function styleForSpecification(specification) {
+  const keys = [...new Set((specification?.genres ?? ["fantasy"]).map(id => GENRE_STYLE[id]).filter(Boolean))];
+  const selected = keys.length ? keys.map(key => STYLES[key]) : [STYLES.fantasy];
+  const merge = key => [...new Set(selected.flatMap(profile => profile[key] ?? []))];
+  return {
+    regions: merge("regions"), places: merge("places"), sites: merge("sites"), signs: merge("signs"),
+    powers: merge("powers"), crises: merge("crises"), threats: merge("threats"), materials: merge("materials")
+  };
+}
+function styleIdForSpecification(specification) {
+  return (specification?.genres?.length ?? 0) > 1 ? "hybrid" : GENRE_STYLE[specification?.genres?.[0]] ?? "fantasy";
+}
+function sourceMetadata(seed, kind, index) {
+  return { sourceType: "procedural", generatorVersion: PROCEDURAL_WORLD_VERSION, seed, templateId: "native-" + kind + "-v1", recordIndex: index };
 }
 function uniqueName(random, used, create) {
   let value = create();
@@ -141,6 +154,7 @@ function makeNpc(random, seed, index, locationId, used) {
       source: "first-hand observation or a source the NPC trusts",
       visibility: "private"
     }],
+    provenance: sourceMetadata(seed, "npc", index),
     discovered: false
   };
 }
@@ -153,14 +167,43 @@ function makeQuest(random, seed, index, npcs, locations, status) {
     summary: giver.name + " has a reason to ask for help, but the full situation is not yet clear.",
     giverNpcId: giver.id, giverName: giver.name, locationId: location.id,
     discoveryClue: choose(random, ["a repeated mark on local notices", "a guarded conversation in a public place", "an item found where it does not belong", "a request passed through a trusted intermediary"]),
+    origin: { sourceType: "npc", sourceId: giver.id, locationId: location.id },
     objectives: [
-      { id: stableId("quest-objective", seed, index * 10 + 1), description: choose(random, QUEST_TASKS), status: "active" },
-      { id: stableId("quest-objective", seed, index * 10 + 2), description: choose(random, ["Return with evidence and decide who should receive it", "Resolve the immediate danger without creating a new obligation", "Choose what to do with the recovered item or information"]), status: "locked" }
+      { id: stableId("quest-objective", seed, index * 10 + 1), description: choose(random, QUEST_TASKS), evidenceTypes: ["WorldDiscoveryGenerated", "NpcRelationshipEventRecorded", "MixedDiceCheckResolved"], status: "active" },
+      { id: stableId("quest-objective", seed, index * 10 + 2), description: choose(random, ["Return with evidence and decide who should receive it", "Resolve the immediate danger without creating a new obligation", "Choose what to do with the recovered item or information"]), evidenceTypes: ["WorldDiscoveryGenerated", "TravelLegCompleted", "WorldTreasureClaimed", "MixedDiceCheckResolved"], status: "locked" }
     ],
     rewardIntent: { advancementPoints: 1, description: "A meaningful reward appropriate to the risk, offered only after the work is completed." },
+    provenance: sourceMetadata(seed, "quest", index),
     status
   };
 }
+function makeRumorLead(random, seed, index, npcs, factions, locations) {
+  const sourceNpc = choose(random, npcs);
+  const location = choose(random, locations);
+  const rumorTemplates = [
+    ["A light beneath the old route", "Someone saw a steady light moving below ground where no tunnel is recorded."],
+    ["The missing names", "Several unrelated records omit the same people, but no one agrees who removed them."],
+    ["A route that changes", "Travelers describe a path that appears only under particular conditions."],
+    ["The warning nobody signed", "A warning has been copied and circulated, but every version has a different author."],
+    ["A second account", "A witness is said to hold an account that contradicts the accepted public story."]
+  ];
+  const template = choose(random, rumorTemplates);
+  return {
+    id: stableId("rumor", seed, index),
+    title: template[0],
+    clue: template[1],
+    summary: "An unverified lead points toward " + location.name + ".",
+    sourceType: "npc",
+    sourceId: sourceNpc.id,
+    sourceProvenance: "A local account attributed to a source not yet identified to the player.",
+    locationId: location.id,
+    reliability: "unverified",
+    visibility: "hidden",
+    status: "hidden",
+    provenance: sourceMetadata(seed, "rumor", index)
+  };
+}
+
 function openingFor(random, archetype, location, style, mainStory) {
   const hooks = {
     scout: "Fresh tracks cross a route that should be impassable.",
@@ -181,12 +224,15 @@ function openingFor(random, archetype, location, style, mainStory) {
 }
 
 /** Seeded, offline campaign generation. No pack registry or remote provider is consulted. */
-export function generateProceduralWorld({ seed, campaignName = "", characterName = "", archetype = "scout", setting = "High fantasy adventure" } = {}) {
+export function generateProceduralWorld({ seed, campaignName = "", characterName = "", archetype = "scout", setting = "High fantasy adventure", specification = null } = {}) {
   const worldSeed = normalizeSeed(seed);
   const random = randomFor(worldSeed);
-  const settingPrompt = cleanPrompt(setting);
-  const styleId = inferStyle(settingPrompt);
-  const style = STYLES[styleId];
+  const campaignSpecification = specification ?? createCampaignSpecification({ rawConcept: setting, playerReviewed: true });
+  const specificationValidation = validateCampaignSpecification(campaignSpecification);
+  if (!specificationValidation.valid) throw new TypeError("Campaign Specification is invalid: " + specificationValidation.errors.join(" "));
+  const settingPrompt = cleanPrompt(campaignSpecification.rawConcept);
+  const styleId = styleIdForSpecification(campaignSpecification);
+  const style = styleForSpecification(campaignSpecification);
   const worldName = makeWorldName(random);
   const regionName = choose(random, style.regions) + " of " + choose(random, FIRST) + choose(random, LAST);
   const usedLocations = new Set();
@@ -198,6 +244,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     { kind: "Wild region", discovered: false, rumored: false },
     { kind: "Deep site", discovered: false, rumored: false }
   ];
+  const locationConnections = [[1, 2], [0, 3], [0, 3], [1, 2, 4], [3, 5], [4]];
   const locations = templates.map((template, index) => ({
     id: stableId("location", worldSeed, index),
     name: makeLocationName(random, style, usedLocations),
@@ -206,6 +253,8 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     atmosphere: choose(random, ["The place feels watched, though no observer is obvious.", "Old repairs and newer damage tell different stories.", "People keep their routines but avoid one subject.", "The landscape is quiet around one particular landmark.", "Fresh traces appear where no one admits to traveling."]),
     landmark: choose(random, style.places) + " " + choose(random, ["Gate", "Steps", "Works", "Marker", "Hall", "Spur"]),
     region: regionName,
+    connections: locationConnections[index].map(otherIndex => stableId("location", worldSeed, otherIndex)),
+    provenance: sourceMetadata(worldSeed, "location", index),
     discovered: template.discovered,
     rumored: template.rumored,
     status: template.discovered ? "discovered" : template.rumored ? "rumored" : "hidden"
@@ -215,7 +264,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     makeFaction(random, worldSeed, 0, "opposition", factionNames),
     makeFaction(random, worldSeed, 1, "independent", factionNames),
     makeFaction(random, worldSeed, 2, "potential ally", factionNames)
-  ].map(faction => ({ ...faction, discovered: false }));
+  ].map((faction, index) => ({ ...faction, provenance: sourceMetadata(worldSeed, "faction", index), discovered: false }));
   const usedPeople = new Set();
   const npcs = Array.from({ length: 5 }, (_, index) => makeNpc(random, worldSeed, index, locations[index % locations.length].id, usedPeople));
   const sign = choose(random, style.signs);
@@ -241,8 +290,9 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     completedObjectiveIds: []
   };
   const sideQuests = Array.from({ length: 3 }, (_, index) => makeQuest(random, worldSeed, index + 1, npcs, locations, "undiscovered"));
+  const rumorLeads = Array.from({ length: 3 }, (_, index) => makeRumorLead(random, worldSeed, index + 1, npcs, factions, locations));
   const world = {
-    schemaVersion: 1,
+    schemaVersion: WORLD_SCHEMA_VERSION,
     generatorVersion: PROCEDURAL_WORLD_VERSION,
     seed: worldSeed,
     discoverySequence: 0,
@@ -252,8 +302,9 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
       regionName,
       settingPrompt,
       style: styleId,
-      tone: /\b(dark|grim|horror|noir)\b/i.test(settingPrompt) ? "somber" : /\b(hope|bright|cozy|optimistic)\b/i.test(settingPrompt) ? "hopeful" : "adventurous",
-      premise: "A new " + styleId.replace(/([A-Z])/g, " $1").toLowerCase() + " story is unfolding across " + regionName + ". A recurring sign has appeared, and its meaning is not yet understood."
+      genres: [...campaignSpecification.genres],
+      tone: campaignSpecification.settings.tone,
+      premise: "A " + styleId + " story shaped by the player's premise unfolds across " + regionName + ". " + settingPrompt.slice(0, 220) + "."
     },
     worldFacts: ["Regional borders and routes were not always arranged this way.", "At least one public account of the crisis is incomplete.", "The opposing group has a practical objective and is not acting at random."],
     locations,
@@ -261,6 +312,8 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     npcs,
     mainStory,
     sideQuests,
+    rumorLeads,
+    campaignSpecification: structuredClone(campaignSpecification),
     treasureCaches: [],
     encounters: [],
     discoveries: [],
@@ -272,12 +325,16 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
       contentPackRequired: false,
       campaignName: String(campaignName).slice(0, 80),
       characterName: String(characterName).slice(0, 60),
-      archetype
+      archetype,
+      campaignSpecificationVersion: campaignSpecification.specificationVersion
     }
   };
   world.openingScene = openingFor(random, archetype, locations[0], style, mainStory);
-  // Keep the world premise anchored to one recurring sign and crisis.
   world.mainStory.centralPower = power;
+  const validationReport = validateGeneratedWorld(world, campaignSpecification);
+  if (!validationReport.valid) throw new TypeError("Generated campaign failed validation: " + validationReport.errors.join(" "));
+  world.generationManifest = createGenerationManifest(world, campaignSpecification, validationReport);
+  world.generationManifest.discoveryRecords = [];
   return world;
 }
 
@@ -286,12 +343,12 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
   if (!world || world.generatorVersion !== PROCEDURAL_WORLD_VERSION || !Number.isInteger(world.seed)) {
     throw new TypeError("A world created by the supported procedural generator is required.");
   }
-  if (!["location", "sideQuest", "npc", "faction", "treasure", "encounter"].includes(type)) {
+  if (!["location", "sideQuest", "npc", "faction", "rumor", "treasure", "encounter"].includes(type)) {
     throw new RangeError("Unsupported discovery type.");
   }
   if (!Number.isInteger(sequence) || sequence < 1 || sequence > 10000) throw new RangeError("Discovery sequence is invalid.");
   const random = randomFor(normalizeSeed(world.seed ^ Math.imul(sequence, 0x9e3779b1)));
-  const style = STYLES[world.identity.style] || STYLES.fantasy;
+  const style = styleForSpecification(world.campaignSpecification) || STYLES.fantasy;
   const anchor = (world.locations || []).find(row => row.id === anchorLocationId) ||
     (world.locations || []).find(row => row.id === world.currentLocationId) || (world.locations || [])[0];
   const locationId = anchor ? anchor.id : null;
@@ -314,6 +371,8 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       atmosphere: choose(random, ["A low rhythm can be heard from a distance.", "Fresh traces suggest someone reached the site recently.", "The safest approach is not obvious.", "A local landmark appears to have been altered deliberately."]),
       landmark: choose(random, style.places) + " " + choose(random, ["Gate", "Steps", "Works", "Marker", "Hall"]),
       region: world.identity.regionName, discovered: true, rumored: false, status: "discovered",
+      connections: locationId ? [locationId] : [],
+      provenance: sourceMetadata(world.seed, "location", 10000 + sequence),
       discoveredFromLocationId: locationId
     };
     return { id, type, title: name, summary: location.summary, locationId, status: "discovered", location };
@@ -343,6 +402,33 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     quest.discoveredAtLocationId = locationId;
     quest.summary = quest.giverName + " has a specific request connected to events near " + (anchor?.name || "the current area") + ".";
     return { id, type, title: quest.title, summary: quest.summary, locationId, status: "discovered", quest };
+  }
+  if (type === "rumor") {
+    const hidden = (world.rumorLeads ?? []).filter(row => row.status === "hidden" && row.visibility === "hidden");
+    let rumor;
+    if (hidden.length) {
+      rumor = structuredClone(hidden[0]);
+      rumor.status = "discovered";
+      rumor.visibility = "discovered";
+      rumor.discoveredAtLocationId = locationId;
+    } else {
+      const knownNpc = (world.npcs ?? []).find(row => row.discovered === true);
+      const knownFaction = (world.factions ?? []).find(row => row.discovered === true);
+      const sourceType = knownNpc ? "npc" : knownFaction ? "faction" : "location";
+      const sourceId = knownNpc?.id ?? knownFaction?.id ?? locationId;
+      rumor = {
+        id, title: choose(random, ["A second-hand warning", "A pattern in the notices", "The route nobody claims", "An unsigned account"]),
+        clue: choose(random, ["A witness describes a detail omitted from the public account.", "The same mark has appeared in places with no known connection.", "A traveler heard the warning from someone who refused to give a name.", "A local record points toward an event that has not yet occurred."]),
+        summary: "A newly surfaced, unverified lead points toward " + (anchor?.name || "the current area") + ".",
+        sourceType, sourceId, sourceProvenance: "The source is recorded but its reliability remains unverified.",
+        locationId, reliability: "unverified", visibility: "discovered", status: "discovered",
+        discoveredAtLocationId: locationId, provenance: sourceMetadata(world.seed, "rumor", 20000 + sequence)
+      };
+    }
+    const sourceNpc = (world.npcs ?? []).find(row => row.id === rumor.sourceId);
+    const sourceFaction = (world.factions ?? []).find(row => row.id === rumor.sourceId);
+    rumor.sourceDisclosure = sourceNpc?.discovered ? sourceNpc.name : sourceFaction?.discovered ? sourceFaction.name : "Unidentified source";
+    return { id: rumor.id, type, title: rumor.title, summary: rumor.clue, locationId: rumor.locationId, status: "discovered", rumor };
   }
   if (type === "npc") {
     const undiscovered = (world.npcs || []).filter(row => row.discovered !== true);
