@@ -1,0 +1,187 @@
+export const WORLD_SCHEMA_VERSION = 2;
+export const GENERATION_MANIFEST_VERSION = "generation-manifest-v1.0.0";
+
+const WORLD_ENTITY_STATUSES = new Set(["hidden", "rumored", "discovered", "offered", "active", "completed", "failed", "abandoned", "prepared", "resolved", "available", "claimed", "locked"]);
+const KNOWLEDGE_VISIBILITY = new Set(["public", "private", "secret"]);
+const EVIDENCE_TYPES = new Set([
+  "MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed",
+  "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded",
+  "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded",
+  "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved", "WorldSideQuestCompleted"
+]);
+
+function hashText(value) {
+  let h = 2166136261;
+  for (const ch of String(value ?? "")) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+function nonEmpty(value) { return typeof value === "string" && value.trim().length > 0; }
+function hasStatus(value) { return WORLD_ENTITY_STATUSES.has(value); }
+
+export function validateGeneratedWorld(world, specification) {
+  const errors = [];
+  const checks = [];
+  const check = (name, passed, message) => {
+    checks.push({ name, passed: Boolean(passed) });
+    if (!passed) errors.push(message || name + " validation failed.");
+  };
+  check("world-schema", world?.schemaVersion === WORLD_SCHEMA_VERSION, "Unsupported generated world schema version.");
+  check("generator-version", nonEmpty(world?.generatorVersion), "Generated world is missing a generator version.");
+  check("seed", Number.isInteger(world?.seed) && world.seed !== 0, "Generated world seed is invalid.");
+  check("identity", nonEmpty(world?.identity?.id) && nonEmpty(world?.identity?.name) && nonEmpty(world?.identity?.regionName), "World identity is incomplete.");
+  check("campaign-specification", specification?.schemaVersion === 1 && specification?.specificationVersion, "Campaign Specification is missing or unsupported.");
+  check("manifest-settings", ["tone", "difficulty", "scale", "technologyLevel", "magicLevel"].every(key => nonEmpty(specification?.settings?.[key])), "Campaign Specification settings are incomplete.");
+  check("difficulty-bounds", ["easy", "moderate", "difficult", "extreme"].includes(specification?.settings?.difficulty), "Generated difficulty is outside the supported bounds.");
+
+  const collections = [
+    ["world", [world?.identity]],
+    ["location", world?.locations],
+    ["faction", world?.factions],
+    ["npc", world?.npcs],
+    ["quest", world?.sideQuests],
+    ["rumor", world?.rumorLeads],
+    ["story", [world?.mainStory]],
+    ["act", world?.mainStory?.acts],
+    ["treasure", world?.treasureCaches ?? []],
+    ["encounter", world?.encounters ?? []]
+  ];
+  const ids = new Map();
+  let identitiesValid = true;
+  for (const [kind, rows] of collections) {
+    for (const row of rows ?? []) {
+      if (!nonEmpty(row?.id) || ids.has(row.id)) {
+        identitiesValid = false;
+        errors.push("Missing or duplicate stable ID in " + kind + " records.");
+      } else ids.set(row.id, kind);
+    }
+  }
+  checks.push({ name: "stable-identities", passed: identitiesValid });
+
+  const locations = world?.locations ?? [];
+  const locationIds = new Set(locations.map(row => row.id));
+  const factionIds = new Set((world?.factions ?? []).map(row => row.id));
+  const npcIds = new Set((world?.npcs ?? []).map(row => row.id));
+  const locationRefsValid = locations.length >= 6 && locations.every(row =>
+    nonEmpty(row.name) && nonEmpty(row.summary) && row.region === world.identity.regionName &&
+    hasStatus(row.status) && (row.discovered === true) === (row.status === "discovered")
+  );
+  check("location-records-and-region", locationRefsValid, "A location is missing identity, description, region membership, or a valid discovery state.");
+  const graphValid = locations.length >= 2 && locations.every(row =>
+    Array.isArray(row.connections) && row.connections.length > 0 &&
+    row.connections.every(id => id !== row.id && locationIds.has(id) &&
+      (locations.find(other => other.id === id)?.connections ?? []).includes(row.id))
+  );
+  check("geographic-graph", graphValid, "Location graph contains a missing, one-way, self, or disconnected link.");
+  const startValid = locations.filter(row => row.id === world.currentLocationId && row.discovered === true).length === 1 &&
+    locations.filter(row => row.discovered === true).length === 1;
+  check("starting-visibility", startValid, "Only the selected starting location may be initially discovered.");
+
+  const factions = world?.factions ?? [];
+  check("faction-records", factions.length >= 3 && factions.every(row => nonEmpty(row.name) && nonEmpty(row.goal) && nonEmpty(row.methods) && ["opposition", "independent", "potential ally"].includes(row.role) && row.discovered === false), "Faction dossiers are incomplete or prematurely visible.");
+  const npcs = world?.npcs ?? [];
+  check("npc-records-and-knowledge", npcs.length >= 5 && npcs.every(row =>
+    nonEmpty(row.name) && nonEmpty(row.role) && locationIds.has(row.locationId) &&
+    Array.isArray(row.motives) && row.motives.length && Array.isArray(row.limits) && row.limits.length &&
+    Array.isArray(row.knowledge) && row.knowledge.length &&
+    row.knowledge.every(item => nonEmpty(item.fact) && nonEmpty(item.source) && KNOWLEDGE_VISIBILITY.has(item.visibility)) &&
+    row.discovered === false
+  ), "NPC dossier, location, motive/limit, knowledge provenance, or hidden-visibility validation failed.");
+
+  const main = world?.mainStory;
+  check("main-story-references", nonEmpty(main?.id) && factionIds.has(main?.antagonistFactionId) &&
+    Array.isArray(main?.acts) && main.acts.length === 3 &&
+    main.acts.every((act, index) => nonEmpty(act.id) && nonEmpty(act.title) && nonEmpty(act.objective) &&
+      locationIds.has(act.locationId) && ["active", "locked"].includes(act.status) && act.status === (index === 0 ? "active" : "locked")) &&
+    Array.isArray(main?.endingPaths) && main.endingPaths.length >= 2,
+    "Main-story act, location, antagonist faction, or ending references are invalid.");
+
+  const quests = world?.sideQuests ?? [];
+  check("quest-evidence-rewards", quests.length >= 3 && quests.every(quest =>
+    nonEmpty(quest.id) && npcIds.has(quest.giverNpcId) && locationIds.has(quest.locationId) &&
+    nonEmpty(quest.origin?.sourceType) && Array.isArray(quest.objectives) && quest.objectives.length >= 2 &&
+    quest.objectives.every(objective => nonEmpty(objective.id) && nonEmpty(objective.description) &&
+      Array.isArray(objective.evidenceTypes) && objective.evidenceTypes.length &&
+      objective.evidenceTypes.every(type => EVIDENCE_TYPES.has(type))) &&
+    Number.isInteger(quest.rewardIntent?.advancementPoints) &&
+    quest.rewardIntent.advancementPoints >= 1 && quest.rewardIntent.advancementPoints <= 3 &&
+    quest.status === "undiscovered"
+  ), "Side quest giver/location/source, objective evidence predicates, reward bounds, or hidden state is invalid.");
+
+  const rumors = world?.rumorLeads ?? [];
+  check("rumor-lead-contract", rumors.length >= 3 && rumors.every(rumor =>
+    nonEmpty(rumor.id) && nonEmpty(rumor.title) && nonEmpty(rumor.clue) &&
+    locationIds.has(rumor.locationId) &&
+    (rumor.sourceType === "npc" ? npcIds.has(rumor.sourceId) :
+      rumor.sourceType === "faction" ? factionIds.has(rumor.sourceId) :
+      rumor.sourceType === "location" ? locationIds.has(rumor.sourceId) : false) &&
+    nonEmpty(rumor.provenance) && rumor.visibility === "hidden" && rumor.status === "hidden"
+  ), "Rumor source, location, provenance, identity, or initial hidden state is invalid.");
+
+  const valid = errors.length === 0;
+  return {
+    schemaVersion: 1,
+    status: valid ? "passed" : "failed",
+    valid,
+    checks,
+    errorCount: errors.length,
+    errors
+  };
+}
+
+export function createGenerationManifest(world, specification, validationReport) {
+  const categories = {
+    world: [world.identity.id],
+    locations: world.locations.map(row => row.id),
+    factions: world.factions.map(row => row.id),
+    npcs: world.npcs.map(row => row.id),
+    quests: world.sideQuests.map(row => row.id),
+    rumors: (world.rumorLeads ?? []).map(row => row.id),
+    mainStory: [world.mainStory.id, ...world.mainStory.acts.map(row => row.id)]
+  };
+  return {
+    manifestVersion: GENERATION_MANIFEST_VERSION,
+    templateId: "native-campaign-foundation-v1",
+    campaignSpecificationVersion: specification.specificationVersion,
+    worldSchemaVersion: world.schemaVersion,
+    generatorVersion: world.generatorVersion,
+    modelVersion: null,
+    seed: world.seed,
+    contextReferences: [
+      "campaign-specification:" + specification.specificationVersion,
+      "genre-vocabulary:" + specification.genres.join("+"),
+      "character-archetype:" + (world.generationNotes?.archetype ?? "scout")
+    ],
+    promptHash: hashText(specification.rawConcept),
+    settings: {
+      genres: [...specification.genres],
+      tone: specification.settings.tone,
+      difficulty: specification.settings.difficulty,
+      scale: specification.settings.scale,
+      technologyLevel: specification.settings.technologyLevel,
+      magicLevel: specification.settings.magicLevel,
+      themes: [...specification.settings.themes],
+      contentBoundaries: [...specification.settings.contentBoundaries],
+      startingRegion: specification.settings.startingRegion
+    },
+    initialRecordIds: categories,
+    contentProvenance: Object.entries(categories).map(([category, recordIds]) => ({
+      category, recordIds: [...recordIds], source: "seeded-procedural-grammar",
+      generatorVersion: world.generatorVersion
+    })),
+    validationReport: structuredClone(validationReport)
+  };
+}
+
+export function validateGeneratedDiscovery(world, discovery) {
+  const errors = [];
+  const locations = new Set((world?.locations ?? []).map(row => row.id));
+  if (!discovery || !nonEmpty(discovery.id) || !nonEmpty(discovery.title) || !nonEmpty(discovery.summary)) errors.push("Discovery identity or text is missing.");
+  if (!discovery || !["location", "sideQuest", "npc", "faction", "rumor", "treasure", "encounter"].includes(discovery.type)) errors.push("Discovery type is unsupported.");
+  if (discovery && discovery.locationId != null && !locations.has(discovery.locationId) && discovery.type !== "location") errors.push("Discovery location reference is invalid.");
+  if (discovery?.type === "rumor" && (!discovery.rumor || !nonEmpty(discovery.rumor.id) || !nonEmpty(discovery.rumor.clue) || !locations.has(discovery.rumor.locationId))) errors.push("Generated rumor lead is invalid.");
+  if (discovery?.type === "location" && (!discovery.location || !nonEmpty(discovery.location.id) || !nonEmpty(discovery.location.name))) errors.push("Generated location is invalid.");
+  return { schemaVersion: 1, status: errors.length ? "failed" : "passed", valid: errors.length === 0, errors };
+}
