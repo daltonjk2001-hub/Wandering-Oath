@@ -248,7 +248,8 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
   const styleId = styleIdForSpecification(campaignSpecification);
   const style = styleForSpecification(campaignSpecification);
   const worldName = makeWorldName(random);
-  const regionName = choose(random, style.regions) + " of " + choose(random, FIRST) + choose(random, LAST);
+  const generatedRegionName = choose(random, style.regions) + " of " + choose(random, FIRST) + choose(random, LAST);
+  const regionName = campaignSpecification.settings.startingRegion || generatedRegionName;
   const usedLocations = new Set();
   const templates = [
     { kind: "Settlement", discovered: true, rumored: false },
