@@ -320,10 +320,16 @@ test("Arcane Architect records, validates, and catalogs only an explicitly revie
   const state = campaign();
   const proposal = activate(state,"arcaneArchitect",{
     action:"propose",name:"Lantern Warding Rite",scope:"Hold a threshold against one defined hostile intrusion.",
-    components:["A marked lantern","Salted cord"],durationHours:2,strain:3,
-    risks:["The ward can fail under sustained pressure."],participantRequirements:["One trained caster."],
-    stages:["Mark the threshold","Bind the cord","Speak the warding phrase"],
-    interruptionTags:["disturbance","component-loss"],counters:["Disrupt the marked cord."],
+    components:["A marked lantern","Salted cord"],durationHours:2,strain:3,materialCosts:1,
+    targetSuccesses:2,difficulty:"Difficult",effect:"A bounded ward at the marked threshold.",
+    risks:["The ward can fail under sustained pressure."],participantRequirements:["A trained lead and a qualified ward anchor."],
+    stages:["Mark the threshold","Bind the cord"],
+    roles:[
+      {id:"lead",mandatory:true,qualification:"ritual-lead",requiredContribution:"Mark and establish the threshold.",stageOrder:["stage-1"]},
+      {id:"anchor",mandatory:true,qualification:"ward-anchor",requiredContribution:"Hold the ward boundary.",stageOrder:["stage-2"],handoffAfterRoles:["lead"]},
+    ],
+    interruptionTags:["disturbance"],stageLossByTag:{disturbance:["stage-1"]},
+    counters:["Disrupt the marked cord."],
   });
   assert.equal(proposal.allowed,true);
   const validation = activate(state,"arcaneArchitect",{
@@ -336,6 +342,18 @@ test("Arcane Architect records, validates, and catalogs only an explicitly revie
   });
   assert.equal(catalogued.allowed,true);
   assert.equal(state.magicState.ritualCatalogue.length,1);
-  assert.equal(state.magicState.ritualCatalogue[0].operational,false);
+  assert.equal(state.magicState.ritualCatalogue[0].operational,true);
   assert.equal(state.magicState.ritualCatalogue[0].singleCasterEligible,false);
+  assert.equal(state.magicState.ritualCatalogue[0].multiParticipantRoles.length,2);
+  state.npcRoster.push(
+    {id:"lead-ritualist",name:"Lead Ritualist",present:true,willing:true,capable:true,qualifications:["ritual-lead"]},
+    {id:"ward-anchor",name:"Ward Anchor",present:true,willing:true,capable:true,qualifications:["ward-anchor"]},
+  );
+  const begun = activate(state,"ritualAuthority",{
+    action:"beginGroupRitual",ritualId:proposal.proposal.id,
+    assignments:{lead:"lead-ritualist",anchor:"ward-anchor"},
+  });
+  assert.equal(begun.allowed,true);
+  assert.equal(begun.code,"group-ritual-started");
+  assert.equal(state.abilityState.ritualInstances[proposal.proposal.id].mode,"group");
 });
