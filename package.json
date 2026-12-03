@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Offline-first, solo-first AI Dungeon Master RPG with mixed-dice rules, deterministic campaign commands, and durable local saves.",
+  "description": "Offline-first solo RPG with a native local AI Director, mixed-dice rules, deterministic campaign commands, and durable local saves.",
   "engines": {
     "node": ">=20"
   },
