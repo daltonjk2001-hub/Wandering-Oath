@@ -1,6 +1,6 @@
 import { normalizeSeed } from "./dice.mjs";
 import { createCampaignSpecification, validateCampaignSpecification } from "./campaign-specification.mjs";
-import { WORLD_SCHEMA_VERSION, validateGeneratedWorld, createGenerationManifest } from "./world-validation.mjs";
+import { WORLD_SCHEMA_VERSION, validateGeneratedWorld, createGenerationManifest, validateGenerationManifest } from "./world-validation.mjs";
 
 export const PROCEDURAL_WORLD_VERSION = "native-procedural-v1.1.0";
 
@@ -355,6 +355,9 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
   const validationReport = validateGeneratedWorld(world, campaignSpecification);
   if (!validationReport.valid) throw new TypeError("Generated campaign failed validation: " + validationReport.errors.join(" "));
   world.generationManifest = createGenerationManifest(world, campaignSpecification, validationReport);
+  const manifestValidation = validateGenerationManifest(world.generationManifest, world, campaignSpecification);
+  if (!manifestValidation.valid) throw new TypeError("Generation manifest failed validation: " + manifestValidation.errors.join(" "));
+  world.generationManifest.manifestValidation = manifestValidation;
   world.generationManifest.discoveryRecords = [];
   return world;
 }
