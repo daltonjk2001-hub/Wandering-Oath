@@ -229,6 +229,8 @@ async function main() {
     await devtools.evaluate(`document.querySelector('#start-session').click()`);
     await devtools.waitFor(`!!document.querySelector('#end-session')`, "chapter start");
     assert(await devtools.evaluate(`document.querySelector('.scene-state')?.innerText.includes('In play')`), "Chapter lifecycle starts and updates the rendered scene state");
+    assert(await devtools.evaluate(`document.querySelector('#director-status')?.innerText === 'Not configured'`), "AI Director panel reports local-only mode when the server has no provider credentials");
+    assert(await devtools.evaluate(`document.querySelector('#ask-ai-director')?.disabled === true`), "AI Director request remains disabled without a configured provider");
 
     await devtools.evaluate(`
       document.querySelector('[name=action]').value='I compare the harbor glyphs with my field notes.';
@@ -242,6 +244,7 @@ async function main() {
     const roll = await devtools.evaluate(`({text:document.querySelector('.journal-list').innerText, dice:document.querySelectorAll('.journal-list .die').length})`);
     assert(roll.text.includes("field notes") && roll.text.includes("Investigation (Intellect)"), "Freeform action resolves through a mixed-dice check and records the journal result");
     assert(roll.dice >= 2, "Mixed-dice result displays the Attribute and Skill dice");
+    assert(await devtools.evaluate(`document.querySelector('#ask-ai-director')?.disabled === true && document.querySelector('.ai-panel')?.innerText.includes('Latest action:')`), "Local gameplay records an action and presents it to the Director panel without requiring AI");
     // Award enough earned AP for two tradition unlocks and two Grade I spell purchases.
     for (let count=0; count<3; count++) {
       await devtools.evaluate(`(()=>{

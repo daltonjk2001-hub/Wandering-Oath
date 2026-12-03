@@ -12,3 +12,29 @@
 
 /* Stage 31 — crafting, repairs and persistent project work */
 .crafting-panel{display:grid;gap:11px}.crafting-workspace{display:grid;gap:4px;padding:10px 11px;background:#111923;border:1px solid #3a495a;border-radius:8px}.crafting-workspace strong{font-size:11px;color:#e4d0a9;text-transform:capitalize}.crafting-workspace small,.craft-stock-row small,.craft-project small{font-size:9px;color:#95a4b4;line-height:1.5}.craft-stock{display:grid;gap:7px}.craft-stock-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;background:#111923;border:1px solid #ffffff12;border-radius:6px;font-size:10px;color:#bfccd8}.craft-stock-row>span{display:grid;gap:3px;min-width:0}.craft-stock-row strong{font-size:10px;color:#d9c49f}.craft-project-list{display:grid;gap:9px}.craft-project{display:grid;gap:7px;padding:11px;background:#111923;border:1px solid #3a495a;border-radius:8px}.craft-project-heading{display:flex;justify-content:space-between;gap:8px;align-items:center}.craft-project-heading strong{font:600 13px Georgia,serif;color:#e5d2b3}.craft-project-heading span{font-size:8px;text-transform:uppercase;letter-spacing:.08em;border:1px solid #526174;border-radius:99px;padding:4px 7px;color:#c9d3de}.craft-project p{margin:0;font-size:10px;color:#aab6c3}.craft-progress{height:5px;border-radius:999px;overflow:hidden;background:#293646}.craft-progress i{display:block;height:100%;background:#caa66e}.craft-project .combat-form{margin-top:5px}
+
+/* Stage 34 — AI Director request, output and player-confirmed proposals */
+.ai-panel .director-ready{color:#a8d0b3!important}
+.director-response{display:grid;gap:9px;margin-top:13px;padding:11px;background:#111923;border:1px solid #415146;border-radius:8px}
+.director-response-label{font-size:8px;letter-spacing:.15em;color:#a8cbb1;font-weight:750}
+.director-response>p{margin:0;color:#e0e7e2;font:14px/1.7 Georgia,'Times New Roman',serif;white-space:pre-wrap;overflow-wrap:anywhere}
+.director-focus{font-size:10px;color:#d7bd8c;line-height:1.5}
+.director-error{margin:9px 0 0;color:#eab7af;font-size:10px;line-height:1.5}
+.director-choices{display:grid;gap:7px;margin-top:5px}
+.director-choices>strong,.director-check>strong{font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:#d8bd92}
+.director-choice{display:grid;gap:4px;text-align:left;padding:9px;background:#1c2631;border:1px solid #3b4a5c;border-radius:7px;color:#d5dee7}
+.director-choice:hover{border-color:#c5a069}
+.director-choice b{font-size:10px;color:#f0d6a9}
+.director-choice span{font-size:10px;line-height:1.5}
+.director-choice small,.director-check small{font-size:9px;color:#9aaabc;line-height:1.5}
+.director-check{display:grid;gap:6px;margin-top:7px;padding:10px;border:1px solid #8b744f66;background:#352d201c;border-radius:7px}
+.director-check>span{font-size:10px;color:#f0d4a2}
+.director-check p{margin:0;font-size:10px;color:#b7c3ce;line-height:1.5}
+.director-check .button{white-space:normal;line-height:1.4}
+.director-applied{color:#a8d0b3!important}
+.director-data-details{margin-top:10px;border-top:1px solid #ffffff13;padding-top:9px}
+.director-data-details summary{cursor:pointer;color:#c5d0da;font-size:9px}
+.director-data-details p,.director-setup{font-size:9px;line-height:1.6;color:#97a6b5}
+.director-data-details p{margin:8px 0 0}
+.director-setup{margin:10px 0 0}
+.director-setup code{color:#e2c795;overflow-wrap:anywhere}

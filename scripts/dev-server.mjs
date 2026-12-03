@@ -2,6 +2,7 @@ import http from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createDirectorApiHandler } from "./director-api.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const USE_DIST = process.argv.includes("--dist");
@@ -9,6 +10,7 @@ const PUBLIC_ROOT = USE_DIST ? path.join(ROOT, "dist") : ROOT;
 const WEB = USE_DIST ? PUBLIC_ROOT : path.join(ROOT, "apps", "web");
 const PORT = Number(process.env.PORT ?? 4173);
 const HOST = process.env.HOST ?? (process.argv.includes("--host") ? "0.0.0.0" : "127.0.0.1");
+const directorApi = createDirectorApiHandler();
 const MIME = {
   ".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf-8", ".js":"text/javascript; charset=utf-8",
   ".mjs":"text/javascript; charset=utf-8", ".json":"application/json; charset=utf-8", ".webmanifest":"application/manifest+json; charset=utf-8",
@@ -29,6 +31,7 @@ function resolveRequest(pathname) {
 const server = http.createServer(async (req, res) => {
   if (!req.url) { res.writeHead(400).end("Bad request"); return; }
   const url = new URL(req.url, `http://${req.headers.host ?? "localhost"}`);
+  if (await directorApi(req, res, url)) return;
   const target = resolveRequest(url.pathname);
   if (!target || !target.startsWith(ROOT + path.sep)) { res.writeHead(403).end("Forbidden"); return; }
   try {

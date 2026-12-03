@@ -17,10 +17,17 @@ packages/core
   progression -> AP costs, ranks, prerequisites and ability purchase previews
   social-engine -> NPC relationships, factions, leverage, social checks and world clocks
        |
-       +-----------------------------+
-       |                             |
-       v                             v
-packages/abilities              packages/persistence
+       +---------------------------------------+
+       |                                       |
+       v                                       v
+packages/abilities                    packages/ai-director
+  Stage 21 ability engine               prompt/context contract
+  shared authoritative module           provider adapter + output validation
+       |                                       |
+       +-----------------------------+---------+
+                                     |
+                                     v
+                            packages/persistence
   Stage 21 ability engine         Stage 22 command receipt/outbox core
   shared authoritative module     IndexedDB adapter (browser)
                                   JSON-file adapter (Node tests)
@@ -64,7 +71,7 @@ Every command is scoped by campaign ID and unique command ID. Stage 22 commits a
 - Faction strategic turns are recorded once per faction and named downtime interval. No automatic daily ticking or arbitrary advancement occurs.
 - Social checks use the canonical mixed-dice resolver and declared stakes/consequences. A failed approach cannot be repeated with the same terms. A social result does not automatically alter Attitude, Trust, or faction Standing; a success that conflicts with a stated core limit remains bounded and cannot compel the forbidden action.
 
-The subsystem records deterministic check results and event references. It provides the mechanics and interface, not an autonomous AI faction simulator; the future AI Director may propose grounded commands but cannot bypass these rules.
+The subsystem records deterministic check results and event references. It provides the mechanics and interface, not an autonomous AI faction simulator. The AI Director may describe, suggest approaches, and recommend checks, but cannot bypass these rules.
 
 ## Mixed-dice resolution
 
@@ -76,9 +83,17 @@ The campaign RNG is an explicit Xorshift32 stream stored in canonical campaign s
 
 The browser store uses IndexedDB database `ai-dungeon-master-rpg`, campaign records, command receipts, and a pending command outbox. A campaign command commits its candidate state and receipt in one campaign-store transaction. The original command is queued in the outbox first and acknowledged only after the campaign transaction returns. The store is per browser origin/device profile. It does not synchronize multiple devices or provide multiplayer authority. The JSON-file store is used only by Node integration tests. A separate immutable event-ledger store, compaction/snapshots, backup/export, and cross-device sync remain future persistence hardening work.
 
-## Local director boundary
+## Stage 34 AI Director boundary
 
-The current Director fallback gives bounded, rules-aware outcome framing and records journal entries. It is not a connected language model. A future AI provider must return untrusted proposals only; the deterministic command/rules path remains the only authority allowed to mutate campaign state.
+packages/ai-director/src/director-contract.mjs builds a compact, bounded context from the active campaign. It includes the current scene and objective, world time, PC Attributes and Skills, selected condition summaries, a limited set of present NPCs/relationships/factions/clocks, and recent journal/event summaries. It deliberately excludes the campaign ID, save database, provider settings, and deterministic RNG checkpoint. Player-authored text in the journal may still contain sensitive information; the UI discloses the fields before the player opts in to an external request.
+
+scripts/director-api.mjs exposes same-origin GET /api/director/status and POST /api/director/respond routes. packages/ai-director/src/provider.mjs keeps the provider key on the Node server and sends a strict narrative-only instruction plus structured context to an OpenAI-compatible chat-completions endpoint. Configuration uses AI_DIRECTOR_API_KEY, AI_DIRECTOR_MODEL, and optional AI_DIRECTOR_BASE_URL (HTTPS required except local development endpoints). The endpoint applies same-origin checks, a 64 KiB request limit, response-size/shape validation, a request timeout, and a per-client rate limit.
+
+The AI can return narration, scene focus, up to three suggested approaches, and an optional check proposal using an existing character Attribute/Skill and supported difficulty. The provider response is untrusted and is validated both before return and again in the browser. The UI only displays it; choices fill the player action field and do not submit automatically. A suggested check is resolved only after an explicit player click, by reusing the same declared action through submitPlayerAction and the deterministic dice resolver.
+
+AI narration is saved only through recordDirectorNarration, which validates the current scene, latest player action, exact event sequence, text limits, choice structure, and check proposal. A stale response is rejected if the campaign changes while the model is responding. The command appends narration to the journal and a domain event but does not change Attributes, Skills, RNG, world time, inventory, injury, AP, relationships, factions, clocks, magic, or combat. The existing local fallback remains available when the provider is not configured or unavailable.
+
+This is an opt-in integration, not a continuously autonomous Director or a guaranteed long-running LLM session. Static-only hosting cannot run the Node API routes. Production deployment still needs appropriate server authentication, monitoring, provider cost controls, and security review; this local development API is not a public multi-user service.
 
 ## Explicit v0.1 limitations
 
