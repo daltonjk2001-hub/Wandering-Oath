@@ -12,7 +12,7 @@ import {
   DEFAULT_MAGIC_SETTING_PROFILE, MAGIC_SETTING_PROFILES, MAGIC_TRADITIONS,
   MAGIC_SOURCE_TYPES, MAGIC_SOURCE_QUALITY, magicTraditionById, magicTraditionByName,
   magicTraditionPurchaseCost, spellLearningCostAP, SPELLCASTING_RANK_BY_GRADE,
-  checkMagicSettingAccess, evaluateMagicRisk, normalizeMagicSettingProfile,
+  checkMagicSettingAccess, evaluateMagicRisk, normalizeMagicSettingProfile, MAGIC_NONE_SETTING_PROFILE,
 } from "./magic.mjs";
 
 const ok=(code,message,extra={})=>({allowed:true,code,message,...extra});
@@ -28,6 +28,7 @@ export function initializeMagicState(state) {
  state.magicState.actionBenefits??=[];
  state.magicState.settingProfile??=structuredClone(DEFAULT_MAGIC_SETTING_PROFILE);
  state.magicState.settingProfile=normalizeMagicSettingProfile(state.magicState.settingProfile);
+ if(state.campaignSpecification?.settings?.magicLevel==="none")state.magicState.settingProfile=structuredClone(MAGIC_NONE_SETTING_PROFILE);
  state.magicState.riskLedger??=[];state.magicState.castSequence??=0;
  if(!Object.hasOwn(state.magicState,"pendingCast"))state.magicState.pendingCast=null;
  state.magicState.ritualRecords??={};if(!Object.hasOwn(state.magicState,"pendingRitualId"))state.magicState.pendingRitualId=null;
@@ -234,7 +235,7 @@ function settingAccess(state,spell,payload={},sourceQuality=null,caster=null) {
  let authorizationConfirmed=payload.authorizationConfirmed===true;
  let exceptionConfirmed=payload.exceptionConfirmed===true;
  let authorityRecord=payload.authorityRecord??"";
- let profile=magic.settingProfile;
+ let profile=state.campaignSpecification?.settings?.magicLevel==="none" ? MAGIC_NONE_SETTING_PROFILE : magic.settingProfile;
  if(sourceQuality===null&&caster&&caster.id!==state.activeCharacter.id){
   const authority=caster.magicAuthorization??{};
   authorizationConfirmed=authorizationConfirmed||authority.authorizationConfirmed===true;
@@ -294,6 +295,7 @@ function registerMagicRisk(state,caster,spell,trigger) {
 }
 function setMagicSettingProfile(state,payload) {
  const magic=initializeMagicState(state);
+ if(state.campaignSpecification?.settings?.magicLevel==="none")return no("magic-prohibited-by-setting","The reviewed Campaign Specification sets Magic: None; campaign magic rules cannot be overridden.");
  if(magic.pendingCast||magic.pendingRitualId||state.encounter?.active)return no("magic-setting-change-blocked","Change the magic profile only between encounters and with no pending magical working.");
  const profile=MAGIC_SETTING_PROFILES.find(row=>row.id===payload.profileId);if(!profile)return no("unknown-magic-setting-profile","Choose a published magic setting profile.");
  const before=magic.settingProfile;magic.settingProfile=structuredClone(profile);
@@ -314,6 +316,7 @@ function resolveMagicRisk(state,payload) {
 }
 function unlockMagicTradition(state,payload) {
  const magic=initializeMagicState(state),pc=state.activeCharacter;
+ if(state.campaignSpecification?.settings?.magicLevel==="none")return no("magic-prohibited-by-setting","This campaign's Magic: None setting prohibits magical traditions.");
  if(magic.pendingCast||magic.pendingRitualId||state.encounter?.active)return no("tradition-purchase-blocked","Traditions can be purchased only between encounters and outside pending magical workings.");
  const tradition=magicTraditionById(payload.traditionId)||magicTraditionByName(payload.tradition);
  if(!tradition)return no("unknown-magic-tradition","Choose a published magical tradition.");
