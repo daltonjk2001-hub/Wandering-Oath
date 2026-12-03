@@ -40,7 +40,8 @@ test("new campaigns receive a generated world, main story, and linked opening sc
   assert.equal(state.scene.location, world.locations[0].name);
   assert.equal(state.chapter.title, world.mainStory.acts[0].title);
   assert.notEqual(state.scene.title, "The Bell at Lantern Quay");
-  assert.equal(state.meta.setting, world.identity.name);
+  assert.equal(state.meta.setting, "High fantasy adventure");
+  assert.equal(state.meta.worldName, world.identity.name);
   assert.equal(world.identity.premise.includes(world.factions[0].name), false);
   assert.equal(world.sideQuests.every(quest => quest.status === "undiscovered"), true);
   assert.equal(world.locations.filter(location => location.discovered).length, 1);
