@@ -74,7 +74,22 @@ export function validateGeneratedWorld(world, specification) {
     world?.openingScene?.title, world?.openingScene?.description, world?.openingScene?.objective, world?.openingScene?.pressure
   ].filter(value => typeof value === "string").join(" ").toLowerCase();
   const boundaryTerms = profile?.contentPolicy?.forbiddenTerms ?? [];
-  const boundaryTextClean = boundaryTerms.every(term => !narrativeStrings.includes(term.toLowerCase()));
+  const containsWholeTerm = (source, term) => {
+    const lowered = source.toLowerCase();
+    const target = String(term).toLowerCase();
+    let offset = 0;
+    while (offset < lowered.length) {
+      const index = lowered.indexOf(target, offset);
+      if (index < 0) return false;
+      const before = lowered[index - 1] ?? "";
+      const after = lowered[index + target.length] ?? "";
+      const isWordCharacter = value => Boolean(value) && /[a-z0-9]/i.test(value);
+      if (!isWordCharacter(before) && !isWordCharacter(after)) return true;
+      offset = index + target.length;
+    }
+    return false;
+  };
+  const boundaryTextClean = boundaryTerms.every(term => !containsWholeTerm(narrativeStrings, term));
   check("content-boundaries",
     boundaryTextClean && (!profile?.contentPolicy?.nonviolent || (world?.encounters ?? []).length === 0),
     "Generated player-facing content violates a selected content boundary.");

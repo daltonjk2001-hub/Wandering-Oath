@@ -133,9 +133,9 @@ const MAGIC_PROFILES = Object.freeze({
 function contentPolicyFor(settings = {}) {
   const boundaries = Array.isArray(settings.contentBoundaries) ? settings.contentBoundaries : [];
   const normalized = boundaries.map(value => String(value).trim().toLowerCase());
-  const nonviolent = normalized.some(value => ["no violence", "nonviolent", "non-violent", "no combat", "avoid combat"].includes(value));
-  const noHorror = normalized.some(value => ["no horror", "avoid horror", "without horror"].includes(value));
-  const noGore = normalized.some(value => ["no gore", "avoid gore", "without gore"].includes(value));
+  const nonviolent = normalized.some(value => ["nonviolent", "non-violent"].includes(value) || ["no violence", "no combat", "avoid combat"].some(prefix => value.startsWith(prefix)));
+  const noHorror = normalized.some(value => ["no horror", "avoid horror", "without horror"].some(prefix => value.startsWith(prefix)));
+  const noGore = normalized.some(value => ["no gore", "avoid gore", "without gore"].some(prefix => value.startsWith(prefix)));
   const forbiddenTerms = new Set();
   const prefixes = ["do not include ", "do not depict ", "exclude ", "without ", "avoid ", "no "];
   for (const boundary of boundaries) {
@@ -205,21 +205,6 @@ function sanitizeGeneratedWorld(world, profile) {
   const scrub = (value, key = "") => {
     if (typeof value === "string") {
       return terms.reduce((result, term) => replaceTerm(result, term), value);
-    }
-    if (Array.isArray(value)) return value.map(item => scrub(item));
-    if (value && typeof value === "object") {
-      for (const [childKey, child] of Object.entries(value)) {
-        if (!skippedKeys.has(childKey)) value[childKey] = scrub(child, childKey);
-      }
-    }
-    return value;
-  };
-  return scrub(world);
-}
-function styleForSpecification(specification) {").replaceAll(" ", "\\\\s+");
-        result = result.replace(new RegExp("\\b" + escaped + "\\b", "gi"), "restricted subject");
-      }
-      return result;
     }
     if (Array.isArray(value)) return value.map(item => scrub(item));
     if (value && typeof value === "object") {
