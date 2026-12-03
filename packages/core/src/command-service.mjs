@@ -1,5 +1,6 @@
 import { CampaignAbilityService, dispatchCampaignAbilityCommand } from "../../persistence/src/campaign-ability-service.mjs";
 import { reduceCampaignCommand } from "./campaign-reducer.mjs";
+import { evaluateCharacterAbilityMonitors } from "../../abilities/src/character-abilities.mjs";
 
 const ABILITY_COMMANDS = new Set([
   "activateCoordinatedAssault", "activateFormationCommander", "activateBattlefieldMaestro",
@@ -48,9 +49,12 @@ export function dispatchRpgCommand(campaign, command) {
         data: { commandType: command.type, code: result.code, details: result }, at,
       });
     }
+    if (result.allowed) evaluateCharacterAbilityMonitors(campaign, command.type);
     return result;
   }
-  return reduceCampaignCommand(campaign, command);
+  const result = reduceCampaignCommand(campaign, command);
+  if (result.allowed) evaluateCharacterAbilityMonitors(campaign, command.type);
+  return result;
 }
 
 function commandId() {
