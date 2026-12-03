@@ -225,10 +225,20 @@ async function main() {
     const created = records[0];
     assert(created.state.party.length === 0 && created.state.activeCharacter.role === "player-character", "Solo campaign has one PC and does not put NPCs into a PC party");
     assert(created.state.activeCharacter.name === "Browser Scout", "Character identity survives initial IndexedDB write");
+    assert(created.state.world?.generatorVersion === "native-procedural-v1.0.0", "New campaign stores a native procedural world instead of requiring a content pack");
+    assert(created.state.world?.mainStory?.acts?.length === 3, "New campaign stores a generated three-act main story");
+    assert(created.state.scene?.locationId === created.state.world?.currentLocationId, "Generated opening scene points to its generated starting location");
+    assert(await devtools.evaluate(`!!document.querySelector("#world-discovery-form")`), "Generated-world discovery controls render in the campaign view");
 
     await devtools.evaluate(`document.querySelector('#start-session').click()`);
     await devtools.waitFor(`!!document.querySelector('#end-session')`, "chapter start");
     assert(await devtools.evaluate(`document.querySelector('.scene-state')?.innerText.includes('In play')`), "Chapter lifecycle starts and updates the rendered scene state");
+    await devtools.evaluate(`(() => { const form=document.querySelector("#world-discovery-form"); form.elements.type.value="location"; form.requestSubmit(); })()`);
+    await devtools.waitFor(`document.querySelectorAll(".world-discovery").length >= 1`, "procedural world discovery");
+    const generatedWorld = (await readCampaignRecords(devtools))[0].state;
+    assert(generatedWorld.world.locations.length === 7, "A discovered location is persisted in the generated world");
+    assert(generatedWorld.world.discoveries.some(item => item.type === "location"), "World discovery is written to campaign history");
+    assert(await devtools.evaluate(`!!document.querySelector("[data-explore-world-location]")`), "Newly generated locations can be explored from the world panel");
     assert(await devtools.evaluate(`document.querySelector('#director-status')?.innerText === 'Local engine ready'`), "AI Director reports the native offline engine as ready");
     assert(await devtools.evaluate(`document.querySelector('.ai-panel')?.innerText.includes('NO EXTERNAL PROVIDER')`), "AI Director clearly discloses that it runs locally without an external provider");
 
@@ -621,7 +631,7 @@ async function main() {
     }
     stage30State=(await readCampaignRecords(devtools))[0].state;
     assert(stage30State.resourceState.expeditionSupplies.food===5&&stage30State.resourceState.expeditionSupplies.water===5, "Stage 30 food and water stock is stored independently in campaign state");
-    await devtools.evaluate(`(()=>{const form=document.querySelector('#travel-prepare-form');form.closest('details').open=true;form.elements.origin.value='Lantern Quay';form.elements.destination.value='Mossbridge';form.elements.estimatedWatches.value='1';form.elements.dailySupplyMultiplier.value='1';form.elements.terrain.value='Woodland track';form.elements.weather.value='Rain';form.elements.pace.value='normal';form.requestSubmit()})()`);
+    await devtools.evaluate(`(()=>{const form=document.querySelector('#travel-prepare-form');form.closest('details').open=true;form.elements.origin.value=document.querySelector('.scene-location')?.textContent?.trim()||'Generated Starting Location';form.elements.destination.value='Mossbridge';form.elements.estimatedWatches.value='1';form.elements.dailySupplyMultiplier.value='1';form.elements.terrain.value='Woodland track';form.elements.weather.value='Rain';form.elements.pace.value='normal';form.requestSubmit()})()`);
     await devtools.waitFor(`!!document.querySelector('#start-travel')`, "Stage 30 route preparation");
     await devtools.evaluate(`document.querySelector('#start-travel').click()`);
     await devtools.waitFor(`document.querySelector('#advance-travel-watch')&&document.body.innerText.includes('in-progress')`, "Stage 30 route departure");
