@@ -2,32 +2,38 @@
 
 ## Purpose and status
 
-This replaces the pack-oriented Stage 37 proposal. The implementation branch is based on the current `main` branch; the earlier pack-based PR #13 is not part of this work and should not be merged.
+Stage 37 replaces the pack-oriented proposal with player-concept-driven, seeded native generation. This implementation branch was rebuilt directly from the current `main` base (commit `739fa2b686e0ee6bbd96814626d31c9da3605d9f`) so the latest project-planning documentation is retained. The earlier pack-based PR #13 remains superseded and must not be merged.
+
+**Status:** Implementation and acceptance tests are prepared for final CI/review on the fresh branch. Stage 37 is not complete or merged until that final verification succeeds and the merge commit is recorded.
 
 ## Delivered
 
-- Added `packages/core/src/procedural-world.mjs`, an offline, deterministic generator seeded from the campaign seed and player-provided world concept.
-- New campaigns receive a generated world identity and region, six locations, three factions, five NPC dossiers, a central crisis, a three-act main storyline, three hidden side-quest leads, and a generated opening scene.
-- World concept profiles currently cover fantasy, science fiction, post-apocalyptic, modern, and mystery prompts.
-- Three generated faction dossiers are saved with the world but remain undiscovered at campaign start. A player faction-discovery action instantiates them in the existing social system at neutral standing, with generated identities, goals, methods, constraints, and vulnerabilities. Further factions can be generated once the initial three are encountered.
-- The initial campaign scene and chapter title are derived from the generated world and first story act; the fixed Lantern Quay opening is removed from new campaign creation.
-- During active play, a saved command reveals the campaign's hidden initial map sites and side-quest leads first, then generates further locations and side quests after those leads are exhausted. It can also generate NPC, treasure-cache, and encounter discoveries using a persistent sequence.
-- Generated NPCs become campaign NPCs only when discovered. They receive a social relationship record, begin neutral, and are not automatically willing, combat-capable, or added to the player party.
-- Players can explicitly accept generated side quests and complete their objectives in order using distinct recorded campaign events as evidence. Completing the quest awards the generated AP reward through the existing AP ledger.
-- Players can explicitly complete each main-story act using distinct recorded campaign evidence. The third act requires one of the generated ending paths. Each act awards 1 AP, and the final ending is persisted.
-- Generated treasure caches transfer into inventory only when the player claims them at the recorded location. The existing resource/inventory system remains authoritative and duplicate collection is rejected.
-- Generated encounters create a dormant opposing combatant and remain prepared until the player starts them at the recorded location. The normal combat engine runs the encounter; ending it marks the generated record resolved.
-- Scene transitions and completed travel synchronize the active location when it matches a generated location.
-- The native Director receives current generated-world atmosphere, discovered locations and factions, active side quests, recent discoveries, and the current main-story objective. Undiscovered faction and location information is kept out of the Director's player-visible context. The player-facing panel does not reveal hidden map locations or unaccepted side-quest details.
-- Added browser controls for world discovery, exploring generated locations, quest acceptance/objective completion, treasure collection, and main-story act/ending confirmation.
-- The service worker precaches the new generator for offline use.
+- Added `packages/core/src/campaign-specification.mjs`. It preserves the freeform concept, detects multiple supported genre profiles, builds a hybrid/single Campaign Specification, interprets tone/difficulty/scale/technology/magic/themes/content boundaries/starting region, detects blocking contradictions, and requires an explicit review approval for campaign creation.
+- Reworked campaign creation into a two-step flow. The player sees a non-spoiler overview and seed-generated opening identity/region before confirmation. No campaign is persisted until the player confirms a valid specification. The exact preview seed is reused when the approved campaign is saved.
+- Updated `packages/core/src/procedural-world.mjs` to merge vocabulary profiles for hybrid worlds, use a selected starting region, and generate a connected six-location foundation, three faction dossiers, five NPC dossiers, three initial side quests, three structured hidden rumor leads, a central crisis, three-act story, ending paths and a generated opening.
+- Added `packages/core/src/world-validation.mjs`. Initial validation checks schema/generator versions, seed, unique stable IDs, location and region references, reciprocal/reachable geographic links, initial visibility, faction membership/relationship references, NPC knowledge provenance, main-story and quest references, evidence/reward bounds, rumor source/provenance/visibility, and opening-scene references.
+- Added a generation manifest with template/version references, seed, context references, a raw-concept hash, settings, initial record IDs, per-record provenance and the initial validation report. The manifest is validated against the generated world before campaign creation and is persisted with campaign state. It does not duplicate the raw concept or hidden dossier payloads.
+- Added persistent rumor-lead records and a player discovery type. Initial hidden leads are revealed before additional leads are generated. The Director receives only revealed leads; undisclosed sources remain anonymized.
+- Added per-discovery validation before reducer mutation. Discovery events append record provenance and validation results to the campaign generation manifest.
+- Extended entity provenance/schema for locations, factions, NPCs, quests, items, caches, encounters and story acts. Newly generated locations extend reciprocal map connections and exits; future side quests create or reference a real NPC giver.
+- Updated the Director context to include reviewed campaign settings and discovered rumor clues while excluding hidden map sites, hidden rumor details and the unrevealed main-story antagonist premise.
+- Updated the service-worker cache for the new Campaign Specification and world-validation modules.
+- Preserved the existing authoritative boundaries: NPC consent/agency, inventory claiming, combat resolution, recorded-evidence quest/story advancement, AP awards, and campaign persistence continue to flow through existing specialist engines and reducers.
 
-## Verification coverage
+## Verification coverage added
 
-The new procedural-world test suite covers seeded reproducibility, variation between seeds, setting-style selection, generation of the five discovery types, generated faction integration, NPC roster and relationship creation, one-PC party invariant, prepared-encounter boundaries, location-gated treasure collection, duplicate-claim rejection, side-quest completion, main-story act progression, and campaign-specific endings.
+- Hybrid concept parsing and merged vocabulary generation.
+- Preserved raw concept and concept fingerprint integrity.
+- Technology/magic contradictions and rejection of forged specifications.
+- Selected starting-region persistence.
+- Initial world schema, connected map and manifest validation.
+- Negative validation tests for broken graph edges, missing references, incorrect manifest seed/IDs/hash.
+- Initial hidden rumor leads, player reveal state, rumor manifest persistence and Director visibility filtering.
+- New side-quest giver handling when no known NPC is available.
+- Browser flow for concept review, hybrid interpretation, non-spoiler preview, explicit confirmation, initial manifest persistence, rumor discovery and offline reload.
 
-The Director tests check generated-world context filtering and use of current location atmosphere/story objective. Browser smoke coverage checks the generated world save, three-act story, scene/location link, discovery UI, and persisted location generation.
+The prior Stage 37 head `f1effaccad4caa78e74461ef036b8e0893942234` passed 285/285 integrated Node tests, 64/64 independent Stage 21 regressions, production build and 90/90 Chromium assertions. Those results apply to that earlier head only. **A new full verification run is required for this fresh main-based implementation branch.**
 
 ## Implementation boundary
 
-The generator is a deterministic local grammar/composition engine, not a trained language model. It does not depend on content packs or external AI services. Main-story and side-quest completion are explicit player-confirmed reducer commands backed by recorded campaign evidence; they are not yet autonomously inferred from freeform text. Fully adaptive long-form narration, deep branching consequences, NPC schedules, autonomous world turns, and co-op remain future work.
+The generator is a deterministic local grammar/composition engine, not a trained language model. It does not depend on content packs or external AI services. Main-story and side-quest completion remain explicit player-confirmed reducer commands backed by distinct recorded campaign evidence; they are not autonomously inferred from freeform text. Fully adaptive long-form narration, deeper branching consequences, autonomous NPC schedules/actions, autonomous world turns and co-op remain future work.
