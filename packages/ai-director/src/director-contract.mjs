@@ -90,6 +90,35 @@ export function createDirectorContext(state) {
       segments: Number(clock.segments ?? 0),
       status: pickText(clock.status, 30),
     }), 10),
+    resources: (() => {
+      const inventory = state.resourceState?.inventories?.[pc.id] ?? {};
+      const fatigue = state.resourceState?.fatigueByOwner?.[pc.id] ?? state.resourceState?.fatigue ?? {};
+      return {
+        items: shortList(inventory.items, item => ({
+          name: pickText(item.name, 100),
+          category: pickText(item.category, 30),
+          quantity: Number(item.quantity ?? 0),
+          condition: pickText(item.condition, 30),
+          tags: shortList(item.tags, tag => pickText(tag, 40), 8),
+        }), 24),
+        currency: Number(inventory.currency ?? 0),
+        supplies: {
+          food: Number(state.resourceState?.expeditionSupplies?.food ?? 0),
+          water: Number(state.resourceState?.expeditionSupplies?.water ?? 0),
+          fuel: Number(state.resourceState?.expeditionSupplies?.fuel ?? 0),
+          medicine: Number(state.resourceState?.expeditionSupplies?.medicine ?? 0),
+        },
+        fatigue: pickText(fatigue.level, 30) || "none",
+      };
+    })(),
+    encounter: {
+      active: state.encounter?.active === true,
+      round: Number(state.encounter?.round ?? 0),
+    },
+    travel: {
+      active: state.travel?.activeLeg?.status === "in-progress",
+      status: pickText(state.travel?.activeLeg?.status, 30),
+    },
     recentJournal: shortList(state.journal, entry => ({
       kind: pickText(entry.kind, 20),
       text: pickText(entry.text, 420),
