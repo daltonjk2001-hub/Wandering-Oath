@@ -21,8 +21,8 @@ packages/core
        |                                       |
        v                                       v
 packages/abilities                    packages/ai-director
-  Stage 21 ability engine               prompt/context contract
-  shared authoritative module           provider adapter + output validation
+  Stage 21 ability engine               campaign context + intent evaluator
+  shared authoritative module           local planner + outcome interpreter
        |                                       |
        +-----------------------------+---------+
                                      |
