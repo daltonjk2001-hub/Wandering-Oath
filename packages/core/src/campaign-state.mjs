@@ -1,6 +1,8 @@
 import { createEncounterState, createTravelState, createRitualState } from "../../abilities/src/ability-engine.mjs";
 import { normalizeSeed } from "./dice.mjs";
 import { CORE_SPELL_LIBRARY, DEFAULT_MAGIC_SETTING_PROFILE, strainCapacityForResolve } from "./magic.mjs";
+import { generateProceduralWorld } from "./procedural-world.mjs";
+import { createCampaignSpecification, validateCampaignSpecification } from "./campaign-specification.mjs";
 
 // These five templates are the authoritative Stage 13 Early checkpoint sheets (12 AP),
 // not the earlier unpriced Stage 4 Advanced snapshots.
@@ -454,11 +456,20 @@ function randomSeed() {
   return normalizeSeed(`${Date.now()}-${Math.random()}`);
 }
 
-export function createCampaignState({ campaignId, campaignName, characterName, archetype = "scout", setting = "The Meridian Coast", seed = randomSeed() }) {
+export function createCampaignState({ campaignId, campaignName, characterName, archetype = "scout", setting = "High fantasy adventure", seed = randomSeed(), campaignSpecification = null }) {
   if (!campaignId || !characterName?.trim()) throw new TypeError("Campaign and character IDs/names are required.");
   const template = ARCHETYPES[archetype];
   if (!template) throw new RangeError(`Unknown archetype: ${archetype}`);
   const now = new Date().toISOString();
+  const specification = campaignSpecification
+    ? structuredClone(campaignSpecification)
+    : createCampaignSpecification({ rawConcept: setting, playerReviewed: true });
+  if (campaignSpecification && specification.playerReviewed !== true) {
+    throw new TypeError("The Campaign Specification must be explicitly reviewed before campaign creation.");
+  }
+  const specificationValidation = validateCampaignSpecification(specification);
+  if (!specificationValidation.valid) throw new TypeError("Campaign Specification validation failed: " + specificationValidation.errors.join(" "));
+  const world = generateProceduralWorld({ seed, campaignName, characterName, archetype, setting: specification.rawConcept, specification });
   const attributes = structuredClone(template.attributes);
   const skills = structuredClone(template.skills);
   const setupAPLedger = structuredClone(template.setupAPLedger);
@@ -502,13 +513,16 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
   return {
     schemaVersion: 1, campaignId,
     magicState: { spellLibrary: structuredClone(CORE_SPELL_LIBRARY), settingProfile: structuredClone(DEFAULT_MAGIC_SETTING_PROFILE), riskLedger: [], pendingCast: null, castSequence: 0 },
-    meta: { name: campaignName?.trim() || `${characterName.trim()}'s Chronicle`, setting: setting.trim(), createdAt: now, updatedAt: now, status: "active", rulesVersion: "mixed-dice-v1" },
+    meta: { name: campaignName?.trim() || `${characterName.trim()}'s Chronicle`, setting: specification.rawConcept, settingPrompt: specification.rawConcept, worldName: world.identity.name, createdAt: now, updatedAt: now, status: "active", rulesVersion: "mixed-dice-v1" },
+    campaignSpecification: structuredClone(specification),
+    generationManifest: structuredClone(world.generationManifest),
     activeCharacter,
     party: [], // Solo mode starts with exactly one PC; NPCs live in the world roster, never the PC party.
     npcRoster: [],
     worldTime: { day: 1, watch: 1, hour: 8, minute: 0, elapsedHours: 0 },
-    chapter: { number: 1, title: "The Bell at Lantern Quay", active: false, id: `chapter-${campaignId}-1`, startedAt: null, endedAt: null },
-    scene: { id: `scene-${campaignId}-1`, number: 1, title: "The Bell at Lantern Quay", location: "Lantern Quay", objective: "Find out why the harbor bell is ringing out of sequence.", pressure: "A crowd is gathering as the tide turns.", status: "ready", startedAt: null, endedAt: null },
+    world,
+    chapter: { number: 1, title: world.mainStory.acts[0].title, active: false, id: `chapter-${campaignId}-1`, startedAt: null, endedAt: null },
+    scene: { id: `scene-${campaignId}-1`, number: 1, title: world.openingScene.title, location: world.openingScene.location, locationId: world.openingScene.locationId, description: world.openingScene.description, objective: world.openingScene.objective, pressure: world.openingScene.pressure, status: "ready", startedAt: null, endedAt: null },
     encounter: null,
     travel: { activeLeg: null, supplyLedger: [] },
     resourceState: { inventories: { [`pc-${campaignId}`]: { ownerId:`pc-${campaignId}`, ownerName:characterName.trim(), items:[], currency:0 } }, expeditionSupplies:{food:0,water:0,fuel:0,medicine:0}, operationLedger:{}, travelProvisionLedger:{}, restLedger:{}, fatigue:{level:"none",cause:null,updatedAt:null} },
