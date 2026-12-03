@@ -248,6 +248,7 @@ function updateFactionProfile(state, payload) {
   if (!eventExists(state, payload.sourceEventId) || !textOk(payload.reason, 400)) {
     return NO("faction-update-evidence-required", "Faction changes must cite an existing campaign event and explain why the profile changed.");
   }
+  if (faction.history.some(row => row.sourceEventId === payload.sourceEventId)) return NO("faction-profile-event-already-used", "A single campaign event cannot be counted repeatedly to rewrite this faction profile.");
   const textFields = { name: 120, identity: 500, goals: 600, methods: 500, publicReputation: 200 };
   const listFields = { leadership: 180, rivalries: 240, constraints: 240, vulnerabilities: 240, knownRelationships: 240 };
   const changes = {};
