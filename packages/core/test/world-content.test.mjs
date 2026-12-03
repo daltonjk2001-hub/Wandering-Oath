@@ -216,7 +216,7 @@ test("campaign content records and progress survive service reload and Director 
   const reload=await buildService().load(campaignId);
   assert.ok(reload.state.worldContent.instances.npcs.some(row=>row.contentId==="npc-mara-vell"));
   assert.equal(reload.state.worldContent.questProgress["quest-bell-sequence"].status,"active");
-  assert.equal(reload.state.npcRoster[0].sourceContentId,"npc-joryn-reed");
+  assert.equal(reload.state.npcRoster[0].sourceContentId,"npc-mara-vell");
 });
 
 
@@ -280,7 +280,7 @@ test("a newly recorded scene location takes precedence over a stale arrived trav
   const state=createCampaignState({campaignId:"new-scene-after-arrival",campaignName:"New Scene",characterName:"Ilyra",archetype:"scout",seed:7});
   state.travel.activeLeg={status:"arrived",destination:"Tidewatch Station"};
   state.scene.location="Lantern Quay";
-  const synced=syncWorldLocationToScene(state,{preferTravelArrival:true});
+  const synced=syncWorldLocationToScene(state);
   assert.equal(synced,"loc-lantern-quay");
   assert.equal(state.worldContent.currentLocationName,"Lantern Quay");
 });

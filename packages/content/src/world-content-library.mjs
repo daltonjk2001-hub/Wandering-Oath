@@ -1341,7 +1341,8 @@ export const WORLD_CONTENT_PACKS = Object.freeze({
         ],
         "trigger": {
           "kind": "campaign-event",
-          "eventType": "TravelHazardRecorded"
+          "eventType": "TravelHazardRecorded",
+          "description": "A recorded TravelHazardRecorded event confirms additional runoff exposure."
         },
         "description": "More workers may be exposed if the runoff path is not contained.",
         "possibleConsequences": [
@@ -1381,7 +1382,7 @@ export const WORLD_CONTENT_PACKS = Object.freeze({
           "A later encounter begins from a different position."
         ],
         "relatedQuestIds": [
-          "quest-watchstation",
+          "quest-meridian-engine",
           "quest-meridian-engine"
         ],
         "locationIds": [
