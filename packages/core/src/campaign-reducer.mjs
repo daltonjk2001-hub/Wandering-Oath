@@ -898,7 +898,12 @@ export function reduceCampaignCommand(state, command) {
         else {
           state.world.locations.push(structuredClone(discovery.location));
           const anchor = state.world.locations.find(row => row.id === discovery.locationId);
-          if (anchor && !anchor.connections.includes(discovery.location.id)) anchor.connections.push(discovery.location.id);
+          if (anchor) {
+            anchor.connections ??= [];
+            anchor.exits ??= [];
+            if (!anchor.connections.includes(discovery.location.id)) anchor.connections.push(discovery.location.id);
+            if (!anchor.exits.includes(discovery.location.id)) anchor.exits.push(discovery.location.id);
+          }
         }
       }
       if (discovery.type === "rumor") {
