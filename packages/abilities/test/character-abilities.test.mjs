@@ -101,7 +101,9 @@ test("Pack Protocol retrieves only a prepared item and spends once per scene", (
 
 test("Expedition Routine warns once when a tracked supply threshold is reached", () => {
   const state = campaign();
-  const established = activate(state,"expeditionRoutine",{metric:"water",threshold:2});
+  const rest = reduceCampaignCommand(state,{type:"takeRest",payload:{restId:"safe-rest-1",hours:1,safe:true,uninterrupted:true}});
+  assert.equal(rest.allowed,true);
+  const established = activate(state,"expeditionRoutine",{metric:"water",threshold:2,context:"safeRest",restId:"safe-rest-1"});
   assert.equal(established.allowed,true);
   assert.equal(evaluateCharacterAbilityMonitors(state,"test-before"),null);
   state.resourceState.expeditionSupplies.water = 2;
@@ -117,7 +119,7 @@ test("Remote Outfitter records access without creating free stock", () => {
   const state = campaign();
   const before = structuredClone(state.resourceState.expeditionSupplies);
   const result = activate(state,"remoteOutfitter",{
-    settledRegion:true,supplyNetworkKnown:true,sourceType:"market",
+    settledRegion:true,supplyNetworkKnown:true,settledPlace:state.scene.location,sourceType:"market",
     sourceName:"Lantern Quay Market",accessBasis:"A public market operates in this settled harbor.",
     localAvailabilityBasis:"Market stalls and listed vendors were encountered.",
     supplyTypes:["food","water"],
@@ -129,6 +131,7 @@ test("Remote Outfitter records access without creating free stock", () => {
 
 test("Uncharted Passage uses recorded clues and is once per active session", () => {
   const state = campaign();
+  state.journal.push({kind:"world",text:"The old cairns point inland."});
   const request = { clues:["The old cairns point inland.","A damaged survey marker names the northern ridge."],approach:"Follow the cairns to the ridge before committing.",uncertainty:"The marker may predate the latest landslide." };
   assert.equal(activate(state,"unchartedPassage",request).allowed,true);
   const second = activate(state,"unchartedPassage",request);
@@ -242,11 +245,12 @@ test("Field Engineer records a bounded adaptation and the campaign command advan
   const state = campaign();
   const inventory = state.resourceState.inventories[state.activeCharacter.id];
   inventory.items.push({id:"kit",name:"Repair Kit",category:"tool",quantity:1,bulk:1,condition:"intact"});
+  inventory.items.push({id:"sluice",name:"Manual Sluice Gate",category:"gear",quantity:1,bulk:4,condition:"damaged"});
   const before = state.worldTime.elapsedHours;
   const result = reduceCampaignCommand(state,{
     type:"activateCharacterAbility",
     payload:{abilityId:"fieldEngineer",request:{
-      simpleNonmagical:true,magical:false,target:"A jammed manual sluice gate",
+      simpleNonmagical:true,magical:false,targetType:"item",targetId:"sluice",
       adaptation:"A removable lever extension using the existing mounting point.",
       limit:"Only works while the gate's original ratchet remains intact.",
       timeWatches:1,toolItemIds:["kit"],
