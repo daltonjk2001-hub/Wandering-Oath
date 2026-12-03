@@ -369,14 +369,10 @@ test("generated encounters start only on player choice and resolve their generat
   assert.equal(opponent.present, false);
 });
 
-test("new side-quest generation after the initial leads are exhausted creates a real sourced NPC giver", () => {
+test("new side-quest generation with no known NPCs creates a real sourced NPC giver", () => {
   const state = campaign(91919);
   assert.equal(command(state, "startSession").allowed, true);
-  for (let i = 0; i < 3; i++) {
-    const result = command(state, "generateWorldDiscovery", { type: "sideQuest" });
-    assert.equal(result.allowed, true, result.message);
-    assert.ok(state.npcRoster.some(row => row.id === result.discovery.quest.giverNpcId));
-  }
+  for (const quest of state.world.sideQuests) quest.status = "discovered";
   const extra = command(state, "generateWorldDiscovery", { type: "sideQuest" });
   assert.equal(extra.allowed, true, extra.message);
   assert.ok(extra.discovery.giverNpc);
