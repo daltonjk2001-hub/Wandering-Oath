@@ -1,6 +1,7 @@
 # Stage 34 — Native AI Director Integration and Testing
 
-**Status:** NATIVE ENGINE IMPLEMENTED ON BRANCH — automated verification pending.
+**Status:** NATIVE ENGINE IMPLEMENTED AND VERIFIED ON BRANCH — draft PR, not merged.
+**Verified commit:** a7da0865434aa117f14c297712ed546eeba3ad7d
 **Branch:** stage-34-ai-director-integration
 **Baseline:** Stage 33 merge commit 1642f7f93aaeb7f2ca48671fafa3344e6cd709a3
 
@@ -54,4 +55,17 @@ This is our own in-game AI system, not a newly trained large language model. Thi
 
 ## 6. Verification and completion boundary
 
-The former provider/HTTP mock results do not validate this replacement and are not being carried forward as Stage 34 native-engine results. GitHub Actions must rerun against the native implementation. Stage 34 remains a draft PR and is not merged until the new Node, regression, production build, and real-browser tests pass and any failures are corrected.
+The former provider/HTTP mock results do not validate this replacement and are not being carried forward as Stage 34 native-engine results. The native-engine CI on commit `a7da0865434aa117f14c297712ed546eeba3ad7d` completed successfully:
+
+- **234/234 Node tests passed**, including the native Director unit and campaign-service integration tests.
+- **64/64** independent Stage 20/21 ability regression cases passed.
+- Production build passed.
+- **82/82** real-browser Chromium assertions passed on Chrome 158.0.8127.107.
+- Browser test confirmed actual freeform action narration, three approaches, Agility + Stealth recommendation, preservation of player-declared stakes, separate player confirmation, exactly one roll on the original declared action, and persistence after campaign reopen.
+- Browser runtime reported **zero uncaught errors**.
+
+The browser exercised a real rules-engine failure for the Scout's Stealth attempt; unit/scenario tests also fed actual mixed-dice success, partial-success, and failure results to the Director and separately verified automatic and mathematically impossible outcomes.
+
+This is our own in-game decision and narration engine, not a newly trained general-purpose language model. It uses local campaign-aware classification, planning rules, and authored narrative structures. It does not require an external provider, API key, subscription, or network request. Future expansion can deepen NPC autonomous behavior, world simulation, and narrative generation while preserving the campaign rules engine as the mechanical authority.
+
+The report-only latest branch head must finish its automated workflow before merge review. PR #10 remains a draft and is not merged.
