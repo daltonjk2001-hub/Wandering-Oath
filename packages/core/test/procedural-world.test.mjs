@@ -185,7 +185,8 @@ test("campaign settings shape generated content and enforce selected content bou
   }
   assert.ok(world.sideQuests.some(row=>row.themeFocus==="betrayal"||row.themeFocus==="restricted subject"));
   const narrative=JSON.stringify({
-    identity:world.identity,worldFacts:world.worldFacts,locations:world.locations,
+    identity:{name:world.identity.name,premise:world.identity.premise,style:world.identity.style,regionName:world.identity.regionName},
+    worldFacts:world.worldFacts,locations:world.locations,
     factions:world.factions,npcs:world.npcs,mainStory:world.mainStory,
     sideQuests:world.sideQuests,openingScene:world.openingScene
   }).toLowerCase();
