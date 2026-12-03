@@ -84,16 +84,33 @@ test("different player approaches produce different skills, check recommendation
   assert.equal(preserving.suggestedCheck.stakes,declaredStakes);
 });
 
-test("skill ranks and active pressure influence proposed difficulty without rolling dice",()=>{
+test("task difficulty follows situation pressure, while skill rank affects pool feasibility only",()=>{
   const state=sampleState();
   state.scene.pressure="";
   state.clocks=[];
-  const context=createDirectorContext(state);
-  const highSkill=generateLocalDirectorResponse({context,playerIntent:"I sneak past the guard."});
-  assert.equal(highSkill.suggestedCheck.difficulty,"easy");
+  const highRank=createDirectorContext(state);
+  const high=generateLocalDirectorResponse({context:highRank,playerIntent:"I sneak past the guard."});
+  assert.equal(high.suggestedCheck.difficulty,"difficult");
+
+  state.activeCharacter.skills.Stealth=2;
+  const lowerRank=createDirectorContext(state);
+  const lower=generateLocalDirectorResponse({context:lowerRank,playerIntent:"I sneak past the guard."});
+  assert.equal(lower.suggestedCheck.difficulty,"difficult");
+  assert.equal(lower.suggestedCheck.skill,"Stealth");
+
+  state.clocks=[{name:"Alarm",progress:3,segments:4,status:"active"}];
+  const urgent=createDirectorContext(state);
+  const harder=generateLocalDirectorResponse({context:urgent,playerIntent:"I sneak past the guard."});
+  assert.equal(harder.suggestedCheck.difficulty,"veryDifficult");
+
   state.activeCharacter.skills.Stealth=0;
-  const lowSkill=generateLocalDirectorResponse({context:createDirectorContext(state),playerIntent:"I sneak past the guard."});
-  assert.equal(lowSkill.suggestedCheck.difficulty,"difficult");
+  state.activeCharacter.skills["Sleight of Hand"]=0;
+  const impossible=generateLocalDirectorResponse({
+    context:createDirectorContext(state),playerIntent:"I sneak past the guard.",
+  });
+  assert.equal(impossible.suggestedCheck,null);
+  assert.match(impossible.narration,/cannot reach this task's target/i);
+  assert.match(impossible.narration,/No dice are rolled/i);
 });
 
 test("resolved success, partial success, failure and impossible checks are narrated from authoritative results",()=>{
