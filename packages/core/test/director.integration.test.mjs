@@ -81,7 +81,7 @@ test("player-confirmed suggested check resolves the same declared action once", 
     sceneId: loaded.state.scene.id, actionId: playerEntry.id,
     basedOnEventSequence: loaded.state.eventSequence,
     narration: "The current divides around a line of dark, stable stones.",
-    choices: [], suggestedCheck: suggestion, providerModel: "test-model",
+    choices: [], suggestedCheck: suggestion,
   }, loaded.revision);
   assert.equal(narration.allowed, true);
   loaded = await service.load(campaignId);
