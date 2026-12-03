@@ -104,7 +104,7 @@ function createNpcRelationship(state, payload) {
     return NO("relationship-obligations-invalid", "Each starting obligation needs a description and a valid direction.");
   }
   if (!Array.isArray(payload.knowledge ?? []) || (payload.knowledge ?? []).length > 30 ||
-      !(payload.knowledge ?? []).every(item => item && textOk(item.fact, 400) && textOk(item.source, 300) && VISIBILITY.has(item.visibility ?? "private"))) {
+      !(payload.knowledge ?? []).every(item => item && textOk(item.fact, 400) && textOk(item.source, 300) && KNOWLEDGE_VISIBILITY.has(item.visibility ?? "private"))) {
     return NO("relationship-knowledge-invalid", "Knowledge needs a fact, a credible source, and public, secret, or private visibility.");
   }
   const contact = payload.contact ?? null;
