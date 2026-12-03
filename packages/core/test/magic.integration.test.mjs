@@ -1040,6 +1040,14 @@ test("Magic: None prohibits tradition purchases, spell learning, and magic-profi
   const learn=await service.dispatch(campaignId,"learnSpell",{spellId:spell.id,acquisition:"A found manuscript",sourceType:"manuscript",sourceQuality:"unique"},loaded.revision);
   assert.equal(learn.allowed,false);
   assert.equal(learn.code,"magic-prohibited-by-setting");
+  loaded=await service.load(campaignId);
+  const cast=await service.dispatch(campaignId,"beginSpellCast",{spellId:spell.id,targetId:state.activeCharacter.id},loaded.revision);
+  assert.equal(cast.allowed,false);
+  assert.equal(cast.code,"magic-prohibited-by-setting");
+  loaded=await service.load(campaignId);
+  const ritual=await service.dispatch(campaignId,"beginSpellRitual",{spellId:spell.id},loaded.revision);
+  assert.equal(ritual.allowed,false);
+  assert.equal(ritual.code,"magic-prohibited-by-setting");
   const after=await service.load(campaignId);
   assert.equal(after.state.activeCharacter.ap,100);
   assert.deepEqual(after.state.activeCharacter.magicTraditions,[]);
