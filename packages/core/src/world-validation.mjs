@@ -236,7 +236,8 @@ export function validateGeneratedDiscovery(world, discovery) {
   }
   if (discovery?.type === "sideQuest") {
     const quest = discovery.quest;
-    if (!quest || !npcs.has(quest.giverNpcId) || !locations.has(quest.locationId) ||
+    const giverValid = Boolean(quest) && (npcs.has(quest.giverNpcId) || discovery.giverNpc?.id === quest.giverNpcId);
+    if (!quest || !giverValid || !locations.has(quest.locationId) ||
         !Array.isArray(quest.objectives) || !quest.objectives.length ||
         !Number.isInteger(quest.rewardIntent?.advancementPoints) ||
         quest.rewardIntent.advancementPoints < 1 || quest.rewardIntent.advancementPoints > 3) errors.push("Generated side-quest references, objectives, or reward are invalid.");
