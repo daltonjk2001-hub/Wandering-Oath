@@ -314,11 +314,11 @@ test("social checks resolve through the core mixed-dice system without auto-chan
 
 test("failed social approaches cannot be repeated with the same terms, but revised offers may be tried", async () => {
   const probe = createCampaignState({ campaignId: "social-fail-probe", campaignName: "Probe", characterName: "Scout", archetype: "scout", seed: 1 });
-  const seed = findSeed(probe.activeCharacter.attributes.Presence, probe.activeCharacter.skills.Persuasion, 5, "failure");
+  const seed = findSeed(probe.activeCharacter.attributes.Presence, probe.activeCharacter.skills.Persuasion, 2, "failure");
   const { campaignId, service } = await campaign("scout", seed);
   const npc = await addNpc(service, campaignId);
   const payload = {
-    npcId: npc.id, attribute: "Presence", skill: "Persuasion", difficulty: "extreme",
+    npcId: npc.id, attribute: "Presence", skill: "Persuasion", difficulty: "moderate",
     request: "Reveal the watch patrol schedule", otherSideWants: "Protect the harbor",
     otherSideFears: "A rival faction will exploit the information", offer: "A modest payment",
     riskThreat: "The meeting could be observed", stakes: "The NPC may refuse and alert their superior",
