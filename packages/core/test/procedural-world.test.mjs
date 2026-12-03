@@ -162,6 +162,48 @@ test("player-selected starting region and hybrid settings are pinned into the ge
   assert.equal(world.generationManifest.settings.startingRegion, "The Glass Marshes");
 });
 
+test("campaign settings shape generated content and enforce selected content boundaries",()=>{
+  const spec=approveCampaignSpecification(createCampaignSpecification({
+    rawConcept:"A frontier mystery about rebuilding a damaged trade network.",
+    tone:"somber",difficulty:"extreme",scale:"continental",
+    technologyLevel:"industrial",magicLevel:"rare",
+    themes:["spiders","betrayal"],
+    contentBoundaries:["No violence","No spiders"],
+    startingRegion:"The Ashen March"
+  }));
+  const world=generateProceduralWorld({seed:82828,specification:spec});
+  assert.equal(world.identity.regionName,"The Ashen March");
+  assert.equal(world.generationProfile.tone,"somber");
+  assert.equal(world.generationProfile.difficulty,"extreme");
+  assert.equal(world.generationProfile.scale,"continental");
+  assert.equal(world.generationProfile.technologyLevel,"industrial");
+  assert.equal(world.generationProfile.magicLevel,"rare");
+  assert.equal(world.generationProfile.encounterThreatBudget,4);
+  assert.equal(world.factions.every(row=>row.reach==="continental"),true);
+  for(const field of ["technologyDescription","magicDescription","toneDescription","scaleDescription"]){
+    assert.ok(world.identity.premise.includes(world.generationProfile[field]),field);
+  }
+  assert.ok(world.sideQuests.some(row=>row.themeFocus==="betrayal"||row.themeFocus==="restricted subject"));
+  const narrative=JSON.stringify({
+    identity:world.identity,worldFacts:world.worldFacts,locations:world.locations,
+    factions:world.factions,npcs:world.npcs,mainStory:world.mainStory,
+    sideQuests:world.sideQuests,openingScene:world.openingScene
+  }).toLowerCase();
+  assert.equal(narrative.includes("spider"),false);
+  assert.equal(world.generationProfile.contentPolicy.nonviolent,true);
+  assert.throws(()=>generateProceduralDiscovery({world,type:"encounter",sequence:1}),/nonviolent content boundary/);
+  assert.equal(validateGeneratedWorld(world,spec).valid,true,validateGeneratedWorld(world,spec).errors.join(" "));
+});
+
+test("older saved generated worlds remain discoverable after the generator version increments",()=>{
+  const world=campaign(28282).world;
+  world.generatorVersion="native-procedural-v1.1.0";
+  delete world.generationProfile;
+  const discovery=generateProceduralDiscovery({world,type:"location",sequence:1});
+  assert.equal(discovery.type,"location");
+  assert.ok(discovery.location.id);
+});
+
 test("the same seed reproduces the same world and a new seed produces a different campaign", () => {
   const first = generateProceduralWorld({ seed: 77, setting: "High fantasy adventure", archetype: "scout" });
   const repeat = generateProceduralWorld({ seed: 77, setting: "High fantasy adventure", archetype: "scout" });
@@ -292,6 +334,105 @@ test("treasure enters inventory only when claimed at its recorded location and c
   const duplicate = command(state, "claimWorldTreasure", { discoveryId: cache.id });
   assert.equal(duplicate.allowed, false);
   assert.equal(duplicate.code, "treasure-unavailable");
+});
+
+test("quest evidence must satisfy both quest-wide and active-objective event type rules",()=>{
+  const state=campaign(6060);
+  assert.equal(command(state,"startSession").allowed,true);
+  const discovered=command(state,"generateWorldDiscovery",{type:"sideQuest"});
+  assert.equal(discovered.allowed,true,discovered.message);
+  const quest=discovered.discovery.quest;
+  assert.equal(command(state,"acceptWorldQuest",{questId:quest.id}).allowed,true);
+
+  const treasureDiscovery=command(state,"generateWorldDiscovery",{type:"treasure"});
+  assert.equal(treasureDiscovery.allowed,true,treasureDiscovery.message);
+  const cache=treasureDiscovery.discovery.cache;
+  const claim=command(state,"claimWorldTreasure",{discoveryId:cache.id});
+  assert.equal(claim.allowed,true,claim.message);
+  const treasureEvidence=state.domainEvents.filter(row=>row.type==="WorldTreasureClaimed").at(-1);
+  assert.ok(treasureEvidence?.id);
+
+  const objectiveOneMismatch=command(state,"completeWorldQuestObjective",{
+    questId:quest.id,objectiveId:quest.objectives[0].id,evidenceEventId:treasureEvidence.id,
+    confirmed:true,resolution:"Try an event type outside the active objective allowlist."
+  });
+  assert.equal(objectiveOneMismatch.allowed,false);
+  assert.equal(objectiveOneMismatch.code,"quest-evidence-type-not-allowed");
+
+  const firstEvent=state.domainEvents.find(row=>row.type==="WorldDiscoveryGenerated"&&row.data.discoveryId===discovered.discovery.id);
+  const first=command(state,"completeWorldQuestObjective",{
+    questId:quest.id,objectiveId:quest.objectives[0].id,evidenceEventId:firstEvent.id,
+    confirmed:true,resolution:"The original discovery reveals the first required lead."
+  });
+  assert.equal(first.allowed,true,first.message);
+  assert.equal(first.quest.objectives[1].status,"active");
+
+  const questWideMismatch=command(state,"completeWorldQuestObjective",{
+    questId:quest.id,objectiveId:quest.objectives[1].id,evidenceEventId:treasureEvidence.id,
+    confirmed:true,resolution:"This objective mentions treasure, but the quest-wide list excludes it."
+  });
+  assert.equal(questWideMismatch.allowed,false);
+  assert.equal(questWideMismatch.code,"quest-evidence-type-not-allowed");
+
+  const reused=command(state,"completeWorldQuestObjective",{
+    questId:quest.id,objectiveId:quest.objectives[1].id,evidenceEventId:firstEvent.id,
+    confirmed:true,resolution:"Reusing evidence from the earlier objective must be rejected."
+  });
+  assert.equal(reused.allowed,false);
+
+  const second=command(state,"generateWorldDiscovery",{type:"location"});
+  assert.equal(second.allowed,true,second.message);
+  const secondEvent=state.domainEvents.filter(row=>row.type==="WorldDiscoveryGenerated"&&row.data.discoveryId===second.discovery.id).at(-1);
+  const complete=command(state,"completeWorldQuestObjective",{
+    questId:quest.id,objectiveId:quest.objectives[1].id,evidenceEventId:secondEvent.id,
+    confirmed:true,resolution:"A distinct discovery closes the remaining objective."
+  });
+  assert.equal(complete.allowed,true,complete.message);
+  assert.equal(complete.quest.status,"completed");
+  assert.deepEqual(new Set(state.activeCharacter.progressionEvidenceEventIds),new Set([firstEvent.id,secondEvent.id]));
+});
+
+test("manual AP and major milestone commands require valid, unused recorded evidence",()=>{
+  const state=campaign(91928);
+  const initialAp=state.activeCharacter.ap;
+  const missingAward=command(state,"awardAP",{amount:2,reason:"Unlinked grant"});
+  assert.equal(missingAward.allowed,false);
+  assert.equal(missingAward.code,"ap-evidence-invalid");
+  assert.equal(state.activeCharacter.ap,initialAp);
+  const missingMilestone=command(state,"markMilestone",{confirmed:true,description:"A turning point"});
+  assert.equal(missingMilestone.allowed,false);
+  assert.equal(missingMilestone.code,"milestone-evidence-invalid");
+  assert.equal(state.activeCharacter.majorCampaignMilestone,false);
+
+  assert.equal(command(state,"startSession").allowed,true);
+  const first=command(state,"generateWorldDiscovery",{type:"location"});
+  assert.equal(first.allowed,true,first.message);
+  const evidence=state.domainEvents.filter(row=>row.type==="WorldDiscoveryGenerated"&&row.data.discoveryId===first.discovery.id).at(-1);
+  const unrelated=state.domainEvents.find(row=>row.type==="SessionStarted");
+  const unrelatedAward=command(state,"awardAP",{amount:1,reason:"Session start is not progression evidence",evidenceEventId:unrelated.id});
+  assert.equal(unrelatedAward.allowed,false);
+  assert.equal(unrelatedAward.code,"ap-evidence-invalid");
+  const award=command(state,"awardAP",{amount:2,reason:"A lead was verified",evidenceEventId:evidence.id});
+  assert.equal(award.allowed,true,award.message);
+  const duplicate=command(state,"awardAP",{amount:1,reason:"Reuse the same event",evidenceEventId:evidence.id});
+  assert.equal(duplicate.allowed,false);
+  assert.equal(duplicate.code,"ap-evidence-invalid");
+
+  const next=command(state,"generateWorldDiscovery",{type:"location"});
+  assert.equal(next.allowed,true,next.message);
+  const milestoneEvidence=state.domainEvents.filter(row=>row.type==="WorldDiscoveryGenerated"&&row.data.discoveryId===next.discovery.id).at(-1);
+  const milestone=command(state,"markMilestone",{
+    confirmed:true,description:"The town secured a lasting truce",evidenceEventId:milestoneEvidence.id
+  });
+  assert.equal(milestone.allowed,true,milestone.message);
+  const recorded=state.domainEvents.find(row=>row.type==="MajorMilestoneRecorded");
+  assert.equal(recorded.data.evidenceEventId,milestoneEvidence.id);
+  assert.equal(state.activeCharacter.majorCampaignMilestoneEvidenceEventId,milestoneEvidence.id);
+  const secondMilestone=command(state,"markMilestone",{
+    confirmed:true,description:"Another milestone",evidenceEventId:milestoneEvidence.id
+  });
+  assert.equal(secondMilestone.allowed,false);
+  assert.equal(secondMilestone.code,"milestone-already-recorded");
 });
 
 test("side quests advance through recorded evidence and award AP only on completion", () => {

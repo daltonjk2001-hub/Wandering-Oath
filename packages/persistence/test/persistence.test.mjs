@@ -35,7 +35,7 @@ function encounterCampaign() {
   return {
     campaignId: "vanguard-solo",
     abilityState: createEncounterState({ encounterId: "encounter-17" }),
-    activeCharacter: { ap: 0, ownedAbilities: [], ranks: { skills: {}, attributes: {} } },
+    activeCharacter: { ap: 0, ownedAbilities: ["coordinatedAssault"], ranks: { skills: {}, attributes: {} } },
   };
 }
 function travelCampaign() {
@@ -121,6 +121,33 @@ test("Expedition Logistics designation survives reload and duplicate execution c
   assert.equal(loaded.state.abilityState.supplyUnits.length, 1);
   assert.equal(loaded.state.abilityState.supplyUnits[0].currentUse, "drink");
   assert.equal(loaded.state.abilityState.soloContingency.redirected, true);
+});
+
+test("direct persistence commands reject Ritual Authority requests without the purchased ability",async()=>{
+  const seed=soloRitualCampaign();
+  seed.campaignId="mage-ritual-no-ownership";
+  seed.activeCharacter.ownedAbilities=[];
+  const direct=new CampaignAbilityService(new JsonFileCampaignStore(root),{initialStateFactory:()=>seed});
+  const ritual=createEligibleSoloRitual({id:"ritual-direct-owner-gate"});
+  const commands=[
+    ["beginGroupRitual",{ritual,participants:[],assignments:{}}],
+    ["resolveGroupRitualContribution",{ritual,request:{roleId:"lead"}}],
+    ["beginSoloRitual",{ritual}],
+    ["recordCompletedRitualStage",{ritualId:ritual.id,stageId:"stage-1"}],
+    ["beginNextRitualStage",{ritualId:ritual.id}],
+    ["protectRitualCheckpoint",{ritual,request:{stageId:"stage-1",afterStageBeforeNext:true}}],
+    ["applyRitualInterruption",{ritual,request:{tag:"disturbance"}}],
+    ["endRitualInstance",{ritualId:ritual.id}]
+  ];
+  for(const [type,payload] of commands){
+    const result=await direct.execute(command(type,payload,{
+      campaignId:seed.campaignId,commandId:"unowned-"+type
+    }));
+    assert.equal(result.allowed,false,type);
+    assert.equal(result.code,"ability-not-owned",type);
+  }
+  const loaded=await direct.load(seed.campaignId);
+  assert.deepEqual(loaded.state.abilityState.ritualInstances,{});
 });
 
 test("Ritual checkpoint and protected-stage consumption survive multiple reloads", async () => {

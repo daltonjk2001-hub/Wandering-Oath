@@ -544,10 +544,22 @@ function renderSocialPanel(s) {
     '</section>';
 }
 
-function renderWorldEvidenceOptions(state, usedEvidenceIds = []) {
-  const accepted = new Set(["MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed", "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded", "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded", "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved", "WorldSideQuestCompleted"]);
+const PROGRESSION_EVIDENCE_TYPES = new Set(["MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed", "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded", "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded", "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved"]);
+function renderProgressionEvidenceOptions(state) {
+  const used = new Set(state.activeCharacter?.progressionEvidenceEventIds ?? []);
   const events = (state.domainEvents || []).filter(event =>
-    accepted.has(event.type) && !usedEvidenceIds.includes(event.id) &&
+    PROGRESSION_EVIDENCE_TYPES.has(event.type) && !used.has(event.id) &&
+    (event.type !== "MixedDiceCheckResolved" || ["success", "partial", "automatic"].includes(event.data?.outcome))
+  ).slice(-10);
+  return '<option value="">Select unused recorded evidence</option>' + events.map(event =>
+    '<option value="' + escapeHtml(event.id) + '">' + escapeHtml(event.summary || event.type) + ' · ' + escapeHtml(event.type) + '</option>'
+  ).join("");
+}
+function renderWorldEvidenceOptions(state, usedEvidenceIds = [], allowedTypes = null) {
+  const accepted = new Set(["MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed", "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded", "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded", "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved", "WorldSideQuestCompleted"]);
+  const permitted = allowedTypes?.length ? new Set(allowedTypes.filter(type => accepted.has(type))) : accepted;
+  const events = (state.domainEvents || []).filter(event =>
+    permitted.has(event.type) && !usedEvidenceIds.includes(event.id) &&
     (event.type !== "MixedDiceCheckResolved" || ["success", "partial", "automatic"].includes(event.data?.outcome))
   ).slice(-10);
   return '<option value="">Select recorded evidence</option>' + events.map(event =>
@@ -593,7 +605,7 @@ function renderGeneratedWorldPanel(state, chapterActive) {
   const main = world.mainStory;
   const currentAct = main?.acts?.[main.currentActIndex ?? 0];
   const isFinalAct = Boolean(currentAct && main.currentActIndex === main.acts.length - 1);
-  const mainEvidence = renderWorldEvidenceOptions(state, main?.usedEvidenceEventIds || []);
+  const mainEvidence = renderProgressionEvidenceOptions(state);
   const mainProgress = main?.status === "active" && currentAct && chapterActive
     ? '<form id="main-story-progress-form" class="inline-form"><label>Evidence from the campaign<select name="evidenceEventId" required>' + mainEvidence + '</select></label><label>How did this resolve the act?<input name="resolution" required maxlength="500" placeholder="Describe what the character uncovered or changed."></label>' +
       (isFinalAct ? '<label>Choose the ending<select name="endingPath" required>' + main.endingPaths.map(path => '<option value="' + escapeHtml(path) + '">' + escapeHtml(path) + '</option>').join("") + '</select></label>' : '') +
@@ -602,7 +614,8 @@ function renderGeneratedWorldPanel(state, chapterActive) {
   const activeQuestProgress = knownQuests.filter(quest => quest.status === "active").map(quest => {
     const objective = (quest.objectives || []).find(row => row.status === "active");
     if (!objective) return "";
-    const options = renderWorldEvidenceOptions(state, quest.usedEvidenceEventIds || []);
+    const permittedTypes = (objective.evidenceTypes ?? []).filter(type => (quest.evidenceConditions?.allowedTypes ?? []).includes(type));
+    const options = renderWorldEvidenceOptions(state, quest.usedEvidenceEventIds || [], permittedTypes);
     return '<details class="tool-details"><summary>' + escapeHtml(quest.title) + '</summary><p><strong>Current objective:</strong> ' + escapeHtml(objective.description) + '</p><form data-quest-progress data-quest-id="' + escapeHtml(quest.id) + '" data-objective-id="' + escapeHtml(objective.id) + '" class="inline-form"><label>Recorded evidence<select name="evidenceEventId" required>' + options + '</select></label><label>How was it resolved?<input name="resolution" required maxlength="500" placeholder="Describe what the character accomplished."></label><button class="button small primary" type="submit">Complete objective</button></form></details>';
   }).join("");
   return '<section class="action-panel generated-world-panel">' +
@@ -670,10 +683,10 @@ function renderGame() {
         </section>
         <aside class="rightbar">
           <section class="side-panel"><div class="panel-heading"><h3>Campaign controls</h3><span>Save-safe</span></div><p class="small-muted">Every action is committed to local storage with a command ID. Reloading the app does not refresh abilities, time, or chapter limits.</p><div class="stack-buttons">${btn("award-ap-toggle","Award progression AP","subtle wide")}${btn("npc-toggle","Add / track NPC","subtle wide")}${btn("note-toggle","Add journal note","subtle wide")}${btn("milestone-toggle","Record major milestone","subtle wide")}</div>
-            <div id="award-ap-panel" class="hidden-form"><form id="award-ap-form"><label>AP amount<select name="amount"><option>1</option><option>2</option><option>3</option></select></label><label>Meaningful progress reason<input name="reason" required maxlength="400" placeholder="Secured the river crossing"></label><button class="button primary small">Award AP</button></form></div>
+            <div id="award-ap-panel" class="hidden-form"><form id="award-ap-form"><label>AP amount<select name="amount"><option>1</option><option>2</option><option>3</option></select></label><label>Meaningful progress reason<input name="reason" required maxlength="400" placeholder="Secured the river crossing"></label><label>Recorded campaign evidence<select name="evidenceEventId" required>${renderProgressionEvidenceOptions(s)}</select></label><button class="button primary small">Award AP</button></form></div>
             <div id="npc-panel" class="hidden-form"><form id="npc-form"><label>NPC name<input name="name" required maxlength="120" placeholder="Mara, the ferryman"></label><label>Role<input name="role" maxlength="80" value="Potential ally"></label><label class="inline-check"><input type="checkbox" name="willing"> Currently willing</label><label class="inline-check"><input type="checkbox" name="capable"> Capable in combat</label><label>Known spell IDs (comma-separated)<input name="knownSpells" maxlength="300" placeholder="ember_bolt, spellbreak"></label><label class="inline-check"><input type="checkbox" name="magicAuthorized"> Recognized magical authority authorizes this NPC</label><label class="inline-check"><input type="checkbox" name="magicException"> Exceptional opportunity permits forbidden magic</label><label>Authority / exception record<input name="magicAuthorityRecord" maxlength="300" placeholder="License, sponsor, or exceptional circumstance"></label><div class="form-pair"><label>Intellect Rank<select name="spellIntellect"><option >1</option><option selected>2</option><option >3</option><option >4</option><option >5</option></select></label><label>Resolve Rank<select name="spellResolve"><option >1</option><option selected>2</option><option >3</option><option >4</option><option >5</option></select></label></div><label>Spellcasting Skill Rank<select name="spellcastingRank"><option selected>0</option><option >1</option><option >2</option><option >3</option><option >4</option><option >5</option><option >6</option></select></label><div class="form-pair"><label>Starting range<select name="rangeFromPc"><option>Engaged</option><option selected>Close</option><option>Near</option><option>Far</option><option>Distant</option></select></label><label>Behavior<select name="behavior"><option value="aggressive">Aggressive</option><option value="defensive">Defensive</option><option value="withdraw">Withdraw</option></select></label></div><div class="form-pair"><label>Passive Guard<select name="passiveGuard"><option>0</option><option selected>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Armor Protection<select name="armorProtection"><option selected>0</option><option>1</option><option>2</option></select></label></div><button class="button primary small">Add NPC</button></form></div>
             <div id="note-panel" class="hidden-form"><form id="note-form"><label>Campaign note<textarea name="text" rows="3" required maxlength="4000" placeholder="An important clue, promise, or unresolved question…"></textarea></label><button class="button primary small">Save note</button></form></div>
-            <div id="milestone-panel" class="hidden-form"><form id="milestone-form"><label>Major milestone<input name="description" required maxlength="500" placeholder="The harbor factions agreed to a truce"></label><label class="inline-check"><input type="checkbox" name="confirmed" required> This milestone occurred in play</label><button class="button primary small">Record milestone</button></form></div>
+            <div id="milestone-panel" class="hidden-form"><form id="milestone-form"><label>Major milestone<input name="description" required maxlength="500" placeholder="The harbor factions agreed to a truce"></label><label>Recorded campaign evidence<select name="evidenceEventId" required>${renderProgressionEvidenceOptions(s)}</select></label><label class="inline-check"><input type="checkbox" name="confirmed" required> This milestone occurred in play</label><button class="button primary small">Record milestone</button></form></div>
           </section>
           <section class="side-panel"><div class="panel-heading"><h3>Structured encounter</h3><span>${encounter ? `Round ${s.encounter.round}` : "Not active"}</span></div><p class="small-muted">Theater-of-the-mind is the default. NPCs are tracked separately and never become extra PCs.</p>${encounter ? `<div class="tool-inline"><label>Opening created by a resolved PC action<input id="opening-description" placeholder="The guard is distracted by the bell"></label>${btn("create-opening","Record clear opening","subtle wide")}</div>` : `<div class="small-muted">Start an encounter when initiative and structured actions matter.</div>`}</section>
           ${renderResourceAndTravelPanel(s)}
@@ -869,7 +882,7 @@ function bindGameEvents() {
   document.getElementById("npc-toggle")?.addEventListener("click", () => togglePanel("npc-panel"));
   document.getElementById("note-toggle")?.addEventListener("click", () => togglePanel("note-panel"));
   document.getElementById("milestone-toggle")?.addEventListener("click", () => togglePanel("milestone-panel"));
-  document.getElementById("award-ap-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("awardAP", { amount:Number(d.get("amount")), reason:d.get("reason") }); });
+  document.getElementById("award-ap-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("awardAP", { amount:Number(d.get("amount")), reason:d.get("reason"), evidenceEventId:d.get("evidenceEventId") }); });
   document.getElementById("npc-form")?.addEventListener("submit", event => {
     event.preventDefault(); const d=new FormData(event.currentTarget); const capable=d.has("capable");
     const combat=capable?{
@@ -878,7 +891,7 @@ function bindGameEvents() {
     runCommand("addNpc", { name:d.get("name"), role:d.get("role"), willing:d.has("willing"), capable, combat, knownSpells:String(d.get("knownSpells")??"").split(",").map(x=>x.trim()).filter(Boolean), magicAuthorization:{authorizationConfirmed:d.has("magicAuthorized"),exceptionConfirmed:d.has("magicException"),authorityRecord:d.get("magicAuthorityRecord")}, attributes:{Intellect:Number(d.get("spellIntellect")),Resolve:Number(d.get("spellResolve"))}, skills:{"Spellcasting":Number(d.get("spellcastingRank"))} });
   });
   document.getElementById("note-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("addJournalNote", { text:d.get("text") }); });
-  document.getElementById("milestone-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("markMilestone", { description:d.get("description"), confirmed:d.has("confirmed") }); });
+  document.getElementById("milestone-form")?.addEventListener("submit", event => { event.preventDefault(); const d=new FormData(event.currentTarget); runCommand("markMilestone", { description:d.get("description"), confirmed:d.has("confirmed"), evidenceEventId:d.get("evidenceEventId") }); });
   document.querySelectorAll("[data-damage-item]")?.forEach(button=>button.addEventListener("click",()=>runCommand("damageInventoryItem",{itemId:button.dataset.damageItem,operationId:crypto.randomUUID(),reason:"Damage recorded from the campaign fiction."})));
   document.getElementById("craft-workspace-form")?.addEventListener("submit",event=>{event.preventDefault();const d=new FormData(event.currentTarget);runCommand("recordCraftingWorkspace",{level:d.get("level"),location:d.get("location"),details:d.get("details")});});
   document.getElementById("craft-learn-form")?.addEventListener("submit",event=>{event.preventDefault();const d=new FormData(event.currentTarget);runCommand("learnCraftingRecipe",{recipeId:d.get("recipeId"),source:d.get("source")});});
