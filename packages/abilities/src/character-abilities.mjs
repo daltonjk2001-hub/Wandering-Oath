@@ -172,8 +172,76 @@ function legacyAbility(campaign, abilityId, request) {
       return activateCoordinatedAssault(state, request);
     case "formationCommander":
       return activateFormationCommander(state, request);
-    case "battlefieldMaestro":
-      return activateBattlefieldMaestro(state, request);
+    case "battlefieldMaestro": {
+      campaign.abilityState.tacticalPlans ??= [];
+      if (request.action === "preparePlan") {
+        const mode = request.mode;
+        if (!["solo","group"].includes(mode) || !safeText(request.objectiveId, 160) ||
+            !Array.isArray(request.establishedSequence) || request.establishedSequence.length < 1 ||
+            request.establishedSequence.length > 12 || !request.establishedSequence.every(step => safeText(step, 200)) ||
+            !Array.isArray(request.anticipatedObstacleIds) || request.anticipatedObstacleIds.length < 1 ||
+            request.anticipatedObstacleIds.length > 8 ||
+            !request.anticipatedObstacleIds.every(id => safeText(id, 100)) ||
+            new Set(request.anticipatedObstacleIds).size !== request.anticipatedObstacleIds.length ||
+            !request.contingencies || typeof request.contingencies !== "object") {
+          return no("battlefield-plan-incomplete", "Prepare a solo or group plan with an objective, ordered steps, anticipated obstacle IDs, and a contingency for each obstacle.");
+        }
+        const contingencies = {};
+        for (const obstacleId of request.anticipatedObstacleIds) {
+          const description = request.contingencies[obstacleId]?.description;
+          if (!safeText(description, 300)) return no("battlefield-contingency-missing", "Every anticipated obstacle needs a specific recorded contingency.");
+          contingencies[obstacleId] = { description:clean(description) };
+        }
+        const plan = {
+          id:nextId(campaign,"tactical-plan",campaign.abilityState.tacticalPlans.length),
+          abilityId:"battlefieldMaestro", mode,
+          objectiveId:clean(request.objectiveId),
+          establishedSequence:request.establishedSequence.map(clean),
+          anticipatedObstacleIds:[...request.anticipatedObstacleIds],
+          contingencies,
+          pcHelpedPrepare:mode === "group", preparedByPc:mode === "solo",
+          preparedBeforeObstacle:true, sceneId:campaign.scene?.id ?? null,
+          sessionId:campaign.chapter?.id ?? null,
+          journalCountAtPreparation:(campaign.journal ?? []).length,
+          preparedAtEventSequence:campaign.eventSequence ?? 0,
+          createdAt:new Date().toISOString(), status:"prepared",
+        };
+        campaign.abilityState.tacticalPlans.push(plan);
+        return ok("battlefield-plan-prepared", "A pre-obstacle plan and bounded contingencies are recorded. The ability remains unused until an anticipated obstacle is actually recorded in the scene.", { plan:structuredClone(plan) });
+      }
+      if (request.action === "declareContingency") {
+        const plan = campaign.abilityState.tacticalPlans.find(row => row.id === request.planId && row.status === "prepared");
+        if (!plan || plan.sceneId !== campaign.scene?.id || plan.sessionId !== campaign.chapter?.id) return no("prepared-battlefield-plan-required", "Choose a prepared plan from this scene and session.");
+        const obstacleId = request.obstacleId;
+        if (!plan.anticipatedObstacleIds.includes(obstacleId) || !safeText(request.obstacleEvidence, 240)) return no("obstacle-not-preidentified", "The obstacle must have been listed in the plan and identified with matching evidence.");
+        const evidence = (campaign.journal ?? []).slice(plan.journalCountAtPreparation + 1).find(row =>
+          row.kind === "player" && row.sceneId === plan.sceneId &&
+          (row.text ?? "").toLowerCase().includes(clean(request.obstacleEvidence).toLowerCase())
+        );
+        if (!evidence) return no("obstacle-not-recorded-after-plan", "Record the obstacle in a later player action in this scene; an obstacle entered before plan preparation cannot trigger Battlefield Maestro.");
+        const enginePlan = {
+          definedObjective:true, objectiveId:plan.objectiveId,
+          establishedSequence:[...plan.establishedSequence],
+          preparedBeforeObstacle:true,
+          anticipatedObstacleIds:[...plan.anticipatedObstacleIds],
+          contingencies:structuredClone(plan.contingencies),
+          pcHelpedPrepare:plan.pcHelpedPrepare, preparedByPc:plan.preparedByPc,
+        };
+        const result = activateBattlefieldMaestro(state, {
+          mode:plan.mode, plan:enginePlan, obstacleId,
+          obstacleOccurred:true, allyIds:request.allyIds,
+        });
+        if (result.allowed) {
+          plan.status = "contingency-declared";
+          plan.declaredObstacleId = obstacleId;
+          plan.obstacleEvidence = clean(request.obstacleEvidence);
+          plan.observedActionId = evidence.id ?? null;
+          plan.declaredAt = new Date().toISOString();
+        }
+        return result;
+      }
+      return no("ability-action-invalid", "Battlefield Maestro action must be preparePlan or declareContingency.");
+    }
     case "expeditionLogistics": {
       if (!campaign.travel?.activeLeg || !["prepared","in-progress"].includes(campaign.travel.activeLeg.status)) {
         return no("active-travel-leg-required", "Expedition Logistics requires a prepared or active recorded travel leg.");
