@@ -174,7 +174,10 @@ function makeChoices(context, intentId, seed, check) {
     .map(([label,approach,risk]) => ({ label,approach,risk }));
 }
 
+function clipIntent(intent) { return intent.length > 900 ? intent.slice(0,900) + "…" : intent; }
+
 function actionFrame(context, intentId, playerIntent, check) {
+  const action = clipIntent(playerIntent);
   const place = context.scene.location || context.scene.title || "the current scene";
   const pressure = context.scene.pressure
     ? `The pressure remains clear: ${context.scene.pressure}`
@@ -200,12 +203,13 @@ function actionFrame(context, intentId, playerIntent, check) {
     ? `A fitting rules check is ${check.attribute} + ${check.skill} at ${check.difficulty.replace(/[A-Z]/g," $&").toLowerCase()} difficulty. That is a recommendation, not a roll.`
     : "No check is recommended yet; resolve this as a straightforward interaction or choose a more specific approach.";
   return {
-    narration:`${intros[intentId] ?? intros.general} You attempt: “${playerIntent}” ${pressure} ${uncertainty}`,
+    narration:`${intros[intentId] ?? intros.general} You attempt: “${action}” ${pressure} ${uncertainty}`,
     sceneFocus:focus || place,
   };
 }
 
 function outcomeFrame(context, playerIntent, check) {
+  const action = clipIntent(playerIntent);
   const stakes = check.stakes ? `Declared stakes: ${check.stakes}` : "Use only the stakes declared before the roll.";
   const place = context.scene.location || "this scene";
   const pressure = context.scene.pressure
@@ -219,17 +223,17 @@ function outcomeFrame(context, playerIntent, check) {
       };
     case "automatic":
       return {
-        narration:`The rules engine finds no meaningful uncertainty here: the straightforward part of “${playerIntent}” resolves without a roll in ${place}. This does not clear unrelated scene pressure. ${pressure}`,
+        narration:`The rules engine finds no meaningful uncertainty here: the straightforward part of “${action}” resolves without a roll in ${place}. This does not clear unrelated scene pressure. ${pressure}`,
         sceneFocus:context.scene.objective || "Choose what to address next",
       };
     case "success":
       return {
-        narration:`The check succeeds. Your declared approach—“${playerIntent}”—achieves its immediate objective at ${place}. Apply the result and any earned Surges through the rules engine; do not treat this as clearing every remaining obstacle. ${pressure}`,
+        narration:`The check succeeds. Your declared approach—“${action}”—achieves its immediate objective at ${place}. Apply the result and any earned Surges through the rules engine; do not treat this as clearing every remaining obstacle. ${pressure}`,
         sceneFocus:context.scene.objective || "Decide how to use the opening",
       };
     case "partial":
       return {
-        narration:`The check produces a partial success: you make real progress on “${playerIntent}”, but the declared cost or complication also applies. ${stakes} Keep the benefit and the cost together; do not upgrade this to an unqualified success. ${pressure}`,
+        narration:`The check produces a partial success: you make real progress on “${action}”, but the declared cost or complication also applies. ${stakes} Keep the benefit and the cost together; do not upgrade this to an unqualified success. ${pressure}`,
         sceneFocus:"Carry the progress and its cost forward",
       };
     case "failure":
