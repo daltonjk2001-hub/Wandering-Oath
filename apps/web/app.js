@@ -557,9 +557,10 @@ function renderProgressionEvidenceOptions(state) {
 }
 function renderWorldEvidenceOptions(state, usedEvidenceIds = [], allowedTypes = null) {
   const accepted = new Set(["MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed", "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded", "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded", "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved", "WorldSideQuestCompleted"]);
-  const permitted = allowedTypes?.length ? new Set(allowedTypes.filter(type => accepted.has(type))) : accepted;
+  const permitted = allowedTypes === null ? accepted : new Set((allowedTypes ?? []).filter(type => accepted.has(type)));
+  const globallyUsed = new Set(state.activeCharacter?.progressionEvidenceEventIds ?? []);
   const events = (state.domainEvents || []).filter(event =>
-    permitted.has(event.type) && !usedEvidenceIds.includes(event.id) &&
+    permitted.has(event.type) && !usedEvidenceIds.includes(event.id) && !globallyUsed.has(event.id) &&
     (event.type !== "MixedDiceCheckResolved" || ["success", "partial", "automatic"].includes(event.data?.outcome))
   ).slice(-10);
   return '<option value="">Select recorded evidence</option>' + events.map(event =>
