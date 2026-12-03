@@ -13,10 +13,10 @@ test("a d4-only pool cannot produce two successes and preserves RNG", () => {
 });
 
 test("mixed pools calculate the exact face-rule maximum", () => {
-  const result = resolvePoolCheck({ attributeRank:1, skillRank:1, targetSuccesses:3, rngState:0x12345678 });
-  assert.equal(result.maximumPossibleSuccesses,3); // d4: 1; d4: 1 (no Surge on either die)
+  const result = resolvePoolCheck({ attributeRank:1, skillRank:2, targetSuccesses:3, rngState:0x12345678 });
+  assert.equal(result.maximumPossibleSuccesses,3); // d4: 1; d6: 2
   assert.equal(result.possible,true);
-  const impossible = resolvePoolCheck({ attributeRank:1, skillRank:1, targetSuccesses:4, rngState:0x12345678 });
+  const impossible = resolvePoolCheck({ attributeRank:1, skillRank:2, targetSuccesses:4, rngState:0x12345678 });
   assert.equal(impossible.possible,false);
   assert.equal(impossible.maximumPossibleSuccesses,3);
   assert.deepEqual(impossible.rolls,[]);
