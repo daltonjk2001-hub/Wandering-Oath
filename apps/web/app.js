@@ -725,6 +725,21 @@ function bindGameEvents() {
   });
   document.querySelectorAll("[data-claim-world-treasure]").forEach(button => button.addEventListener("click", () => runCommand("claimWorldTreasure", { discoveryId: button.dataset.claimWorldTreasure })));
   document.querySelectorAll("[data-accept-world-quest]").forEach(button => button.addEventListener("click", () => runCommand("acceptWorldQuest", { questId: button.dataset.acceptWorldQuest })));
+  document.getElementById("main-story-progress-form")?.addEventListener("submit", event => {
+    event.preventDefault(); const d = new FormData(event.currentTarget);
+    runCommand("advanceMainStory", {
+      confirmed: true, evidenceEventId: d.get("evidenceEventId"),
+      resolution: d.get("resolution"),
+      ...(d.get("endingPath") ? { endingPath: d.get("endingPath") } : {}),
+    });
+  });
+  document.querySelectorAll("[data-quest-progress]").forEach(form => form.addEventListener("submit", event => {
+    event.preventDefault(); const d = new FormData(form);
+    runCommand("completeWorldQuestObjective", {
+      questId: form.dataset.questId, objectiveId: form.dataset.objectiveId,
+      confirmed: true, evidenceEventId: d.get("evidenceEventId"), resolution: d.get("resolution"),
+    });
+  }));
   document.getElementById("action-form")?.addEventListener("submit", event => { event.preventDefault(); const data = new FormData(event.currentTarget); runAction(data, true); });
   document.getElementById("record-action")?.addEventListener("click", () => { const form = document.getElementById("action-form"); runAction(new FormData(form), false); });
   document.getElementById("award-ap-toggle")?.addEventListener("click", () => togglePanel("award-ap-panel"));
