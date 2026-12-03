@@ -25,6 +25,39 @@ export function createDirectorContext(state) {
   return {
     schemaVersion: 1,
     eventSequence: Number.isInteger(state.eventSequence) ? state.eventSequence : 0,
+    world: (() => {
+      const source = state.world;
+      if (!isRecord(source) || !isRecord(source.identity)) return null;
+      const current = (source.locations ?? []).find(row => row.id === (state.scene?.locationId ?? source.currentLocationId));
+      const main = source.mainStory ?? {};
+      const act = (main.acts ?? [])[main.currentActIndex ?? 0];
+      return {
+        name: pickText(source.identity.name, 120),
+        premise: pickText(source.identity.premise, 600),
+        style: pickText(source.identity.style, 40),
+        currentLocation: current ? {
+          name: pickText(current.name, 120),
+          summary: pickText(current.summary, 320),
+          atmosphere: pickText(current.atmosphere, 240),
+        } : null,
+        knownLocations: shortList((source.locations ?? []).filter(row => row.discovered === true || row.status === "discovered"), row => ({
+          name: pickText(row.name, 120), kind: pickText(row.kind, 60), summary: pickText(row.summary, 240),
+        }), 8),
+        mainStory: {
+          title: pickText(main.title, 140),
+          premise: pickText(main.premise, 500),
+          status: pickText(main.status, 30),
+          currentActTitle: pickText(act?.title, 140),
+          currentObjective: pickText(act?.objective, 400),
+        },
+        activeSideQuests: shortList((source.sideQuests ?? []).filter(row => row.status === "active"), row => ({
+          title: pickText(row.title, 140), summary: pickText(row.summary, 240), status: "active",
+        }), 5),
+        recentDiscoveries: shortList(source.discoveries, row => ({
+          type: pickText(row.type, 30), title: pickText(row.title, 140), summary: pickText(row.summary, 240),
+        }), 5),
+      };
+    })(),
     campaign: {
       name: pickText(state.meta?.name, 120),
       setting: pickText(state.meta?.setting, 160),
