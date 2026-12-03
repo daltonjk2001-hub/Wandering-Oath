@@ -2,6 +2,12 @@
 
 A repository-ready, offline-first, solo-first PWA for the original mixed-dice RPG project. This is separate from `signal-wandering-oath`.
 
+## Project direction and documentation
+
+The [Wandering Oath planning index](docs/planning/README.md) explains the documentation hierarchy and the canonical location for the project-wide Master Plan.
+
+The Master Plan is the project-level product vision, requirements, roadmap, and execution standard. It describes intended direction; it does not imply that every planned capability is already implemented. For current status, use the source code and the stage verification reports. Detailed game mechanics remain specified in `docs/rules/`, while technical implementation boundaries are documented in `docs/architecture/`.
+
 ## Run locally
 
 Requirements: Node.js 20 or newer. The application has no runtime npm dependencies.
@@ -59,6 +65,7 @@ packages/abilities/        Stage 21 ability engine, Stage 35 activation dispatch
 packages/persistence/      Stage 22 persistence core, IndexedDB adapter, test file store
 packages/ai-director/       Stage 34 native intent evaluator, campaign context, approach planner, outcome interpreter and tests
 scripts/                   dependency-free development server and browser smoke harness
+docs/planning/              project-wide Master Plan and execution standard
 docs/architecture/         app architecture and authority boundaries
 docs/rules/                preserved authoritative subsystem and progression documents
 docs/reports/              build, syntax and validation reports
