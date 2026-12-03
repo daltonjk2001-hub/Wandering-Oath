@@ -18,7 +18,7 @@ function sampleState() {
       ownedAbilities:["packProtocol"],knownSpells:[],strain:0,injuries:[],
     },
     npcRoster:[{id:"npc-1",name:"Mara Venn",role:"Ferryman",present:true,willing:true,capable:false}],
-    relationships:[{npcId:"npc-1",attitude:1,trust:2,motives:["Protect the ferry crew"],limits:["Will not abandon passengers"],obligations:["One safe crossing"],knowledge:[
+    relationships:[{npcId:"npc-1",attitude:1,trust:2,motives:["HIDDEN MOTIVE: Protect the ferry crew at any cost"],limits:["HIDDEN LIMIT: Will not abandon passengers"],knownMotives:[{fact:"Protect the ferry crew",playerKnown:true,visibility:"revealed"}],knownLimits:[{fact:"Will not abandon passengers",playerKnown:true,visibility:"revealed"}],obligations:["One safe crossing"],knowledge:[
       {fact:"SECRET NPC KNOWLEDGE: Mara saw the signal before it appeared.",source:"First-hand observation",visibility:"private"},
       {fact:"SECRET NPC PLAN: Mara is hiding a second route.",source:"Unrevealed",visibility:"secret"},
       {fact:"Mara publicly confirmed the damaged signal.",source:"Public conversation",visibility:"discovered"}
@@ -62,6 +62,9 @@ test("local Director context includes relevant campaign facts but excludes RNG, 
   const serializedContext=JSON.stringify(context);
   assert.equal(serializedContext.includes("SECRET NPC KNOWLEDGE"),false);
   assert.equal(serializedContext.includes("SECRET NPC PLAN"),false);
+  assert.equal(serializedContext.includes("HIDDEN MOTIVE"),false);
+  assert.equal(serializedContext.includes("HIDDEN LIMIT"),false);
+  assert.equal(context.relationships[0].limits[0],"Will not abandon passengers");
   assert.equal(context.factions[0].goals,"Keep the canal open");
   assert.equal(context.factions[0].methods,"Bargains and repair crews");
   assert.equal(context.clocks[0].progress,3);
