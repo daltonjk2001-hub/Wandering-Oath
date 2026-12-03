@@ -43,7 +43,7 @@ The campaign state lives locally in browser IndexedDB. It does not yet synchroni
 
 ## Important boundaries
 
-- The local Director remains the rules-aware fallback. Stage 34 adds an optional OpenAI-compatible server adapter; it is not enabled until server environment variables are configured. AI text is a proposal only. It cannot alter canonical state, resolve a roll, trigger world turns, or skip the player confirmation flow.
+- Stage 34's native local Director is the in-game decision and narration system, not a hosted-model adapter. It is campaign-aware and offline. It proposes options and checks, but cannot alter canonical state, roll dice, trigger world turns, or skip player confirmation.
 - Stage 21's executable ability logic is integrated; the full twenty-five-ability catalogue remains partly descriptive. Purchase prerequisites and the four gated Stage 21 purchases are wired, but not every ability has an executable effect.
 - The app currently resolves general mixed-dice checks, the Stage 21 ability slice, spell and Strain procedures, combat/injury procedures, crafting/projects, and Stage 32 social/faction records. Faction turns and world-clock advances are explicit, event-grounded commands rather than autonomous AI scheduling. Content authoring/catalogue tooling, a continuously simulated living world, AI-driven world turns, and co-op are not yet end-to-end implemented.
 - Campaign saves are local to the current browser origin/profile. Cloud sync, multiplayer transport, server authority, save import/export, backup/restore UX, and schema migration beyond the current version are not implemented.
