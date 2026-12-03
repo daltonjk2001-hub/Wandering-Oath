@@ -371,8 +371,13 @@ test("social checks resolve through the core mixed-dice system without auto-chan
 
 test("failed social approaches cannot be repeated with the same terms, but revised offers may be tried", async () => {
   const probe = createCampaignState({ campaignId: "social-fail-probe", campaignName: "Probe", characterName: "Envoy", archetype: "envoy", seed: 1 });
+  probe.activeCharacter.specializations = [];
   const seed = findSeed(probe.activeCharacter.attributes.Presence, probe.activeCharacter.skills.Persuasion, 2, "failure");
-  const { campaignId, service } = await campaign("envoy", seed);
+  const campaignId = `social-fail-${++serial}`;
+  const state = createCampaignState({ campaignId, campaignName: "Probe", characterName: "Envoy", archetype: "envoy", seed });
+  state.activeCharacter.specializations = [];
+  const service = buildService();
+  assert.equal((await service.createCampaign(state)).allowed, true);
   const npc = await addNpc(service, campaignId);
   const payload = {
     npcId: npc.id, attribute: "Presence", skill: "Persuasion", difficulty: "moderate",
