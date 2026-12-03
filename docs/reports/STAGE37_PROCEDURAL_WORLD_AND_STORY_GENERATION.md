@@ -11,12 +11,12 @@ This replaces the pack-oriented Stage 37 proposal. The implementation branch is 
 - World concept profiles currently cover fantasy, science fiction, post-apocalyptic, modern, and mystery prompts.
 - Generated factions are instantiated in the existing social system at neutral standing, with generated identities, goals, methods, constraints, and vulnerabilities.
 - The initial campaign scene and chapter title are derived from the generated world and first story act; the fixed Lantern Quay opening is removed from new campaign creation.
-- During active play, a saved command can generate additional locations, side quests, NPCs, treasure caches, and prepared encounters using a persistent discovery sequence.
+- During active play, a saved command reveals the campaign's hidden initial map sites and side-quest leads first, then generates further locations and side quests after those leads are exhausted. It can also generate NPC, treasure-cache, and encounter discoveries using a persistent sequence.
 - Generated NPCs become campaign NPCs only when discovered. They receive a social relationship record, begin neutral, and are not automatically willing, combat-capable, or added to the player party.
 - Players can explicitly accept generated side quests and complete their objectives in order using distinct recorded campaign events as evidence. Completing the quest awards the generated AP reward through the existing AP ledger.
 - Players can explicitly complete each main-story act using distinct recorded campaign evidence. The third act requires one of the generated ending paths. Each act awards 1 AP, and the final ending is persisted.
 - Generated treasure caches transfer into inventory only when the player claims them at the recorded location. The existing resource/inventory system remains authoritative and duplicate collection is rejected.
-- Generated encounters remain prepared and do not automatically start combat.
+- Generated encounters create a dormant opposing combatant and remain prepared until the player starts them at the recorded location. The normal combat engine runs the encounter; ending it marks the generated record resolved.
 - Scene transitions and completed travel synchronize the active location when it matches a generated location.
 - The native Director receives current generated-world atmosphere, discovered locations, active side quests, recent discoveries, and the current main-story objective. The player-facing panel does not reveal hidden map locations or unaccepted side-quest details.
 - Added browser controls for world discovery, exploring generated locations, quest acceptance/objective completion, treasure collection, and main-story act/ending confirmation.
