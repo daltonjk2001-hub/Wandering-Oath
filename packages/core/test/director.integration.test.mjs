@@ -122,6 +122,13 @@ test("native Director handles an actual campaign action, preserves stakes, and h
   assert.equal(actions[0].details.checkResolved, true);
   const rolls = loaded.state.journal.filter(entry => entry.kind === "roll" && entry.details?.actionId === playerEntry.id);
   assert.equal(rolls.length, 1);
+  const outcomeNarration = generateLocalDirectorResponse({
+    context:createLocalDirectorContext(loaded.state),
+    playerIntent:action,
+    checkResolution:rolls[0].details,
+  });
+  assert.match(outcomeNarration.narration,new RegExp(rolls[0].details.outcome==="partial"?"partial success":rolls[0].details.outcome==="success"?"check succeeds":"fails to achieve","i"));
+  assert.equal(outcomeNarration.suggestedCheck,null);
 });
 
 test("player-confirmed suggested check resolves the same declared action once", async () => {
