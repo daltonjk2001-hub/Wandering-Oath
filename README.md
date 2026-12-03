@@ -8,6 +8,7 @@ The [Wandering Oath planning index](docs/planning/README.md) explains the docume
 
 The Master Plan is the project-level product vision, requirements, roadmap, and execution standard. It describes intended direction; it does not imply that every planned capability is already implemented. For current status, use the source code and the stage verification reports. Detailed game mechanics remain specified in `docs/rules/`, while technical implementation boundaries are documented in `docs/architecture/`.
 
+
 ## Run locally
 
 Requirements: Node.js 20 or newer. The application has no runtime npm dependencies.
@@ -35,6 +36,7 @@ The browser test requires Chrome or Chromium. Set `CHROME_PATH` if its executabl
 - Authoritative mixed-dice check resolution: Attribute Core Die + one Skill pool, die-face success/Surge rules, explicit impossible-target detection, one-below partial results only when declared, and persisted deterministic RNG stream.
 - Advancement AP awards, Attribute/Skill rank purchases with validated Rank 4 Expert and Rank 6 Master technique choices, 4-AP Specialization purchases, and ability purchase/prerequisite checks.
 - Stage 36 character capability profile: 76 registered Skill Techniques, 10 scope-limited Specialization packages, one-step Skill Die upgrades, persistent technique use limits, and validated native Director capability hints across relevant check systems.
+- Stage 37 procedural campaign generation: each new campaign begins with a player-reviewed Campaign Specification that preserves the freeform concept and supports hybrid genre vocabularies, tone, difficulty, scale, technology, magic, themes, content boundaries, and a starting-region preference. The seeded foundation includes a connected six-location region, three hidden faction dossiers, five hidden NPC dossiers, three hidden side quests, three structured rumor leads, a three-act main story, and a campaign-specific opening. Generated records carry stable IDs and provenance; schema, reference, visibility, and manifest validation run before campaign persistence. During play, discovered rumors, locations, NPCs, factions, quests, treasure, and prepared encounters are saved through the authoritative campaign/event pipeline.
 - Stage 21 ability engine as the single shared ability authority.
 - Stage 22 persistence service, IndexedDB campaign store, command receipts/fingerprints, revision checks, durable pending command outbox, and replay on startup.
 - Stage 32 social-world engine: NPC Attitude and Trust, motives, limits, obligations, sourced knowledge, contact access, faction profiles and Standing, narrowly scoped leverage, 4/6/8-segment faction/world goal clocks, strategic faction turns, and mixed-dice social/contested checks. These records use the same deterministic reducer, campaign event history, command receipt, and IndexedDB persistence path.
@@ -52,7 +54,7 @@ The campaign state lives locally in browser IndexedDB. It does not yet synchroni
 
 - Stage 34's native local Director is the in-game decision and narration system, not a hosted-model adapter. It is campaign-aware and offline. It proposes options and checks, but cannot alter canonical state, roll dice, trigger world turns, or skip player confirmation.
 - Stage 35 adds an ownership-gated activation handler for all 25 purchased ability IDs, connected to the campaign command, event, journal, and save pipeline. Existing combat, travel, ritual, spell, and crafting mechanics remain authoritative in their specialist engines; several abilities intentionally produce bounded proposals or records instead of free effects, automatic NPC consent, or instant crafting outcomes.
-- The app currently resolves general mixed-dice checks, the Stage 35 purchased-ability activation layer, spell and Strain procedures, combat/injury procedures, crafting/projects, and Stage 32 social/faction records. The ability activation panel currently uses a generic JSON request field; see the activation guide for each ability's request shape. Faction turns and world-clock advances are explicit, event-grounded commands rather than autonomous AI scheduling. Content authoring/catalogue tooling, a continuously simulated living world, AI-driven world turns, and co-op are not yet end-to-end implemented.
+- The app currently resolves general mixed-dice checks, the Stage 35 purchased-ability activation layer, spell and Strain procedures, combat/injury procedures, crafting/projects, Stage 32 social/faction records, and Stage 37 campaign-specific world/story foundations. The ability activation panel currently uses a generic JSON request field; see the activation guide for each ability's request shape. Faction turns and world-clock advances remain explicit, event-grounded commands. Stage 37's generator is an offline deterministic grammar and bounded composition engine, not a trained local language model. Side-quest objectives and the three-act main story can be completed using player-confirmed, recorded campaign evidence; each completed side quest or main-story act awards AP through the existing ledger, and the final act records a chosen ending. Adaptive long-form narration, deeper branching story logic, autonomous faction/world simulation, and co-op remain subsequent integration work.
 - Campaign saves are local to the current browser origin/profile. Cloud sync, multiplayer transport, server authority, save import/export, backup/restore UX, and schema migration beyond the current version are not implemented.
 - Repository: https://github.com/daltonjk2001-hub/Wandering-Oath. The full source tree is committed to `main`; GitHub Actions verifies each push.
 
@@ -64,6 +66,9 @@ packages/core/             canonical campaign state, reducer, command service, d
 packages/abilities/        Stage 21 ability engine, Stage 35 activation dispatcher, and regression fixtures
 packages/persistence/      Stage 22 persistence core, IndexedDB adapter, test file store
 packages/ai-director/       Stage 34 native intent evaluator, campaign context, approach planner, outcome interpreter and tests
+packages/core/src/campaign-specification.mjs  Player-reviewed hybrid/freeform campaign specification
+packages/core/src/world-validation.mjs  World schema, reference and generation-manifest validation
+packages/core/src/procedural-world.mjs  Seeded campaign-world and discovery generator
 scripts/                   dependency-free development server and browser smoke harness
 docs/planning/              project-wide Master Plan and execution standard
 docs/architecture/         app architecture and authority boundaries
