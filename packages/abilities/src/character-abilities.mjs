@@ -181,7 +181,14 @@ function legacyAbility(campaign, abilityId, request) {
       let result;
       if (request.action === "groupReallocation") result = reallocateGroupSupply(state, request);
       else if (request.action === "designateSoloContingency") result = designateSoloContingency(state, request);
-      else if (request.action === "executeSoloContingency") result = executeSoloContingency(state, request);
+      else if (request.action === "executeSoloContingency") {
+        const lastWatch = campaign.travel.activeLeg.watchLog?.at(-1);
+        const atRecordedTransition = Boolean(
+          lastWatch && lastWatch.to?.elapsedHours === campaign.worldTime?.elapsedHours &&
+          campaign.travel.activeLeg.status === "in-progress"
+        );
+        result = executeSoloContingency(state, { ...request, atTravelWatchTransition:atRecordedTransition });
+      }
       else return no("ability-action-invalid", "Expedition Logistics action must be groupReallocation, designateSoloContingency, or executeSoloContingency.");
       if (result.allowed) campaign.travel.activeLeg.supplyUnits = structuredClone(state.supplyUnits ?? []);
       return result;
