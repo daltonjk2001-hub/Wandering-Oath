@@ -1,4 +1,6 @@
 import { createCampaignState, ARCHETYPES } from "/packages/core/src/campaign-state.mjs";
+import { createCampaignSpecification, validateCampaignSpecification, approveCampaignSpecification, campaignSpecificationOverview } from "/packages/core/src/campaign-specification.mjs";
+import { generateProceduralWorld } from "/packages/core/src/procedural-world.mjs";
 import { CORE_SPELL_LIBRARY, MAGIC_TRADITIONS, MAGIC_SETTING_PROFILES, spellLearningCostAP, magicTraditionPurchaseCost, SPELLCASTING_RANK_BY_GRADE } from "/packages/core/src/magic.mjs";
 import { RpgCommandService } from "/packages/core/src/command-service.mjs";
 import { IndexedDbCampaignStore } from "/packages/persistence/src/indexeddb-campaign-store.mjs";
@@ -207,35 +209,135 @@ function renderHome() {
 }
 
 function renderCreateCampaign() {
+  let reviewedSpecification = null;
+  let reviewedSeed = null;
+  let reviewedFoundation = null;
   root.innerHTML = `
     <div class="form-page"><header class="simple-header"><button class="text-button" id="back-home">← Back to campaigns</button><div class="eyebrow">NEW CHRONICLE</div></header>
-      <section class="creation-panel"><div class="eyebrow gold">A SOLO ADVENTURE</div><h1>Who enters the story?</h1><p>Choose a starting profile. These are starting directions, not rigid classes; your character can develop beyond their archetype.</p>
+      <section class="creation-panel"><div class="eyebrow gold">A SOLO ADVENTURE</div><h1>Shape the world first.</h1><p>Describe an original world in your own words. Wandering Oath will show how it interpreted your concept before anything is saved. Hybrid and unusual settings are welcome.</p>
         <form id="create-form" class="creation-form">
           <label>Campaign name<input name="campaignName" maxlength="80" placeholder="The Meridian Engine" value="The Meridian Engine"></label>
           <label>Character name<input name="characterName" required maxlength="60" placeholder="Your character's name" autofocus></label>
           <label>Starting archetype<select name="archetype">${Object.entries(ARCHETYPES).map(([id, item]) => `<option value="${id}" ${selected(id,"scout")}>${escapeHtml(item.label)} — ${escapeHtml(item.description)}</option>`).join("")}</select></label>
-          <label>Setting / world<input name="setting" maxlength="100" value="The Meridian Coast"></label>
-          <div class="creation-note"><strong>Solo campaign rule</strong><span>Your campaign begins with exactly one PC. You can meet, recruit, and work with NPCs, but they keep their own motives, consent, and actions.</span></div>
-          <button class="button primary wide" type="submit">Create and enter campaign <span>↗</span></button>
+          <label>World concept / premise<textarea name="setting" maxlength="800" rows="4" placeholder="Describe the world, its premise, unusual combinations, and anything that must be true.">High fantasy adventure</textarea></label>
+          <div class="creation-note"><strong>Solo campaign rule</strong><span>Your campaign begins with exactly one PC. NPCs have their own motives and limits and do not automatically join or obey you.</span></div>
+          <details class="tool-details"><summary>Advanced campaign settings</summary>
+            <label>Tone<select name="tone"><option value="" selected>Infer from my concept</option><option value="adventurous">Adventurous</option><option value="somber">Somber</option><option value="hopeful">Hopeful</option><option value="gritty">Gritty</option><option value="whimsical">Whimsical</option><option value="tense">Tense</option></select></label>
+            <label>Danger / difficulty<select name="difficulty"><option value="easy">Easy</option><option value="moderate" selected>Moderate</option><option value="difficult">Difficult</option><option value="extreme">Extreme</option></select></label>
+            <label>Campaign scale<select name="scale"><option value="local">Local</option><option value="regional" selected>Regional</option><option value="continental">Continental</option><option value="planetary">Planetary</option></select></label>
+            <label>Technology level<select name="technologyLevel"><option value="" selected>Infer from my concept</option><option value="none">None</option><option value="low">Low</option><option value="industrial">Industrial</option><option value="modern">Modern</option><option value="advanced">Advanced</option></select></label>
+            <label>Magic level<select name="magicLevel"><option value="" selected>Infer from my concept</option><option value="none">None</option><option value="rare">Rare</option><option value="common">Common</option><option value="ubiquitous">Ubiquitous</option></select></label>
+            <label>Requested themes (comma-separated)<input name="themes" maxlength="500" placeholder="ancient oaths, frontier survival, political intrigue"></label>
+            <label>Content boundaries (comma-separated)<input name="contentBoundaries" maxlength="500" placeholder="no graphic violence, no body horror"></label>
+            <label>Starting region preference (optional)<input name="startingRegion" maxlength="120" placeholder="coastal forest, orbital border station"></label>
+          </details>
+          <button class="button primary wide" type="submit">Review Campaign Specification <span>↗</span></button>
         </form>
+        <section id="campaign-spec-review" class="creation-note" hidden aria-live="polite"></section>
       </section>
     </div>`;
   document.getElementById("back-home").addEventListener("click", renderHome);
-  document.getElementById("create-form").addEventListener("submit", async event => {
-    event.preventDefault(); if (busy) return;
-    const data = new FormData(event.currentTarget);
-    const characterName = data.get("characterName").trim();
-    const campaignId = `campaign-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
-    const state = createCampaignState({ campaignId, campaignName: data.get("campaignName"), characterName, archetype: data.get("archetype"), setting: data.get("setting") });
-    busy = true;
-    try {
-      await service.createCampaign(state);
-      await loadCampaign(campaignId);
-    } catch (error) { errorMessage=error.message; renderCreateCampaign(); }
-    finally {
-      busy = false;
-      if (selectedState) renderGame();
+  const form = document.getElementById("create-form");
+  const review = document.getElementById("campaign-spec-review");
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(form);
+    const specification = createCampaignSpecification({
+      rawConcept: data.get("setting"),
+      tone: data.get("tone"),
+      difficulty: data.get("difficulty"),
+      scale: data.get("scale"),
+      technologyLevel: data.get("technologyLevel"),
+      magicLevel: data.get("magicLevel"),
+      themes: data.get("themes"),
+      contentBoundaries: data.get("contentBoundaries"),
+      startingRegion: data.get("startingRegion"),
+    });
+    const validation = validateCampaignSpecification(specification);
+    const seedWords = new Uint32Array(1);
+    crypto.getRandomValues(seedWords);
+    const seed = seedWords[0] || 0x6d2b79f5;
+    let foundation = null;
+    if (validation.valid) {
+      try {
+        foundation = generateProceduralWorld({
+          seed,
+          campaignName: data.get("campaignName"),
+          characterName: data.get("characterName"),
+          archetype: data.get("archetype"),
+          specification,
+        });
+      } catch (error) {
+        validation.valid = false;
+        validation.errors.push("The generated foundation failed validation: " + error.message);
+      }
     }
+    reviewedSpecification = validation.valid ? specification : null;
+    reviewedSeed = validation.valid ? seed : null;
+    reviewedFoundation = validation.valid ? foundation : null;
+    const overview = campaignSpecificationOverview(specification);
+    const errors = validation.errors.map(message => '<li>' + escapeHtml(message) + '</li>').join("");
+    const warnings = overview.warnings.map(message => '<li>' + escapeHtml(message) + '</li>').join("");
+    const genres = overview.genre.split(" + ").map(escapeHtml).join(" + ");
+    const preview = foundation ? `
+      <div class="creation-note"><strong>Generated foundation preview</strong>
+        <span><b>${escapeHtml(foundation.identity.name)}</b> · ${escapeHtml(foundation.identity.regionName)}</span>
+        <span>Opening: ${escapeHtml(foundation.openingScene.title)}</span>
+        <span>Six linked locations · three hidden factions · five hidden NPC dossiers · three side-quest leads · three rumor leads.</span>
+      </div>` : "";
+    review.hidden = false;
+    review.innerHTML = `
+      <h2>Review your Campaign Specification</h2>
+      <p><strong>Your original concept:</strong> ${escapeHtml(overview.concept)}</p>
+      <p><strong>Interpretation:</strong> ${escapeHtml(overview.interpretation)}</p>
+      <div class="crafting-workspace">
+        <strong>${genres}</strong>
+        <small>Tone: ${escapeHtml(overview.tone)} · Difficulty: ${escapeHtml(overview.difficulty)} · Scale: ${escapeHtml(overview.scale)}</small>
+        <small>Technology: ${escapeHtml(overview.technologyLevel)} · Magic: ${escapeHtml(overview.magicLevel)}</small>
+        <small>Themes: ${escapeHtml(overview.themes.join(", ") || "Interpreted from the premise")}</small>
+        <small>Boundaries: ${escapeHtml(overview.contentBoundaries.join(", ") || "No additional boundaries")}</small>
+        <small>Starting region: ${escapeHtml(overview.startingRegion)}</small>
+      </div>
+      ${warnings ? '<p><strong>Interpretation notes</strong></p><ul>' + warnings + '</ul>' : ""}
+      ${errors ? '<p><strong>Resolve these conflicts before creating the campaign</strong></p><ul>' + errors + '</ul>' : ""}
+      ${preview}
+      <p class="microcopy">This is a non-spoiler overview. Hidden faction/NPC dossiers, private knowledge, undiscovered rumors and quest details are not shown. Nothing has been saved yet.</p>
+      <div class="form-pair">
+        <button type="button" class="button subtle small" id="edit-campaign-specification">Edit specification</button>
+        <button type="button" class="button primary small" id="confirm-campaign-generation" ${validation.valid ? "" : "disabled"}>Confirm and create campaign</button>
+      </div>`;
+    form.querySelectorAll("input,select,textarea,button[type=submit]").forEach(control => { control.disabled = true; });
+    document.getElementById("edit-campaign-specification").addEventListener("click", () => {
+      form.querySelectorAll("input,select,textarea,button[type=submit]").forEach(control => { control.disabled = false; });
+      review.hidden = true;
+      form.querySelector('[name=setting]').focus();
+    });
+    document.getElementById("confirm-campaign-generation")?.addEventListener("click", async () => {
+      if (!reviewedSpecification || !reviewedFoundation || reviewedSeed == null || busy) return;
+      const campaignId = `campaign-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+      const approvedSpecification = approveCampaignSpecification(reviewedSpecification);
+      const campaignState = createCampaignState({
+        campaignId,
+        campaignName: data.get("campaignName"),
+        characterName: data.get("characterName"),
+        archetype: data.get("archetype"),
+        setting: approvedSpecification.rawConcept,
+        campaignSpecification: approvedSpecification,
+        seed: reviewedSeed,
+      });
+      busy = true;
+      try {
+        await service.createCampaign(campaignState);
+        await loadCampaign(campaignId);
+      } catch (error) {
+        errorMessage = error.message;
+        renderCreateCampaign();
+      } finally {
+        busy = false;
+        if (selectedState) renderGame();
+      }
+    });
   });
 }
 
@@ -442,6 +544,93 @@ function renderSocialPanel(s) {
     '</section>';
 }
 
+function renderWorldEvidenceOptions(state, usedEvidenceIds = []) {
+  const accepted = new Set(["MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed", "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded", "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded", "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved", "WorldSideQuestCompleted"]);
+  const events = (state.domainEvents || []).filter(event =>
+    accepted.has(event.type) && !usedEvidenceIds.includes(event.id) &&
+    (event.type !== "MixedDiceCheckResolved" || ["success", "partial", "automatic"].includes(event.data?.outcome))
+  ).slice(-10);
+  return '<option value="">Select recorded evidence</option>' + events.map(event =>
+    '<option value="' + escapeHtml(event.id) + '">' + escapeHtml(event.summary || event.type) + ' · ' + escapeHtml(event.type) + '</option>'
+  ).join("");
+}
+
+function renderGeneratedWorldPanel(state, chapterActive) {
+  const world = state.world;
+  if (!world || !world.identity) return "";
+  const knownLocations = (world.locations || []).filter(row => row.discovered === true || row.status === "discovered");
+  const knownQuests = (world.sideQuests || []).filter(row => row.status !== "undiscovered");
+  const knownFactions = (world.factions || []).filter(row => row.discovered === true);
+  const knownRumors = (world.rumorLeads || []).filter(row => row.status === "discovered" && row.visibility === "discovered");
+  const recent = (world.discoveries || []).slice(-6).reverse();
+  const discoveryRows = recent.map(row => {
+    let action = "";
+    if (row.type === "location" && row.location) {
+      action = '<button type="button" class="button small subtle" data-explore-world-location="' + escapeHtml(row.location.id) + '" ' + (chapterActive ? "" : "disabled") + '>Explore</button>';
+    }
+    if (row.type === "treasure") {
+      const cache = (world.treasureCaches || []).find(item => item.id === row.id);
+      if (cache?.status === "available") action = '<button type="button" class="button small primary" data-claim-world-treasure="' + escapeHtml(row.id) + '">Collect</button>';
+      else if (cache?.status === "claimed") action = '<span class="small-muted">Collected</span>';
+    }
+    if (row.type === "encounter") {
+      const generatedEncounter = (world.encounters || []).find(item => item.id === row.id);
+      if (generatedEncounter?.status === "prepared") {
+        action = '<button type="button" class="button small primary" data-start-world-encounter="' + escapeHtml(row.id) + '" ' + (chapterActive ? "" : "disabled") + '>Start encounter</button>';
+      } else if (generatedEncounter?.status === "active") action = '<span class="small-muted">In combat</span>';
+      else if (generatedEncounter?.status === "resolved") action = '<span class="small-muted">Resolved</span>';
+    }
+    if (row.type === "sideQuest") {
+      const quest = (world.sideQuests || []).find(item => item.id === row.quest?.id);
+      if (quest?.status === "discovered") action = '<button type="button" class="button small subtle" data-accept-world-quest="' + escapeHtml(quest.id) + '">Accept side quest</button>';
+      else if (quest?.status === "active") action = '<span class="small-muted">Active</span>';
+      else if (quest?.status === "completed") action = '<span class="small-muted">Completed</span>';
+    }
+    const currentStatus = row.type === "encounter" ? ((world.encounters || []).find(item => item.id === row.id)?.status || row.status) : row.type === "treasure" ? ((world.treasureCaches || []).find(item => item.id === row.id)?.status || row.status) : row.type === "sideQuest" ? ((world.sideQuests || []).find(item => item.id === row.quest?.id)?.status || row.status) : row.status;
+    const stateLabel = currentStatus === "prepared" ? "Prepared; not started" : currentStatus === "available" ? "Available to collect" : currentStatus === "discovered" ? "Discovered" : currentStatus;
+    return '<article class="world-discovery"><div><strong>' + escapeHtml(row.title) + '</strong><span class="small-muted"> · ' + escapeHtml(label(row.type)) + ' · ' + escapeHtml(stateLabel) + '</span><p>' + escapeHtml(row.summary) + '</p></div>' + action + '</article>';
+  }).join("");
+  const main = world.mainStory;
+  const currentAct = main?.acts?.[main.currentActIndex ?? 0];
+  const isFinalAct = Boolean(currentAct && main.currentActIndex === main.acts.length - 1);
+  const mainEvidence = renderWorldEvidenceOptions(state, main?.usedEvidenceEventIds || []);
+  const mainProgress = main?.status === "active" && currentAct && chapterActive
+    ? '<form id="main-story-progress-form" class="inline-form"><label>Evidence from the campaign<select name="evidenceEventId" required>' + mainEvidence + '</select></label><label>How did this resolve the act?<input name="resolution" required maxlength="500" placeholder="Describe what the character uncovered or changed."></label>' +
+      (isFinalAct ? '<label>Choose the ending<select name="endingPath" required>' + main.endingPaths.map(path => '<option value="' + escapeHtml(path) + '">' + escapeHtml(path) + '</option>').join("") + '</select></label>' : '') +
+      '<button class="button small primary" type="submit">Complete current story act · 1 AP</button></form>'
+    : main?.status === "completed" ? '<p class="small-muted">Main story completed. Ending: ' + escapeHtml(main.endingPath || "recorded") + '.</p>' : "";
+  const activeQuestProgress = knownQuests.filter(quest => quest.status === "active").map(quest => {
+    const objective = (quest.objectives || []).find(row => row.status === "active");
+    if (!objective) return "";
+    const options = renderWorldEvidenceOptions(state, quest.usedEvidenceEventIds || []);
+    return '<details class="tool-details"><summary>' + escapeHtml(quest.title) + '</summary><p><strong>Current objective:</strong> ' + escapeHtml(objective.description) + '</p><form data-quest-progress data-quest-id="' + escapeHtml(quest.id) + '" data-objective-id="' + escapeHtml(objective.id) + '" class="inline-form"><label>Recorded evidence<select name="evidenceEventId" required>' + options + '</select></label><label>How was it resolved?<input name="resolution" required maxlength="500" placeholder="Describe what the character accomplished."></label><button class="button small primary" type="submit">Complete objective</button></form></details>';
+  }).join("");
+  return '<section class="action-panel generated-world-panel">' +
+    '<div class="panel-heading"><div><div class="eyebrow">YOUR GENERATED WORLD</div><h2>' + escapeHtml(world.identity.name) + '</h2></div><span class="free-action-tag">' + escapeHtml(label(world.identity.style)) + '</span></div>' +
+    '<p>' + escapeHtml(world.identity.premise) + '</p>' +
+    '<details class="tool-details"><summary>Main story · ' + escapeHtml(main?.title || "Campaign mystery") + '</summary>' +
+      '<p><strong>Current chapter:</strong> ' + escapeHtml(currentAct?.title || (main?.status === "completed" ? "Completed" : "Not started")) + '</p>' +
+      '<p>' + escapeHtml(currentAct?.objective || "The main story has reached its conclusion.") + '</p>' +
+      mainProgress +
+      '<small class="small-muted">Story progress requires a recorded campaign event and your confirmation. Each completed act awards 1 AP. The final act records the ending you choose.</small>' +
+    '</details>' +
+    '<details class="tool-details"><summary>Known places and side quests</summary>' +
+      '<p><strong>Known places:</strong> ' + (knownLocations.length ? knownLocations.map(row => escapeHtml(row.name)).join(" · ") : "None recorded yet.") + '</p>' +
+      '<p><strong>Known side quests:</strong> ' + (knownQuests.length ? knownQuests.map(row => escapeHtml(row.title) + " (" + escapeHtml(label(row.status)) + ")").join(" · ") : "No side quests discovered yet.") + '</p>' +
+      '<p><strong>Known factions:</strong> ' + (knownFactions.length ? knownFactions.map(row => escapeHtml(row.name)).join(" · ") : "No factions encountered yet.") + '</p>' +
+      '<p><strong>Rumor leads:</strong> ' + (knownRumors.length ? knownRumors.map(row => escapeHtml(row.title) + " — " + escapeHtml(row.clue)).join(" · ") : "No rumors have been uncovered yet.") + '</p>' +
+      activeQuestProgress +
+    '</details>' +
+    '<form id="world-discovery-form" class="inline-form">' +
+      '<label>Ask the Director to generate<select name="type">' +
+        '<option value="location">A new place to explore</option><option value="sideQuest">A side-quest lead</option><option value="npc">A new character to meet</option><option value="faction">A faction to encounter</option><option value="rumor">A rumor or lead to investigate</option><option value="treasure">A hidden treasure cache</option><option value="encounter">A prepared encounter</option>' +
+      '</select></label>' +
+      '<button class="button small primary" type="submit" ' + (chapterActive ? "" : "disabled") + '>Generate discovery</button>' +
+    '</form>' +
+    '<div class="world-discoveries">' + (discoveryRows || '<p class="small-muted">No additional discoveries recorded yet. Explore, investigate, and ask what lies beyond the current scene.</p>') + '</div>' +
+  '</section>';
+}
+
 function renderGame() {
   if (!selectedState) return renderHome();
   const s = selectedState, pc = s.activeCharacter;
@@ -471,8 +660,9 @@ function renderGame() {
         <section class="play-column">
           <div class="scene-heading"><div><div class="eyebrow gold">${active ? `CHAPTER ${s.chapter.number} · ACTIVE` : `CHAPTER ${s.chapter.number} · PAUSED`}</div><h1>${escapeHtml(s.scene.title)}</h1><div class="scene-location">${escapeHtml(s.scene.location)}</div></div><div class="scene-state ${active ? "live" : "paused"}"><i></i>${active ? "In play" : "Paused"}</div></div>
           <div class="scene-brief"><div><span class="brief-label">IMMEDIATE OBJECTIVE</span><p>${escapeHtml(s.scene.objective)}</p></div>${s.scene.pressure ? `<div><span class="brief-label">PRESSURE</span><p>${escapeHtml(s.scene.pressure)}</p></div>` : ""}</div>
+          ${renderGeneratedWorldPanel(s, active)}
           <div class="play-actions">${active ? btn("end-session","End chapter","subtle") : btn("start-session","Begin chapter","primary")}${btn("new-scene-toggle","New scene","subtle")}${encounter ? btn("end-encounter","End encounter","subtle") : btn("start-encounter","Start structured encounter","subtle")}</div>
-          <details id="new-scene-details" class="tool-details"><summary>Set up a new scene</summary><form id="scene-form" class="inline-form"><label>Scene title<input name="title" required maxlength="140" placeholder="A Place to Stand"></label><label>Location<input name="location" maxlength="140" value="${escapeHtml(s.scene.location)}"></label><label>Immediate objective<input name="objective" required maxlength="500" placeholder="What is the immediate situation?" ></label><label>Pressure / stakes<input name="pressure" maxlength="500" placeholder="What makes this situation urgent?"></label><button class="button small primary">Begin scene</button></form></details>
+          <details id="new-scene-details" class="tool-details"><summary>Set up a new scene</summary><form id="scene-form" class="inline-form"><label>Scene title<input name="title" required maxlength="140" placeholder="A Place to Stand"></label><label>Location<input name="location" list="world-location-options" maxlength="140" value="${escapeHtml(s.scene.location)}"></label><datalist id="world-location-options">${(s.world?.locations ?? []).filter(row => row.discovered === true || row.status === "discovered").map(row => `<option value="${escapeHtml(row.name)}"></option>`).join("")}</datalist><label>Immediate objective<input name="objective" required maxlength="500" placeholder="What is the immediate situation?" ></label><label>Pressure / stakes<input name="pressure" maxlength="500" placeholder="What makes this situation urgent?"></label><button class="button small primary">Begin scene</button></form></details>
           <section class="action-panel"><div class="panel-heading"><div><div class="eyebrow">PLAYER INTENT</div><h2>What do you do?</h2></div><span class="free-action-tag">Freeform actions</span></div><form id="action-form"><textarea name="action" required maxlength="3000" rows="3" placeholder="Describe exactly what your character attempts. You are not limited to suggested actions."></textarea><label class="stakes-field">What is at risk if this check fails?<input name="stakes" maxlength="600" placeholder="Time is running out; the tide may erase the trail."></label><div class="roll-controls"><label>Attribute<select name="attribute">${optionList(Object.keys(pc.attributes),"Awareness")}</select></label><label>Skill<select name="skill">${optionList(Object.keys(pc.skills),firstSkill)}</select></label><label>Difficulty<select name="difficulty">${DIFFICULTIES.map(x=>`<option value="${x}" ${selected(x,"moderate")}>${label(x)}</option>`).join("")}</select></label><label class="check-option"><input type="checkbox" name="partialAllowed"> Allow declared one-below partial result</label></div><div class="form-pair"><label>Specialization<select name="specializationId"><option value="">None</option>${ownedSpecializations.map(row=>"<option value=\""+escapeHtml(row.id)+"\">"+escapeHtml(row.name)+" · "+escapeHtml(row.skill)+"</option>").join("")}</select></label><label>Skill Technique<select name="skillTechniqueId"><option value="">None</option>${ownedSkillTechniques.map(row=>"<option value=\""+escapeHtml(row.id)+"\">"+escapeHtml(row.tier)+" · "+escapeHtml(row.name)+" ("+escapeHtml(row.skill)+")</option>").join("")}</select></label></div><div class="form-actions"><button type="button" id="record-action" class="button subtle" ${active && pcCanUseMainAction ? "" : "disabled"}>Record without a roll</button><button type="submit" class="button primary" ${active && pcCanUseMainAction ? "" : "disabled"}>Resolve check and save <span>↗</span></button></div><p class="microcopy">One Attribute Core Die + one Skill pool. The engine checks whether the target is mathematically possible before rolling. Stakes and partial outcomes should be established first.</p></form></section>
           ${renderCombatPanel(s)}
            ${renderMagicPanel(s)}
@@ -646,6 +836,33 @@ function bindGameEvents() {
     event.preventDefault(); const data = new FormData(event.currentTarget);
     runCommand("beginScene", { title: data.get("title"), location: data.get("location"), objective: data.get("objective"), pressure: data.get("pressure"), confirmTransition: true });
   });
+  document.getElementById("world-discovery-form")?.addEventListener("submit", event => {
+    event.preventDefault(); const data = new FormData(event.currentTarget);
+    runCommand("generateWorldDiscovery", { type: data.get("type") });
+  });
+  document.querySelectorAll("[data-start-world-encounter]").forEach(button => button.addEventListener("click", () => runCommand("startWorldEncounter", { encounterId: button.dataset.startWorldEncounter })));
+  document.querySelectorAll("[data-explore-world-location]").forEach(button => button.addEventListener("click", () => {
+    const location = selectedState?.world?.locations?.find(row => row.id === button.dataset.exploreWorldLocation);
+    if (!location) return;
+    runCommand("beginScene", { title: "Exploring " + location.name, location: location.name, objective: "Explore this newly discovered place and learn what is happening here.", pressure: "Unknown dangers and opportunities may be present.", confirmTransition: true });
+  }));
+  document.querySelectorAll("[data-claim-world-treasure]").forEach(button => button.addEventListener("click", () => runCommand("claimWorldTreasure", { discoveryId: button.dataset.claimWorldTreasure })));
+  document.querySelectorAll("[data-accept-world-quest]").forEach(button => button.addEventListener("click", () => runCommand("acceptWorldQuest", { questId: button.dataset.acceptWorldQuest })));
+  document.getElementById("main-story-progress-form")?.addEventListener("submit", event => {
+    event.preventDefault(); const d = new FormData(event.currentTarget);
+    runCommand("advanceMainStory", {
+      confirmed: true, evidenceEventId: d.get("evidenceEventId"),
+      resolution: d.get("resolution"),
+      ...(d.get("endingPath") ? { endingPath: d.get("endingPath") } : {}),
+    });
+  });
+  document.querySelectorAll("[data-quest-progress]").forEach(form => form.addEventListener("submit", event => {
+    event.preventDefault(); const d = new FormData(form);
+    runCommand("completeWorldQuestObjective", {
+      questId: form.dataset.questId, objectiveId: form.dataset.objectiveId,
+      confirmed: true, evidenceEventId: d.get("evidenceEventId"), resolution: d.get("resolution"),
+    });
+  }));
   document.getElementById("action-form")?.addEventListener("submit", event => { event.preventDefault(); const data = new FormData(event.currentTarget); runAction(data, true); });
   document.getElementById("record-action")?.addEventListener("click", () => { const form = document.getElementById("action-form"); runAction(new FormData(form), false); });
   document.getElementById("award-ap-toggle")?.addEventListener("click", () => togglePanel("award-ap-panel"));
