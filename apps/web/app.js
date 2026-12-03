@@ -442,6 +442,17 @@ function renderSocialPanel(s) {
     '</section>';
 }
 
+function renderWorldEvidenceOptions(state, usedEvidenceIds = []) {
+  const accepted = new Set(["MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed", "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded", "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded", "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved"]);
+  const events = (state.domainEvents || []).filter(event =>
+    accepted.has(event.type) && !usedEvidenceIds.includes(event.id) &&
+    (event.type !== "MixedDiceCheckResolved" || ["success", "partial", "automatic"].includes(event.data?.outcome))
+  ).slice(-10);
+  return '<option value="">Select recorded evidence</option>' + events.map(event =>
+    '<option value="' + escapeHtml(event.id) + '">' + escapeHtml(event.summary || event.type) + ' · ' + escapeHtml(event.type) + '</option>'
+  ).join("");
+}
+
 function renderGeneratedWorldPanel(state, chapterActive) {
   const world = state.world;
   if (!world || !world.identity) return "";
@@ -450,27 +461,48 @@ function renderGeneratedWorldPanel(state, chapterActive) {
   const recent = (world.discoveries || []).slice(-6).reverse();
   const discoveryRows = recent.map(row => {
     let action = "";
-    if (row.type === "treasure" && row.status === "available") {
-      action = '<button type="button" class="button small primary" data-claim-world-treasure="' + escapeHtml(row.id) + '">Collect</button>';
+    if (row.type === "treasure") {
+      const cache = (world.treasureCaches || []).find(item => item.id === row.id);
+      if (cache?.status === "available") action = '<button type="button" class="button small primary" data-claim-world-treasure="' + escapeHtml(row.id) + '">Collect</button>';
+      else if (cache?.status === "claimed") action = '<span class="small-muted">Collected</span>';
     }
-    if (row.type === "sideQuest" && row.quest && row.quest.status === "discovered") {
-      action = '<button type="button" class="button small subtle" data-accept-world-quest="' + escapeHtml(row.quest.id) + '">Accept side quest</button>';
+    if (row.type === "sideQuest") {
+      const quest = (world.sideQuests || []).find(item => item.id === row.quest?.id);
+      if (quest?.status === "discovered") action = '<button type="button" class="button small subtle" data-accept-world-quest="' + escapeHtml(quest.id) + '">Accept side quest</button>';
+      else if (quest?.status === "active") action = '<span class="small-muted">Active</span>';
+      else if (quest?.status === "completed") action = '<span class="small-muted">Completed</span>';
     }
     const stateLabel = row.status === "prepared" ? "Prepared; not started" : row.status === "available" ? "Available to collect" : row.status === "discovered" ? "Discovered" : row.status;
     return '<article class="world-discovery"><div><strong>' + escapeHtml(row.title) + '</strong><span class="small-muted"> · ' + escapeHtml(label(row.type)) + ' · ' + escapeHtml(stateLabel) + '</span><p>' + escapeHtml(row.summary) + '</p></div>' + action + '</article>';
   }).join("");
-  const currentAct = world.mainStory?.acts?.[world.mainStory.currentActIndex ?? 0];
+  const main = world.mainStory;
+  const currentAct = main?.acts?.[main.currentActIndex ?? 0];
+  const isFinalAct = Boolean(currentAct && main.currentActIndex === main.acts.length - 1);
+  const mainEvidence = renderWorldEvidenceOptions(state, main?.usedEvidenceEventIds || []);
+  const mainProgress = main?.status === "active" && currentAct && chapterActive
+    ? '<form id="main-story-progress-form" class="inline-form"><label>Evidence from the campaign<select name="evidenceEventId" required>' + mainEvidence + '</select></label><label>How did this resolve the act?<input name="resolution" required maxlength="500" placeholder="Describe what the character uncovered or changed."></label>' +
+      (isFinalAct ? '<label>Choose the ending<select name="endingPath" required>' + main.endingPaths.map(path => '<option value="' + escapeHtml(path) + '">' + escapeHtml(path) + '</option>').join("") + '</select></label>' : '') +
+      '<button class="button small primary" type="submit">Complete current story act · 1 AP</button></form>'
+    : main?.status === "completed" ? '<p class="small-muted">Main story completed. Ending: ' + escapeHtml(main.endingPath || "recorded") + '.</p>' : "";
+  const activeQuestProgress = knownQuests.filter(quest => quest.status === "active").map(quest => {
+    const objective = (quest.objectives || []).find(row => row.status === "active");
+    if (!objective) return "";
+    const options = renderWorldEvidenceOptions(state, quest.usedEvidenceEventIds || []);
+    return '<details class="tool-details"><summary>' + escapeHtml(quest.title) + '</summary><p><strong>Current objective:</strong> ' + escapeHtml(objective.description) + '</p><form data-quest-progress data-quest-id="' + escapeHtml(quest.id) + '" data-objective-id="' + escapeHtml(objective.id) + '" class="inline-form"><label>Recorded evidence<select name="evidenceEventId" required>' + options + '</select></label><label>How was it resolved?<input name="resolution" required maxlength="500" placeholder="Describe what the character accomplished."></label><button class="button small primary" type="submit">Complete objective</button></form></details>';
+  }).join("");
   return '<section class="action-panel generated-world-panel">' +
     '<div class="panel-heading"><div><div class="eyebrow">YOUR GENERATED WORLD</div><h2>' + escapeHtml(world.identity.name) + '</h2></div><span class="free-action-tag">' + escapeHtml(label(world.identity.style)) + '</span></div>' +
     '<p>' + escapeHtml(world.identity.premise) + '</p>' +
-    '<details class="tool-details"><summary>Main story · ' + escapeHtml(world.mainStory?.title || "Campaign mystery") + '</summary>' +
-      '<p>' + escapeHtml(world.mainStory?.premise || "") + '</p>' +
-      '<p><strong>Current thread:</strong> ' + escapeHtml(currentAct?.objective || "Discover what is happening in this world.") + '</p>' +
-      '<small class="small-muted">This main story was generated for this campaign. Its later acts and ending paths will follow the events recorded in this save.</small>' +
+    '<details class="tool-details"><summary>Main story · ' + escapeHtml(main?.title || "Campaign mystery") + '</summary>' +
+      '<p><strong>Current chapter:</strong> ' + escapeHtml(currentAct?.title || (main?.status === "completed" ? "Completed" : "Not started")) + '</p>' +
+      '<p>' + escapeHtml(currentAct?.objective || "The main story has reached its conclusion.") + '</p>' +
+      mainProgress +
+      '<small class="small-muted">Story progress requires a recorded campaign event and your confirmation. Each completed act awards 1 AP. The final act records the ending you choose.</small>' +
     '</details>' +
     '<details class="tool-details"><summary>Known places and side quests</summary>' +
       '<p><strong>Known places:</strong> ' + (knownLocations.length ? knownLocations.map(row => escapeHtml(row.name)).join(" · ") : "None recorded yet.") + '</p>' +
       '<p><strong>Known side quests:</strong> ' + (knownQuests.length ? knownQuests.map(row => escapeHtml(row.title) + " (" + escapeHtml(label(row.status)) + ")").join(" · ") : "No side quests discovered yet.") + '</p>' +
+      activeQuestProgress +
     '</details>' +
     '<form id="world-discovery-form" class="inline-form">' +
       '<label>Ask the Director to generate<select name="type">' +
