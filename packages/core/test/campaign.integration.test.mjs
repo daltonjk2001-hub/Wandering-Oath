@@ -826,3 +826,28 @@ test("Specialization purchase is committed, charged, journaled, and persisted",a
   assert.equal(duplicate.allowed,false);
   assert.equal(duplicate.code,"specialization-prerequisite-failed");
 });
+
+
+test("a Rank 1 Attribute d4 rejects a two-success target without advancing campaign RNG",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"d4 impossible target",characterName:"Test PC",archetype:"scout",seed:0x12345678});
+  seed.activeCharacter.attributes.Might=1;
+  seed.activeCharacter.ranks.attributes.Might=1;
+  const service=buildService();
+  assert.equal((await service.createCampaign(seed)).allowed,true);
+  await service.dispatch(campaignId,"startSession");
+  const before=await service.load(campaignId);
+  const rngState=before.state.rng.state,drawCount=before.state.rng.drawCount;
+  const result=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I try to force the sealed stone hatch open with raw strength.",
+    stakes:"If I cannot move it, the passage remains sealed.",
+    check:{attribute:"Might",skill:"History",difficulty:"moderate"}
+  },before.revision);
+  assert.equal(result.allowed,true,result.message);
+  const after=await service.load(campaignId);
+  const roll=after.state.journal.find(row=>row.kind==="roll");
+  assert.equal(roll.details.outcome,"impossible");
+  assert.equal(roll.details.maximumPossibleSuccesses,1);
+  assert.equal(after.state.rng.state,rngState);
+  assert.equal(after.state.rng.drawCount,drawCount);
+});
