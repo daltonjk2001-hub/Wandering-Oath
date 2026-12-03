@@ -515,13 +515,14 @@ function renderCraftingPanel(s) {
 
 function renderSocialPanel(s) {
   const view = socialView(s), events = (s.domainEvents ?? []).slice(-30).reverse();
+  const sourceEvents = events.filter(event => ["MixedDiceCheckResolved","WorldDiscoveryGenerated","WorldTreasureClaimed","TravelLegCompleted","EncounterEnded","CraftingProjectCompleted","MagicCastResolved","SpellCastResolved","FactionStandingChanged"].includes(event.type));
   const npcs = s.npcRoster.map(n => '<option value="'+escapeHtml(n.id)+'">'+escapeHtml(n.name)+'</option>').join("");
   const factions = view.factions.map(f => '<option value="'+escapeHtml(f.id)+'">'+escapeHtml(f.name)+'</option>').join("");
   const relationships = view.relationships.map(r => '<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.npcName)+'</option>').join("");
   const openObligations = view.relationships.flatMap(row => (row.obligations ?? []).filter(item => item.status === "open").map(item => '<option value="'+escapeHtml(row.id)+'__obligation__'+escapeHtml(item.id)+'">'+escapeHtml(row.npcName)+' · '+escapeHtml(item.description)+'</option>')).join("");
   const clocks = view.clocks.filter(x=>x.status==="active").map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name)+' · '+x.progress+'/'+x.segments+'</option>').join("");
   const leverage = view.leverage.filter(x=>x.status==="active").map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.description)+' · '+escapeHtml(x.targetName)+'</option>').join("");
-  const eventOptions = events.map(e=>'<option value="'+escapeHtml(e.id)+'">'+escapeHtml(e.summary.slice(0,100))+'</option>').join("");
+  const eventOptions = sourceEvents.map(e=>'<option value="'+escapeHtml(e.id)+'">'+escapeHtml(e.summary.slice(0,100))+'</option>').join("");
   const targets = s.npcRoster.map(n=>'<option value="npc:'+escapeHtml(n.id)+'">NPC · '+escapeHtml(n.name)+'</option>').join("")+view.factions.map(f=>'<option value="faction:'+escapeHtml(f.id)+'">Faction · '+escapeHtml(f.name)+'</option>').join("");
   const standing = v=>({ "-3":"Enemy","-2":"Hostile","-1":"Wary","0":"Neutral","1":"Favorable","2":"Allied","3":"Devoted" })[String(v)]??"Unknown";
   const list = (values)=>escapeHtml((values??[]).join(" · ")||"Not recorded");
