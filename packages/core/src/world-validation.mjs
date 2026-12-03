@@ -76,12 +76,22 @@ export function validateGeneratedWorld(world, specification) {
     hasStatus(row.status) && (row.discovered === true) === (row.status === "discovered")
   );
   check("location-records-and-region", locationRefsValid, "A location is missing identity, description, region membership, or a valid discovery state.");
-  const graphValid = locations.length >= 2 && locations.every(row =>
+  const graphEdgesValid = locations.length >= 2 && locations.every(row =>
     row.connections.length > 0 && row.exits.length > 0 &&
     row.connections.every(id => id !== row.id && locationIds.has(id) &&
       (locations.find(other => other.id === id)?.connections ?? []).includes(row.id)) &&
     row.exits.every(id => locationIds.has(id) && row.connections.includes(id))
   );
+  const reachable = new Set();
+  const queue = [world?.currentLocationId];
+  while (queue.length) {
+    const currentId = queue.shift();
+    if (!currentId || reachable.has(currentId)) continue;
+    reachable.add(currentId);
+    const current = locations.find(row => row.id === currentId);
+    for (const nextId of current?.connections ?? []) if (!reachable.has(nextId)) queue.push(nextId);
+  }
+  const graphValid = graphEdgesValid && reachable.size === locations.length;
   check("geographic-graph", graphValid, "Location graph contains a missing, one-way, self, or disconnected link.");
   const startValid = locations.filter(row => row.id === world.currentLocationId && row.discovered === true).length === 1 &&
     locations.filter(row => row.discovered === true).length === 1;
@@ -93,8 +103,10 @@ export function validateGeneratedWorld(world, specification) {
     nonEmpty(row.methods) && ["opposition", "independent", "potential ally"].includes(row.role) &&
     nonEmpty(row.reach) && Array.isArray(row.leadership) && Array.isArray(row.members) &&
     Array.isArray(row.memberNpcIds) && row.memberNpcIds.every(id => npcIds.has(id)) &&
-    Array.isArray(row.assets) && Array.isArray(row.constraints) && row.constraints.length &&
+    Array.isArray(row.assets) && row.assets.every(asset => isRecord(asset) && nonEmpty(asset.type)) &&
+    Array.isArray(row.constraints) && row.constraints.length &&
     Array.isArray(row.vulnerabilities) && Array.isArray(row.relatedFactionIds) &&
+    row.relatedFactionIds.every(id => factionIds.has(id) && id !== row.id) &&
     nonEmpty(row.provenance?.templateId) && row.discovered === false
   ), "Faction dossier, member/reference, asset, constraint, provenance, or hidden-state validation failed.");
   const npcs = world?.npcs ?? [];
@@ -117,8 +129,10 @@ export function validateGeneratedWorld(world, specification) {
     "Main-story act, location, antagonist faction, or ending references are invalid.");
 
   const quests = world?.sideQuests ?? [];
+  const questIds = new Set(quests.map(row => row.id));
   check("quest-evidence-rewards", quests.length >= 3 && quests.every(quest =>
     nonEmpty(quest.id) && npcIds.has(quest.giverNpcId) && locationIds.has(quest.locationId) &&
+    quest.prerequisites.every(id => questIds.has(id) && id !== quest.id) &&
     quest.origin?.sourceType === "npc" && quest.origin.sourceId === quest.giverNpcId && locationIds.has(quest.origin.locationId) &&
     Array.isArray(quest.prerequisites) && quest.visibility === "hidden" && nonEmpty(quest.provenance?.templateId) &&
     quest.evidenceConditions?.distinctEventsRequired === true && Array.isArray(quest.evidenceConditions.allowedTypes) &&
