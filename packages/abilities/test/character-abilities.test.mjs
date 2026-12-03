@@ -390,3 +390,28 @@ test("Improviser aid is removed from inventory and marked expired when its scene
   assert.equal(state.improvisedAids[0].status,"expired");
   assert.equal(state.domainEvents.some(row=>row.type==="ImprovisedAidExpired"),true);
 });
+
+
+test("Coordinated Assault respects the live NPC turn order and already-spent Main Action", () => {
+  const state = campaign();
+  const pcId = state.activeCharacter.id;
+  state.npcRoster.push({
+    id:"spent-ally",name:"Spent Ally",present:true,willing:true,capable:true,
+    canActBeforeOpeningExpires:true,followingPlan:false,qualifications:[],
+  });
+  state.encounter = {
+    id:"enc-live",active:true,status:"active",round:1,
+    turnOrder:[pcId,"spent-ally"],activeActorId:pcId,turnIndex:0,
+    participants:[{id:"spent-ally",kind:"npc",actions:{mainActionAvailable:false}}],
+    combatLog:[],
+  };
+  state.abilityState.opening = {
+    active:true,createdByResolvedPcAction:true,createdRound:1,expiresAtRound:1,
+  };
+  const result = activate(state,"coordinatedAssault",{
+    mode:"group",encounterId:"enc-live",round:1,allyId:"spent-ally",checkOutcome:"success",
+  });
+  assert.equal(result.allowed,false);
+  assert.equal(result.code,"ally-cannot-act-in-window");
+  assert.equal(state.abilityState.useLedger.encounter?.["enc-live"]?.coordinatedAssault,undefined);
+});
