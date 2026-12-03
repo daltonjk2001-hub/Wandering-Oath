@@ -242,6 +242,59 @@ function recordFaction(state, payload) {
   return OK("faction-created", "Faction profile created.", { faction: clone(faction) });
 }
 
+function updateFactionProfile(state, payload) {
+  const faction = factionById(state, payload.factionId);
+  if (!faction) return NO("faction-not-found", "The selected faction does not exist.");
+  if (!eventExists(state, payload.sourceEventId) || !textOk(payload.reason, 400)) {
+    return NO("faction-update-evidence-required", "Faction changes must cite an existing campaign event and explain why the profile changed.");
+  }
+  const textFields = { name: 120, identity: 500, goals: 600, methods: 500, publicReputation: 200 };
+  const listFields = { leadership: 180, rivalries: 240, constraints: 240, vulnerabilities: 240, knownRelationships: 240 };
+  const changes = {};
+  for (const [key, max] of Object.entries(textFields)) {
+    if (Object.hasOwn(payload, key)) {
+      if (!textOk(payload[key], max)) return NO("faction-update-invalid", `${key} must be a non-empty bounded description.`);
+      changes[key] = payload[key].trim();
+    }
+  }
+  if (Object.hasOwn(payload, "reach")) {
+    if (!REACH.has(payload.reach)) return NO("faction-reach-invalid", "Choose a supported faction reach.");
+    changes.reach = payload.reach;
+  }
+  for (const [key, max] of Object.entries(listFields)) {
+    if (Object.hasOwn(payload, key)) {
+      if (!listOfText(payload[key], 30, max)) return NO("faction-update-invalid", `${key} must be a list of up to thirty clear statements.`);
+      changes[key] = clone(payload[key].map(item => item.trim()));
+    }
+  }
+  if (Object.hasOwn(payload, "assets")) {
+    if (!Array.isArray(payload.assets) || payload.assets.length > 30 ||
+        !payload.assets.every(item => item && textOk(item.description, 300) && ["people", "money", "territory", "knowledge", "institutions", "force", "other"].includes(item.type))) {
+      return NO("faction-assets-invalid", "Faction assets need a valid asset type and clear description.");
+    }
+    changes.assets = clone(payload.assets);
+  }
+  if (Object.hasOwn(payload, "memberNpcIds")) {
+    if (!Array.isArray(payload.memberNpcIds) || payload.memberNpcIds.length > 50 ||
+        payload.memberNpcIds.some(id => !npcById(state, id))) return NO("faction-member-not-found", "Every faction member must be an NPC recorded in this campaign.");
+    changes.memberNpcIds = [...new Set(payload.memberNpcIds)];
+  }
+  if (!Object.keys(changes).length) return NO("faction-update-empty", "Provide at least one faction profile field to update.");
+  const before = {};
+  for (const key of Object.keys(changes)) before[key] = clone(faction[key]);
+  Object.assign(faction, changes);
+  const history = {
+    id: `${faction.id}:profile:${faction.history.length + 1}`,
+    type: "profile-update", reason: payload.reason.trim(), sourceEventId: payload.sourceEventId,
+    before, after: clone(changes), at: new Date().toISOString(),
+  };
+  faction.history.push(history);
+  faction.updatedAt = history.at;
+  emit(state, "FactionProfileUpdated", `${faction.name} changed following a campaign event.`, { factionId: faction.id, ...history });
+  note(state, "world", `Faction profile updated: ${faction.name}. ${history.reason}`, { factionId: faction.id, sourceEventId: payload.sourceEventId });
+  return OK("faction-profile-updated", "Faction profile updated from a cited campaign event.", { faction: clone(faction), changes: clone(changes) });
+}
+
 function setFactionStanding(state, payload) {
   const faction = factionById(state, payload.factionId);
   if (!faction) return NO("faction-not-found", "The selected faction does not exist.");
@@ -500,6 +553,7 @@ export function reduceSocialCommand(state, type, payload = {}) {
     case "createNpcRelationship": return createNpcRelationship(state, payload);
     case "recordNpcRelationshipEvent": return recordNpcRelationshipEvent(state, payload);
     case "recordFaction": return recordFaction(state, payload);
+    case "updateFactionProfile": return updateFactionProfile(state, payload);
     case "setFactionStanding": return setFactionStanding(state, payload);
     case "recordLeverage": return recordLeverage(state, payload);
     case "applyLeverage": return applyLeverage(state, payload);
