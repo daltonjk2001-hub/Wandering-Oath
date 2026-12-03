@@ -173,7 +173,7 @@ test("the same seed reproduces the same world and a new seed produces a differen
 
 test("the world concept selects setting-specific generation vocabulary without loading a pack", () => {
   const space = generateProceduralWorld({ seed: 9, setting: "Science fiction frontier colony" });
-  const mystery = generateProceduralWorld({ seed: 9, setting: "Modern detective mystery" });
+  const mystery = generateProceduralWorld({ seed: 9, setting: "Detective mystery" });
   assert.equal(space.identity.style, "scienceFiction");
   assert.equal(mystery.identity.style, "mystery");
   assert.ok(space.locations.some(row => /station|array|colony|relay|dock|habitat/i.test(row.name + " " + row.summary)));
