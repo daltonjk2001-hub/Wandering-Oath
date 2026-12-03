@@ -251,6 +251,24 @@ async function main() {
     assert(directorText.includes('DIRECTOR NARRATION'), "The native Director persists and displays campaign-aware narration: " + directorText.slice(0,1200));
     assert(directorText.toLowerCase().includes('possible approaches'), "The native Director should display distinct possible approaches; actual response: " + directorText.slice(0,1200));
     assert(await devtools.evaluate(`document.querySelectorAll('[data-director-choice]').length === 3`), "The native Director offers three distinct player-selected approaches");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#action-form');
+      form.elements.action.value='I sneak past the harbor guard using the crowd and shadows.';
+      form.elements.stakes.value='The guard may notice me and raise the alarm.';
+      document.querySelector('#record-action').click();
+    })()`);
+    await devtools.waitFor(`document.querySelector('.journal-list')?.innerText.includes('sneak past the harbor guard')`, "record stealth approach without rolling");
+    await devtools.evaluate(`document.querySelector('#ask-ai-director').click()`);
+    await devtools.waitFor(`!!document.querySelector('#apply-director-check')`, "native Director check recommendation");
+    const suggestion = await devtools.evaluate(`document.querySelector('.director-check')?.innerText ?? ''`);
+    assert(suggestion.includes('Stealth') && suggestion.includes('Agility'), "The Director recommends the character's relevant Agility + Stealth check");
+    await devtools.evaluate(`document.querySelector('#apply-director-check').click()`);
+    await devtools.waitFor(`document.querySelector('.journal-list')?.innerText.includes('Stealth (Agility)')`, "player-confirmed Director check resolves through the rules engine");
+    const campaignAfterDirectorCheck = await readCampaignRecords(devtools);
+    const directorPlayerActions = campaignAfterDirectorCheck[0]?.state?.journal?.filter(entry => entry.kind === 'player' && entry.text.includes('sneak past the harbor guard')) ?? [];
+    const directorRolls = campaignAfterDirectorCheck[0]?.state?.journal?.filter(entry => entry.kind === 'roll' && entry.details?.actionId === directorPlayerActions[0]?.id) ?? [];
+    assert(directorPlayerActions.length === 1 && directorRolls.length === 1 && directorPlayerActions[0]?.details?.checkResolved === true, "Player confirmation resolves the same declared action once without creating a duplicate action");
+
     // Award enough earned AP for two tradition unlocks and two Grade I spell purchases.
     for (let count=0; count<3; count++) {
       await devtools.evaluate(`(()=>{
