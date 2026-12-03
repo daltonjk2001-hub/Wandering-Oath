@@ -310,7 +310,8 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     return { id, type, title: name, summary: location.summary, locationId, status: "discovered", location };
   }
   if (type === "sideQuest") {
-    const questNpcs = world.npcs?.length ? world.npcs : [{ id: null, name: "A local contact" }];
+    const knownNpcs = (world.npcs ?? []).filter(row => row.discovered === true);
+    const questNpcs = knownNpcs.length ? knownNpcs : [{ id: null, name: "A local contact" }];
     const questLocations = anchor ? [anchor] : world.locations;
     const quest = makeQuest(random, world.seed, 10000 + sequence, questNpcs, questLocations, "discovered");
     quest.id = id;
@@ -319,11 +320,19 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     return { id, type, title: quest.title, summary: quest.summary, locationId, status: "discovered", quest };
   }
   if (type === "npc") {
-    const used = new Set((world.npcs || []).map(row => row.name));
-    const npc = makeNpc(random, world.seed, 20000 + sequence, locationId, used);
-    npc.id = id;
+    const undiscovered = (world.npcs || []).filter(row => row.discovered !== true);
+    let npc;
+    if (undiscovered.length) {
+      npc = structuredClone(undiscovered[(sequence - 1) % undiscovered.length]);
+    } else {
+      const used = new Set((world.npcs || []).map(row => row.name));
+      npc = makeNpc(random, world.seed, 20000 + sequence, locationId, used);
+      npc.id = id;
+      world.npcs.push(structuredClone(npc));
+    }
     npc.discovered = true;
     npc.present = true;
+    npc.locationId = locationId;
     return { id, type, title: npc.name, summary: npc.role + " with a motive that may not be obvious.", locationId, status: "discovered", npc };
   }
   if (type === "treasure") {
