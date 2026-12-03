@@ -154,7 +154,7 @@ function makeQuest(random, seed, index, npcs, locations, status) {
     giverNpcId: giver.id, giverName: giver.name, locationId: location.id,
     discoveryClue: choose(random, ["a repeated mark on local notices", "a guarded conversation in a public place", "an item found where it does not belong", "a request passed through a trusted intermediary"]),
     objectives: [
-      { id: stableId("quest-objective", seed, index * 10 + 1), description: choose(random, QUEST_TASKS), status: "pending" },
+      { id: stableId("quest-objective", seed, index * 10 + 1), description: choose(random, QUEST_TASKS), status: "active" },
       { id: stableId("quest-objective", seed, index * 10 + 2), description: choose(random, ["Return with evidence and decide who should receive it", "Resolve the immediate danger without creating a new obligation", "Choose what to do with the recovered item or information"]), status: "locked" }
     ],
     rewardIntent: { advancementPoints: 1, description: "A meaningful reward appropriate to the risk, offered only after the work is completed." },
