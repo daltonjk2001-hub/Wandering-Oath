@@ -904,7 +904,28 @@ export function reduceCampaignCommand(state, command) {
       if (discovery.type === "location") state.world.locations.push(structuredClone(discovery.location));
       if (discovery.type === "sideQuest") state.world.sideQuests.push(structuredClone(discovery.quest));
       if (discovery.type === "treasure") state.world.treasureCaches.push(structuredClone(discovery.cache));
-      if (discovery.type === "encounter") state.world.encounters.push(structuredClone(discovery.encounter));
+      if (discovery.type === "encounter") {
+        const profile = normalizeNpcCombatProfile({
+          attributes: { Might: 2, Agility: 2, Endurance: 2, Awareness: 2, Resolve: 2 },
+          skills: { "Melee Weapons": 2, "Ranged Weapons": 1, Defense: 1, Stealth: 1 },
+          passiveGuard: 1, armorProtection: 0, behavior: "aggressive",
+        });
+        const opponent = {
+          id: state.campaignId + ":generated-threat:" + discovery.id,
+          name: discovery.encounter.threat,
+          role: "Generated encounter threat",
+          present: false, willing: false, capable: true,
+          canActBeforeOpeningExpires: true, followingPlan: false, qualifications: [],
+          injuries: [],
+          magicAuthorization: { authorizationConfirmed: false, exceptionConfirmed: false, authorityRecord: null },
+          attributes: structuredClone(profile.attributes), skills: structuredClone(profile.skills), combat: profile,
+        };
+        addNpcMagicFields(state, opponent, []);
+        state.npcRoster.push(opponent);
+        discovery.encounter.opponentNpcId = opponent.id;
+        discovery.encounter.status = "prepared";
+        state.world.encounters.push(structuredClone(discovery.encounter));
+      }
       if (discovery.type === "npc") {
         const generated = discovery.npc;
         const profile = normalizeNpcCombatProfile({});
@@ -1028,6 +1049,28 @@ export function reduceCampaignCommand(state, command) {
         mainStory: structuredClone(main), ap: state.activeCharacter.ap,
       });
     }
+    case "startWorldEncounter": {
+      if (!state.chapter.active) return no("session-not-active", "Start a chapter before entering a generated encounter.");
+      if (state.encounter?.active) return no("encounter-already-active", "Resolve the active encounter before starting another.");
+      const generated = (state.world?.encounters ?? []).find(row => row.id === payload.encounterId);
+      if (!generated || generated.status !== "prepared") return no("generated-encounter-unavailable", "That generated encounter is missing or has already been started.");
+      const currentLocationId = state.scene?.locationId ?? state.world.currentLocationId;
+      if (generated.locationId !== currentLocationId) return no("generated-encounter-not-at-location", "Travel to the encounter location before starting it.");
+      const opponent = state.npcRoster.find(row => row.id === generated.opponentNpcId);
+      if (!opponent || opponent.capable !== true) return no("generated-encounter-opponent-missing", "The prepared encounter has no valid combatant.");
+      opponent.present = true;
+      const result = startEncounter(state, { encounterId: state.campaignId + ":world-encounter:" + generated.id, pcInitiativeApproach: "aware" });
+      if (!result.allowed) {
+        opponent.present = false;
+        return result;
+      }
+      generated.status = "active";
+      generated.initiated = true;
+      generated.startedEncounterId = result.encounterId;
+      generated.startedAt = new Date().toISOString();
+      pushEvent(state, "GeneratedEncounterStarted", generated.title + " begins.", { discoveryId: generated.id, encounterId: result.encounterId });
+      return ok("generated-encounter-started", "The prepared encounter is now active.", { encounterId: result.encounterId, discoveryId: generated.id });
+    }
     case "claimWorldTreasure": {
       const cache = (state.world?.treasureCaches ?? []).find(row => row.id === payload.discoveryId);
       if (!cache || cache.status !== "available") return no("treasure-unavailable", "That treasure cache is missing or has already been claimed.");
@@ -1099,7 +1142,21 @@ export function reduceCampaignCommand(state, command) {
     case "applyRestRecovery": return applyRestRecovery(state, payload);
     case "applyMedicineRecovery": return applyMedicineRecovery(state, payload);
     case "createOpening": return createOpening(state, payload);
-    case "endEncounter": return endEncounter(state);
+    case "endEncounter": {
+      const endedEncounterId = state.encounter?.id ?? null;
+      const result = endEncounter(state);
+      if (result.allowed && endedEncounterId) {
+        const generated = (state.world?.encounters ?? []).find(row => row.startedEncounterId === endedEncounterId);
+        if (generated) {
+          generated.status = "resolved";
+          generated.resolvedAt = new Date().toISOString();
+          const opponent = state.npcRoster.find(row => row.id === generated.opponentNpcId);
+          if (opponent) opponent.present = false;
+          pushEvent(state, "GeneratedEncounterResolved", generated.title + " resolved.", { discoveryId: generated.id, encounterId: endedEncounterId });
+        }
+      }
+      return result;
+    }
     case "prepareTravelLeg": case "startTravelLeg": case "advanceTravelWatch": case "resolveTravelCheck": case "recordTravelHazard": case "resolveTravelComplication": case "interruptTravel": case "resumeTravel": case "completeTravelLeg":
     case "addInventoryItem": case "consumeInventoryItem": case "setInventoryItemEquipped": case "adjustCurrency": case "adjustExpeditionSupply": {
       const result = reduceResourceCommand(state, command.type, payload);
