@@ -934,25 +934,33 @@ export function reduceCampaignCommand(state, command) {
         discovery.encounter.status = "prepared";
         state.world.encounters.push(structuredClone(discovery.encounter));
       }
-      if (discovery.type === "npc") {
-        const generated = discovery.npc;
+      const generatedNpc = discovery.type === "npc" ? discovery.npc : discovery.giverNpc;
+      if (generatedNpc) {
+        const generated = generatedNpc;
         const profile = normalizeNpcCombatProfile({});
-        const npc = {
-          id: generated.id, name: generated.name, role: generated.role,
-          present: true, willing: false, capable: false, canActBeforeOpeningExpires: true,
-          followingPlan: false, qualifications: [], injuries: [],
-          magicAuthorization: { authorizationConfirmed: false, exceptionConfirmed: false, authorityRecord: null },
-          attributes: structuredClone(profile.attributes), skills: structuredClone(profile.skills), combat: null,
-        };
-        addNpcMagicFields(state, npc, []);
-        state.npcRoster.push(npc);
-        const relationship = reduceSocialCommand(state, "createNpcRelationship", {
-          npcId: npc.id, attitude: 0, trust: 0,
-          motives: generated.motives, limits: generated.limits, knowledge: generated.knowledge,
-        });
-        if (!relationship.allowed) {
-          state.npcRoster.pop();
-          return relationship;
+        const existingNpc = state.npcRoster.find(row => row.id === generated.id);
+        if (!existingNpc) {
+          const npc = {
+            id: generated.id, name: generated.name, role: generated.role,
+            present: true, willing: false, capable: false, canActBeforeOpeningExpires: true,
+            followingPlan: false, qualifications: [], injuries: [],
+            magicAuthorization: { authorizationConfirmed: false, exceptionConfirmed: false, authorityRecord: null },
+            attributes: structuredClone(profile.attributes), skills: structuredClone(profile.skills), combat: null,
+          };
+          addNpcMagicFields(state, npc, []);
+          state.npcRoster.push(npc);
+          const knowledge = [
+            ...(generated.knowledge ?? []),
+            ...(generated.secret ? [{ fact: generated.secret, source: "NPC private history", visibility: "private" }] : []),
+          ];
+          const relationship = reduceSocialCommand(state, "createNpcRelationship", {
+            npcId: npc.id, attitude: 0, trust: 0,
+            motives: generated.motives, limits: generated.limits, knowledge,
+          });
+          if (!relationship.allowed) {
+            state.npcRoster.pop();
+            return relationship;
+          }
         }
         const dossierIndex = state.world.npcs.findIndex(row => row.id === generated.id);
         if (dossierIndex >= 0) state.world.npcs[dossierIndex] = structuredClone(generated);
