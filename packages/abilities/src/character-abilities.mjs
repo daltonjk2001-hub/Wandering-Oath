@@ -128,7 +128,8 @@ function useScene(campaign, abilityId) {
   return claimUse(campaign, abilityId, "scene", sceneId(campaign));
 }
 function useArc(campaign, abilityId, request) {
-  const token = request.arcId ?? campaign.currentArcId ?? campaign.meta?.currentArcId;
+  const token = campaign.currentArcId ?? campaign.meta?.currentArcId ?? ("campaign:" + campaign.campaignId);
+  if (request.arcId && request.arcId !== token) return no("campaign-arc-mismatch", "Use the campaign's active arc ID; a caller-supplied ID cannot create another use window.");
   return claimUse(campaign, abilityId, "campaign arc", token);
 }
 
@@ -404,10 +405,17 @@ function activateEtiquette(campaign, request) {
     return no("etiquette-evidence-required", "Identify the encountered culture or institution, the protocol to observe, and the evidence already recorded in this campaign.");
   }
   const evidence = clean(request.evidence).toLowerCase();
-  const known = (campaign.journal ?? []).some(row => (row.text ?? "").toLowerCase().includes(evidence)) ||
-    (campaign.factions ?? []).some(row => (row.name + " " + row.identity).toLowerCase().includes(evidence)) ||
-    (campaign.relationships ?? []).some(row => (row.npcName + " " + (row.contact?.role ?? "")).toLowerCase().includes(evidence));
-  if (!known) return no("etiquette-evidence-not-recorded", "The encounter evidence must match an existing journal entry, faction, or recorded relationship; this ability does not invent cultural facts.");
+  const culture = clean(request.cultureOrInstitution).toLowerCase();
+  const journalEvidence = (campaign.journal ?? []).some(row => {
+    const text = (row.text ?? "").toLowerCase();
+    return text.includes(evidence) && text.includes(culture);
+  });
+  const factionEvidence = (campaign.factions ?? []).some(row => {
+    const name = (row.name ?? "").toLowerCase();
+    const facts = [row.identity,row.goals,row.description].filter(Boolean).join(" ").toLowerCase();
+    return name === culture && facts.includes(evidence);
+  });
+  if (!journalEvidence && !factionEvidence) return no("etiquette-evidence-not-recorded", "The institution or culture and its protocol evidence must appear together in an existing journal or faction record; this ability does not invent cultural facts.");
   const record = appendRecord(campaign, "socialProtocols", "social-protocol", {
     abilityId:"etiquette", cultureOrInstitution:clean(request.cultureOrInstitution),
     protocol:clean(request.protocol), evidence:clean(request.evidence),
@@ -489,6 +497,7 @@ function activateCoalitionArchitect(campaign, request) {
       return no("coalition-shared-goal-not-demonstrated", "Each faction needs an evidence excerpt that appears in its recorded goals; do not assume a shared objective.");
     }
   }
+  const activeArcId = campaign.currentArcId ?? campaign.meta?.currentArcId ?? ("campaign:" + campaign.campaignId);
   const used = useArc(campaign, "coalitionArchitect", request);
   if (used) return used;
   const conflicts = [];
@@ -499,7 +508,7 @@ function activateCoalitionArchitect(campaign, request) {
     }
   }
   const record = appendRecord(campaign, "coalitionProposals", "coalition-proposal", {
-    abilityId:"coalitionArchitect", arcId:request.arcId ?? campaign.currentArcId ?? campaign.meta?.currentArcId,
+    abilityId:"coalitionArchitect", arcId:activeArcId,
     sharedObjective:clean(request.sharedObjective),
     factions:factions.map(row => ({ factionId:row.id, name:row.name, evidence:clean(request.evidenceByFaction.find(item => item.factionId === row.id).evidence), constraints:[...(row.constraints ?? [])] })),
     recordedConflicts:conflicts, status:"proposed-awaiting-faction-consent", consentByFaction:{},
