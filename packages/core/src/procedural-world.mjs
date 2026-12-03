@@ -416,13 +416,22 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       return { id, type, title: quest.title, summary: quest.summary, locationId, status: "discovered", quest, giverNpc };
     }
     const knownNpcs = (world.npcs ?? []).filter(row => row.discovered === true);
-    const questNpcs = knownNpcs.length ? knownNpcs : [{ id: null, name: "A local contact" }];
+    let generatedGiver = null;
+    let questNpcs = knownNpcs;
+    if (!questNpcs.length) {
+      const used = new Set((world.npcs ?? []).map(row => row.name));
+      generatedGiver = makeNpc(random, world.seed, 40000 + sequence, locationId, used);
+      generatedGiver.id = id + "-giver";
+      generatedGiver.discovered = true;
+      questNpcs = [generatedGiver];
+    }
     const questLocations = anchor ? [anchor] : world.locations;
     const quest = makeQuest(random, world.seed, 10000 + sequence, questNpcs, questLocations, "discovered");
     quest.id = id;
+    quest.visibility = "discovered";
     quest.discoveredAtLocationId = locationId;
     quest.summary = quest.giverName + " has a specific request connected to events near " + (anchor?.name || "the current area") + ".";
-    return { id, type, title: quest.title, summary: quest.summary, locationId, status: "discovered", quest };
+    return { id, type, title: quest.title, summary: quest.summary, locationId, status: "discovered", quest, giverNpc: generatedGiver };
   }
   if (type === "rumor") {
     const hidden = (world.rumorLeads ?? []).filter(row => row.status === "hidden" && row.visibility === "hidden");
@@ -476,6 +485,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       faction = makeFaction(random, world.seed, 30000 + sequence, choose(random, ["independent", "potential ally", "opposition"]), used);
     }
     faction.discovered = true;
+    faction.provenance ??= sourceMetadata(world.seed, "faction", 30000 + sequence);
     return { id: faction.id, type, title: faction.name, summary: faction.publicFace + ". Its aims include: " + faction.goal + ".", locationId, status: "discovered", faction };
   }
   if (type === "treasure") {
