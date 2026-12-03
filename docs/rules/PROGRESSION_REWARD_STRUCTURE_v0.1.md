@@ -1,6 +1,6 @@
 # Character Progression Reward Structure v0.1
 
-**Status:** Structural direction approved; individual effects and AP costs remain provisional.
+**Status:** Attribute Feature catalogue published and command-validated; individual AP costs and progression pacing remain provisional.
 
 ## Confirmed design directions
 
@@ -150,7 +150,7 @@ For numerical comparisons, each test feature must have explicit triggers and a m
 
 **Approved structural directions:** Skill milestone techniques at Ranks 4 and 6; Attribute features at Ranks 3–5; Specializations combine a focused die upgrade with a distinct technique/permission.
 
-**Not yet finalized:** individual feature/technique lists, ability overlap rules for particular effects, activation limits for each option, exact AP costs, and progression pacing.
+**Remaining design limits:** Attribute Feature entries now have stable IDs, Attribute/rank gates, and bounded authored rules text. They do not grant universal numeric bonuses or bypass ordinary checks; the Director receives them as capability context, while the rules engine remains authoritative. Skill Technique and Specialization effects retain their documented boundaries. Exact AP costs and progression pacing remain provisional.
 
 
 ## Evidence source and duplicate prevention
