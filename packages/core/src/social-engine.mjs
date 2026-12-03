@@ -6,6 +6,7 @@ const REACH = new Set(["local", "regional", "national", "international", "settin
 const FACTION_ACTIONS = new Set(["recruit", "investigate", "negotiate", "move-assets", "consolidate", "retaliate", "expand", "retreat", "wait"]);
 const TARGETS = new Set(["npc", "faction"]);
 const VISIBILITY = new Set(["public", "secret"]);
+const KNOWLEDGE_VISIBILITY = new Set(["public", "secret", "private"]);
 const LEVERAGE_EFFECTS = new Set(["consume", "expose", "obligation", "retain"]);
 const SOCIAL_SKILLS = new Set(["Persuasion", "Deception", "Insight", "History"]);
 const SOCIAL_ATTRIBUTES = new Set(["Presence", "Intellect", "Awareness", "Resolve", "Might", "Agility", "Endurance"]);
@@ -165,7 +166,7 @@ function recordNpcRelationshipEvent(state, payload) {
   if (payload.resolveObligationId && !row.obligations.some(item => item.id === payload.resolveObligationId && item.status === "open")) {
     return NO("relationship-obligation-not-open", "The selected obligation is not open on this relationship.");
   }
-  if (payload.knowledge && (!textOk(payload.knowledge.fact, 400) || !textOk(payload.knowledge.source, 300) || !VISIBILITY.has(payload.knowledge.visibility ?? "private"))) {
+  if (payload.knowledge && (!textOk(payload.knowledge.fact, 400) || !textOk(payload.knowledge.source, 300) || !KNOWLEDGE_VISIBILITY.has(payload.knowledge.visibility ?? "private"))) {
     return NO("relationship-knowledge-invalid", "New knowledge needs a fact, a credible source, and a valid visibility.");
   }
   const before = { attitude: row.attitude, trust: row.trust };
@@ -221,6 +222,7 @@ function recordFaction(state, payload) {
       !(payload.knownRelationships ?? []).every(x => typeof x === "string" && textOk(x, 240))) {
     return NO("faction-list-invalid", "Faction leadership, rivalries, assets, constraints, vulnerabilities, or relationships contain invalid entries.");
   }
+  if (!optionalText(payload.publicReputation, 200)) return NO("faction-reputation-invalid", "Public reputation must be a short text description.");
   const memberNpcIds = payload.memberNpcIds ?? [];
   if (memberNpcIds.some(npcId => !npcById(state, npcId))) return NO("faction-member-not-found", "Faction membership can only reference NPCs already in the campaign.");
   const faction = {
@@ -404,7 +406,7 @@ function resolveSocialCheck(state, payload) {
   const npc = npcById(state, payload.npcId);
   if (!npc) return NO("social-target-not-found", "Social resolution currently requires a recorded NPC target.");
   if (payload.factionId && !factionById(state, payload.factionId)) return NO("social-faction-not-found", "The selected faction does not exist.");
-  if (!SOCIAL_ATTRIBUTES.has(payload.attribute) || !SOCIAL_SKILLS.has(payload.skill) ||
+  if (!SOCIAL_ATTRIBUTES.has(payload.attribute) || !Object.hasOwn(state.activeCharacter.skills ?? {}, payload.skill) ||
       !Object.hasOwn(DIFFICULTY_TARGETS, payload.difficulty) ||
       !textOk(payload.request, 400) || !textOk(payload.otherSideWants, 300) ||
       !textOk(payload.otherSideFears, 300) || !textOk(payload.offer, 300) ||
@@ -451,7 +453,7 @@ function resolveSocialCheck(state, payload) {
     const attributeRank = npc.attributes?.[npcAttribute];
     const skillRank = npc.skills?.[npcSkill];
     if (!SOCIAL_ATTRIBUTES.has(npcAttribute) || !Number.isInteger(attributeRank) || attributeRank < 1 || attributeRank > 5 ||
-        !SOCIAL_SKILLS.has(npcSkill) || !Number.isInteger(skillRank) || skillRank < 0 || skillRank > 6) {
+        !Object.hasOwn(npc.skills ?? {}, npcSkill) || !Number.isInteger(skillRank) || skillRank < 0 || skillRank > 6) {
       return NO("social-opposition-profile-invalid", "The NPC lacks a valid Attribute and Skill for an opposed social check.");
     }
     const defense = resolvePoolCheck({ attributeRank, skillRank, targetSuccesses: 1, rngState: state.rng.state });
