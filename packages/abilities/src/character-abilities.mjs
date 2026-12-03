@@ -292,6 +292,9 @@ function activateExpeditionRoutine(campaign, request) {
   const state = abilityState(campaign);
   const metrics = [...SUPPLY_TYPES, "equipmentWear", "exposure"];
   if (!metrics.includes(request.metric)) return no("expedition-risk-unsupported", "Track one supported risk: food, water, fuel, medicine, equipmentWear, or recorded travel exposure.");
+  if (!["safeRest","travelPause"].includes(request.context) || request.safePauseConfirmed !== true) return no("safe-expedition-pause-required", "Establish the routine only during a confirmed safe rest or safe travel pause.");
+  if (campaign.encounter?.active || campaign.travel?.activeLeg?.status === "in-progress") return no("unsafe-expedition-pause", "A routine cannot be established during structured combat or while a Travel Watch is underway.");
+  if (request.context === "travelPause" && campaign.travel?.activeLeg?.status !== "paused") return no("travel-pause-not-recorded", "A travel pause requires a recorded paused travel leg.");
   if (!Number.isInteger(request.threshold) || request.threshold < 0 || request.threshold > 10000) return no("expedition-threshold-invalid", "Set a whole-number threshold from 0 to 10000.");
   const value = metricValue(campaign, request.metric);
   if (value === null) return no("expedition-risk-not-recorded", "This campaign has no recorded value for the selected expedition risk yet.");
@@ -302,6 +305,7 @@ function activateExpeditionRoutine(campaign, request) {
     metric:request.metric, threshold:request.threshold,
     direction:["equipmentWear","exposure"].includes(request.metric) ? "at-or-above" : "at-or-below",
     establishedAt:new Date().toISOString(), warningActive:false, sourceSceneId:campaign.scene?.id ?? null,
+    context:request.context,
   };
   return ok("expedition-routine-established", "The selected expedition risk is now monitored against its recorded threshold. The routine warns; it does not prevent the risk or replace checks.", { routine:structuredClone(state.expeditionRoutine), currentValue:value });
 }
