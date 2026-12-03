@@ -159,7 +159,10 @@ function legacyAbility(campaign, abilityId, request) {
       return no("ability-action-invalid", "Expedition Logistics action must be groupReallocation, designateSoloContingency, or executeSoloContingency.");
     case "ritualAuthority": {
       const ritualId = request.ritualId ?? request.ritual?.id;
-      const ritual = request.ritual ?? (campaign.magicState?.ritualCatalogue ?? []).find(row => row.id === ritualId);
+      const ritual = (campaign.magicState?.ritualCatalogue ?? []).find(row => row.id === ritualId);
+      if (["beginGroupRitual","resolveGroupContribution","beginSoloRitual","protectCheckpoint","applyInterruption"].includes(request.action) && !ritual) {
+        return no("ritual-not-in-campaign-catalogue", "Ritual Authority can only operate on an existing ritual-catalogue entry; request-supplied definitions are not accepted.");
+      }
       const participants = [
         { id:campaign.activeCharacter.id, willing:true, capable:campaign.activeCharacter.incapacitated !== true,
           qualifications:[...(campaign.activeCharacter.ritualQualifications ?? [])] },
@@ -329,7 +332,7 @@ function activateRemoteOutfitter(campaign, request) {
   let contact = null;
   if (request.sourceType === "contact") {
     const relationship = relationshipById(campaign, request.relationshipId);
-    if (!relationship?.contact || relationship.contact.willingness === "unwilling") return no("outfitter-contact-unavailable", "A contact source must be an existing relationship with recorded access and must not be explicitly unwilling.");
+    if (!relationship?.contact || relationship.contact.willingness === "unwilling" || !npcById(campaign, relationship.npcId)) return no("outfitter-contact-unavailable", "A contact source must be a present NPC with an existing relationship, recorded access, and no explicit refusal.");
     contact = { relationshipId:relationship.id, npcId:relationship.npcId, npcName:relationship.npcName, access:relationship.contact.access, willingness:relationship.contact.willingness };
   } else if (!["market","exchange"].includes(request.sourceType)) {
     return no("supply-source-type-invalid", "Choose a market, contact, or exchange source.");
