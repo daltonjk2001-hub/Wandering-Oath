@@ -458,6 +458,7 @@ function renderGeneratedWorldPanel(state, chapterActive) {
   if (!world || !world.identity) return "";
   const knownLocations = (world.locations || []).filter(row => row.discovered === true || row.status === "discovered");
   const knownQuests = (world.sideQuests || []).filter(row => row.status !== "undiscovered");
+  const knownFactions = (world.factions || []).filter(row => row.discovered === true);
   const recent = (world.discoveries || []).slice(-6).reverse();
   const discoveryRows = recent.map(row => {
     let action = "";
@@ -513,11 +514,12 @@ function renderGeneratedWorldPanel(state, chapterActive) {
     '<details class="tool-details"><summary>Known places and side quests</summary>' +
       '<p><strong>Known places:</strong> ' + (knownLocations.length ? knownLocations.map(row => escapeHtml(row.name)).join(" · ") : "None recorded yet.") + '</p>' +
       '<p><strong>Known side quests:</strong> ' + (knownQuests.length ? knownQuests.map(row => escapeHtml(row.title) + " (" + escapeHtml(label(row.status)) + ")").join(" · ") : "No side quests discovered yet.") + '</p>' +
+      '<p><strong>Known factions:</strong> ' + (knownFactions.length ? knownFactions.map(row => escapeHtml(row.name)).join(" · ") : "No factions encountered yet.") + '</p>' +
       activeQuestProgress +
     '</details>' +
     '<form id="world-discovery-form" class="inline-form">' +
       '<label>Ask the Director to generate<select name="type">' +
-        '<option value="location">A new place to explore</option><option value="sideQuest">A side-quest lead</option><option value="npc">A new character to meet</option><option value="treasure">A hidden treasure cache</option><option value="encounter">A prepared encounter</option>' +
+        '<option value="location">A new place to explore</option><option value="sideQuest">A side-quest lead</option><option value="npc">A new character to meet</option><option value="faction">A faction to encounter</option><option value="treasure">A hidden treasure cache</option><option value="encounter">A prepared encounter</option>' +
       '</select></label>' +
       '<button class="button small primary" type="submit" ' + (chapterActive ? "" : "disabled") + '>Generate discovery</button>' +
     '</form>' +
