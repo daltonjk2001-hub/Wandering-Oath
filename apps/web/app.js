@@ -9,7 +9,7 @@ import {
 import { ABILITY_CATALOGUE, previewGeneralAbilityPurchase } from "/packages/core/src/progression.mjs";
 import { CRAFTING_RECIPES, craftingView } from "/packages/core/src/crafting-engine.mjs";
 import { socialView } from "/packages/core/src/social-engine.mjs";
-import { createDirectorContext, validateDirectorOutput } from "/packages/ai-director/src/director-contract.mjs";
+import { createLocalDirectorContext, generateLocalDirectorResponse } from "/packages/ai-director/src/local-director.mjs";
 
 const root = document.getElementById("app");
 const store = new IndexedDbCampaignStore({ databaseName: "ai-dungeon-master-rpg", version: 2 });
@@ -19,7 +19,7 @@ let selectedState = null;
 let selectedRevision = 0;
 let busy = false;
 let errorMessage = "";
-let directorStatus = { configured:false, provider:"OpenAI-compatible", model:"", reason:"status-not-loaded" };
+const directorStatus = { ready:true, engine:"Wandering Oath Local Director v1" };
 let directorBusy = false;
 let directorError = "";
 const ATTRIBUTES = ["Might", "Agility", "Endurance", "Intellect", "Awareness", "Presence", "Resolve"];
@@ -35,22 +35,6 @@ const label = value => String(value).replace(/([a-z])([A-Z])/g, "$1 $2").replace
 const selected = (a, b) => a === b ? "selected" : "";
 const btn = (id, text, cls = "", disabled = false) => `<button id="${id}" class="button ${cls}" ${busy || disabled ? "disabled" : ""}>${text}</button>`;
 
-async function refreshDirectorStatus() {
-  try {
-    const response = await fetch("/api/director/status", { headers: { Accept:"application/json" }, signal: AbortSignal.timeout(5000) });
-    if (!response.ok) throw new Error("Director status endpoint unavailable.");
-    const value = await response.json();
-    directorStatus = {
-      configured: value.configured === true,
-      provider: String(value.provider ?? "OpenAI-compatible"),
-      model: String(value.model ?? ""),
-      reason: value.reason ?? null,
-    };
-  } catch {
-    directorStatus = { configured:false, provider:"OpenAI-compatible", model:"", reason:"server-unavailable" };
-  }
-}
-
 function latestDirectorAction(state) {
   const entries = state?.journal ?? [];
   const action = [...entries].reverse().find(entry =>
@@ -59,42 +43,32 @@ function latestDirectorAction(state) {
   if (!action) return { action:null, roll:null, narration:null, suggestedCheck:null };
   const roll = entries.find(entry => entry.kind === "roll" && (entry.details?.actionId === action.id || entry.details?.action === action.text)) ?? null;
   const narration = [...entries].reverse().find(entry =>
-    entry.kind === "director" && entry.details?.mode === "ai-provider" &&
+    entry.kind === "director" && entry.details?.mode === "local-engine" &&
     entry.details?.basedOnActionId === action.id && entry.details?.sceneId === state.scene?.id
   ) ?? null;
   return { action, roll, narration, suggestedCheck:narration?.details?.suggestedCheck ?? null };
 }
 
 async function askDirectorForLatestAction() {
-  if (!selectedCampaignId || !selectedState || directorBusy || !directorStatus.configured) return;
+  if (!selectedCampaignId || !selectedState || directorBusy || !directorStatus.ready) return;
   const current = latestDirectorAction(selectedState);
   if (!current.action || !selectedState.chapter.active || selectedState.scene?.status !== "active") return;
   directorBusy = true;
   directorError = "";
   renderGame();
   try {
-    const context = createDirectorContext(selectedState);
-    const payload = {
+    const context = createLocalDirectorContext(selectedState);
+    const checkResolution = current.roll?.details ?? null;
+    const output = generateLocalDirectorResponse({
       context,
       playerIntent: current.action.text,
-      checkResolution: current.roll?.details ?? null,
-    };
-    const response = await fetch("/api/director/respond", {
-      method:"POST",
-      headers:{ "Content-Type":"application/json", Accept:"application/json" },
-      body:JSON.stringify(payload),
-      signal:AbortSignal.timeout(50000),
+      checkResolution,
     });
-    let body;
-    try { body = await response.json(); }
-    catch { throw new Error("AI Director server returned an unreadable response."); }
-    if (!response.ok) throw new Error(body.error ?? "AI Director request failed.");
-    const output = validateDirectorOutput(body.output, context, { checkResolution:payload.checkResolution });
     const latest = await service.load(selectedCampaignId);
     if (!latest || latest.state.scene?.id !== context.scene.id ||
         latest.state.eventSequence !== context.eventSequence ||
         latestDirectorAction(latest.state).action?.id !== current.action.id) {
-      throw new Error("The campaign changed while the AI Director was responding. Request a fresh response.");
+      throw new Error("The campaign changed while the Director was evaluating the action. Request a fresh response.");
     }
     const saved = await service.dispatch(selectedCampaignId, "recordDirectorNarration", {
       sceneId: context.scene.id,
@@ -104,13 +78,12 @@ async function askDirectorForLatestAction() {
       sceneFocus: output.sceneFocus,
       choices: output.choices,
       suggestedCheck: output.suggestedCheck,
-      providerModel: String(body.model ?? directorStatus.model ?? "configured-model").slice(0,100),
     }, latest.revision);
-    if (!saved.allowed) throw new Error(saved.message ?? saved.code ?? "AI narration was not accepted.");
+    if (!saved.allowed) throw new Error(saved.message ?? saved.code ?? "Local Director narration was not accepted.");
     const refreshed = await service.load(selectedCampaignId);
     if (refreshed) { selectedState = refreshed.state; selectedRevision = refreshed.revision; }
   } catch (error) {
-    directorError = error?.message ?? "AI Director request failed.";
+    directorError = error?.message ?? "Local Director evaluation failed.";
     const refreshed = await service.load(selectedCampaignId).catch(() => null);
     if (refreshed) { selectedState = refreshed.state; selectedRevision = refreshed.revision; }
   } finally {
@@ -139,17 +112,15 @@ function applyDirectorSuggestedCheck() {
 function renderDirectorPanel(state) {
   const current = latestDirectorAction(state);
   const canRequest = Boolean(current.action && state.chapter.active && state.scene?.status === "active");
-  const configured = directorStatus.configured;
+  const ready = directorStatus.ready;
   const response = current.narration;
   const suggestion = current.suggestedCheck;
   const suggestionReady = Boolean(suggestion && current.action?.details?.checkResolved !== true);
-  const statusLabel = configured ? `Configured · ${directorStatus.model || "Model ready"}` :
-    directorStatus.reason === "server-unavailable" ? "Server unavailable" : "Not configured";
   return `<section class="side-panel ai-panel">
-    <div class="panel-heading"><h3>AI Director</h3><span class="${configured?"director-ready":"not-ready"}" id="director-status">${escapeHtml(statusLabel)}</span></div>
-    <p class="small-muted">Ask for scene narration after recording an action. The Director can offer approaches or suggest a check; you decide what to do next.</p>
-    <button id="ask-ai-director" class="button primary small wide" ${busy || directorBusy || !configured || !canRequest ? "disabled" : ""}>${directorBusy ? "The Director is thinking…" : "Ask AI Director about latest action"}</button>
-    <div class="ai-mode">${configured ? "AI NARRATION · RULES STAY LOCAL" : "LOCAL RULES MODE"}</div>
+    <div class="panel-heading"><h3>AI Director</h3><span class="director-ready" id="director-status">${ready ? "Local engine ready" : "Unavailable"}</span></div>
+    <p class="small-muted">Your in-game Director is built into Wandering Oath. It reads the current campaign and gives context-aware narration, different approaches, and optional check recommendations. It works offline and needs no provider, account, or API key.</p>
+    <button id="ask-ai-director" class="button primary small wide" ${busy || directorBusy || !ready || !canRequest ? "disabled" : ""}>${directorBusy ? "The Director is thinking…" : "Ask the Local AI Director about latest action"}</button>
+    <div class="ai-mode">NATIVE AI · OFFLINE · NO EXTERNAL PROVIDER</div>
     ${directorError ? `<p class="director-error" role="status">${escapeHtml(directorError)}</p>` : ""}
     ${response ? `<div class="director-response" data-director-response>
       <div class="director-response-label">DIRECTOR NARRATION</div>
@@ -157,9 +128,11 @@ function renderDirectorPanel(state) {
       ${response.details?.sceneFocus ? `<small class="director-focus">${escapeHtml(response.details.sceneFocus)}</small>` : ""}
       ${response.details?.choices?.length ? `<div class="director-choices"><strong>Possible approaches</strong>${response.details.choices.map((choice,index)=>`<button type="button" class="director-choice" data-director-choice="${index}"><b>${escapeHtml(choice.label)}</b><span>${escapeHtml(choice.approach)}</span>${choice.risk?`<small>Risk: ${escapeHtml(choice.risk)}</small>`:""}</button>`).join("")}</div>` : ""}
       ${suggestion ? `<div class="director-check"><strong>Suggested check</strong><span>${escapeHtml(suggestion.attribute)} + ${escapeHtml(suggestion.skill)} · ${escapeHtml(label(suggestion.difficulty))}</span><small>${escapeHtml(suggestion.rationale)}</small><p>Stakes: ${escapeHtml(suggestion.stakes)}</p>${suggestionReady ? `<button type="button" id="apply-director-check" class="button subtle small" ${busy ? "disabled" : ""}>Resolve this action with suggested check</button>` : `<small class="director-applied">This action already has a resolved check.</small>`}</div>` : ""}
-    </div>` : current.action ? `<p class="small-muted">Latest action: “${escapeHtml(current.action.text.slice(0,180))}${current.action.text.length>180?"…":""}”</p>` : `<p class="small-muted">Record an action in an active scene to give the Director something to respond to.</p>`}
-    <details class="director-data-details"><summary>What is sent to the AI provider?</summary><p>Only when you press the button: the current scene and objective, world time, your character’s name/archetype/Attributes/Skills and relevant condition summaries, limited present NPC/relationship/faction/clock details, recent journal/event summaries, your latest action, and its rules-engine result when one exists. Your save database and random-number seed are not sent.</p><p>Freeform text in recent journal entries may contain personal information. Review it before requesting external narration.</p></details>
-    ${!configured ? `<p class="director-setup">To enable AI, run the app’s Node server with <code>AI_DIRECTOR_API_KEY</code> and <code>AI_DIRECTOR_MODEL</code> set on the server. The optional <code>AI_DIRECTOR_BASE_URL</code> selects an HTTPS OpenAI-compatible endpoint. Never put the key in browser code.</p>` : ""}
+    </div>` : current.action ? `<p class="small-muted">Latest action: “${escapeHtml(current.action.text.slice(0,180))}${current.action.text.length>180?"…":""}”</p>` : `<p class="small-muted">Record an action in an active scene to give the Director something to evaluate.</p>`}
+    <details class="director-data-details"><summary>How the local Director works</summary>
+      <p>All evaluation happens in this app. The Director considers the current scene objective and pressure, your character's Attributes and Skills, injuries and Strain, recorded inventory and expedition supplies, present NPCs and their recorded motives and limits, faction standing, active clocks, and recent campaign events.</p>
+      <p>It classifies the approach, compares relevant skills, suggests an appropriate check when one is needed, and interprets only results already produced by the rules engine. It never rolls dice, invents equipment or spells, changes campaign facts, or sends campaign data to an outside service.</p>
+    </details>
   </section>`;
 }
 
@@ -206,7 +179,7 @@ function renderHome() {
       <header class="landing-header"><div class="brand"><img src="/assets/lantern.svg" alt=""><div><div class="eyebrow">OFFLINE-FIRST FANTASY ROLEPLAY</div><div class="brand-title">AI Dungeon Master RPG</div></div></div><span class="status-pill"><i></i> Local engine ready</span></header>
       <section class="hero"><div class="hero-copy"><div class="eyebrow gold">ONE HERO. A WORLD THAT REMEMBERS.</div><h1>Your story begins<br><em>in the choices you make.</em></h1><p>A solo-first, text-driven fantasy RPG built around a flexible mixed-dice system, persistent campaign time, and consequences that survive closing the app.</p><div class="hero-actions"><button id="new-campaign" class="button primary">Create a campaign <span>↗</span></button><div class="hero-note">No party required · Map optional · Saves stay on this device</div></div></div><div class="hero-art" aria-hidden="true"><div class="sun-ring"></div><div class="tower tower-back"></div><div class="tower tower-front"></div><div class="water-line"></div><div class="art-caption">THE MERIDIAN COAST <span>— CHRONICLE I</span></div></div></section>
       <section class="saved-section"><div class="section-heading"><div><div class="eyebrow">YOUR LOCAL CHRONICLES</div><h2>Saved campaigns</h2></div><span class="subtle-copy">Stored privately in this browser</span></div><div id="campaign-list" class="campaign-grid"><div class="empty-state">Loading local campaigns…</div></div></section>
-      <footer class="landing-footer"><span>Mixed Dice · Theater of the Mind · One Player Character</span><span>Build 0.1.0 · AI Director ${directorStatus.configured ? "server configured" : "local-only mode"}</span></footer>
+      <footer class="landing-footer"><span>Mixed Dice · Theater of the Mind · One Player Character</span><span>Build 0.1.0 · AI Director · native local engine</span></footer>
     </div>`;
   document.getElementById("new-campaign").addEventListener("click", renderCreateCampaign);
   refreshCampaignList().then(rows => {
@@ -805,7 +778,6 @@ async function init() {
   }
   try {
     await store.open();
-    await refreshDirectorStatus();
     const rows = await service.listCampaigns();
     for (const row of rows) {
       try { await service.replayPending(row.campaignId); } catch (error) { console.warn("Pending command recovery failed", row.campaignId, error); }
