@@ -35,10 +35,15 @@ const PROGRESSION_EVIDENCE_TYPES = new Set([
   "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded",
   "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded",
   "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved",
+  "WorldQuestObjectiveCompleted", "WorldSideQuestCompleted", "MainStoryActCompleted", "MainStoryCompleted",
 ]);
 function progressionEvidence(state, eventId) {
-  const used = state.activeCharacter?.progressionEvidenceEventIds ?? [];
-  if (!safeText(eventId, 180) || used.includes(eventId)) return null;
+  const used = new Set(state.activeCharacter?.progressionEvidenceEventIds ?? []);
+  for (const quest of state.world?.sideQuests ?? []) {
+    for (const usedId of quest.usedEvidenceEventIds ?? []) used.add(usedId);
+  }
+  for (const usedId of state.world?.mainStory?.usedEvidenceEventIds ?? []) used.add(usedId);
+  if (!safeText(eventId, 180) || used.has(eventId)) return null;
   const event = (state.domainEvents ?? []).find(row => row.id === eventId);
   if (!event || !PROGRESSION_EVIDENCE_TYPES.has(event.type)) return null;
   if (event.type === "MixedDiceCheckResolved" && !["success", "partial", "automatic"].includes(event.data?.outcome)) return null;

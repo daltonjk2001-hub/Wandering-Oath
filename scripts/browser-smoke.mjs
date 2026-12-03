@@ -230,7 +230,7 @@ async function main() {
     const created = records[0];
     assert(created.state.party.length === 0 && created.state.activeCharacter.role === "player-character", "Solo campaign has one PC and does not put NPCs into a PC party");
     assert(created.state.activeCharacter.name === "Browser Scout", "Character identity survives initial IndexedDB write");
-    assert(created.state.world?.generatorVersion === "native-procedural-v1.1.0", "New campaign stores the versioned native procedural world instead of requiring a content pack");
+    assert(created.state.world?.generatorVersion === "native-procedural-v1.2.0", "New campaign stores the versioned native procedural world instead of requiring a content pack");
     assert(created.state.world?.schemaVersion === 2 && created.state.world?.generationManifest?.validationReport?.status === "passed", "New campaign stores a schema-validated generation manifest");
     assert(created.state.campaignSpecification?.playerReviewed === true, "Campaign save records the player's approved Campaign Specification");
     assert(created.state.world?.identity?.style === "hybrid", "Hybrid concept survives review and campaign creation");

@@ -193,6 +193,10 @@ test("campaign settings shape generated content and enforce selected content bou
   assert.equal(narrative.includes("spider"),false);
   assert.equal(world.generationProfile.contentPolicy.nonviolent,true);
   assert.throws(()=>generateProceduralDiscovery({world,type:"encounter",sequence:1}),/nonviolent content boundary/);
+  const noHiddenQuests=structuredClone(world);
+  noHiddenQuests.sideQuests=[];
+  const laterQuest=generateProceduralDiscovery({world:noHiddenQuests,type:"sideQuest",sequence:18});
+  assert.equal(JSON.stringify(laterQuest).toLowerCase().includes("spider"),false,"future generated content must retain the campaign boundary");
   assert.equal(validateGeneratedWorld(world,spec).valid,true,validateGeneratedWorld(world,spec).errors.join(" "));
 });
 

@@ -133,7 +133,11 @@ const MAGIC_PROFILES = Object.freeze({
 function contentPolicyFor(settings = {}) {
   const boundaries = Array.isArray(settings.contentBoundaries) ? settings.contentBoundaries : [];
   const normalized = boundaries.map(value => String(value).trim().toLowerCase());
-  const nonviolent = normalized.some(value => ["nonviolent", "non-violent"].includes(value) || ["no violence", "no combat", "avoid combat"].some(prefix => value.startsWith(prefix)));
+  const nonviolent = normalized.some(value =>
+    ["nonviolent", "non-violent"].includes(value) ||
+    ["no violence", "avoid violence", "without violence", "exclude violence", "do not include violence", "do not depict violence",
+      "no combat", "avoid combat", "without combat", "exclude combat"].some(prefix => value.startsWith(prefix))
+  );
   const noHorror = normalized.some(value => ["no horror", "avoid horror", "without horror"].some(prefix => value.startsWith(prefix)));
   const noGore = normalized.some(value => ["no gore", "avoid gore", "without gore"].some(prefix => value.startsWith(prefix)));
   const forbiddenTerms = new Set();
@@ -517,7 +521,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
 }
 
 /** Create one new saved campaign discovery from the world seed and monotonic sequence. */
-export function generateProceduralDiscovery({ world, type, sequence, anchorLocationId = null } = {}) {
+function generateProceduralDiscoveryUnchecked({ world, type, sequence, anchorLocationId = null } = {}) {
   if (!world || !SUPPORTED_PROCEDURAL_WORLD_VERSIONS.has(world.generatorVersion) || !Number.isInteger(world.seed)) {
     throw new TypeError("A world created by the supported procedural generator is required.");
   }
@@ -690,4 +694,10 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     locationId, startStatus: "prepared", status: "prepared", initiated: false
   };
   return { id, type, title: encounter.title, summary: encounter.summary, locationId, status: "prepared", encounter };
+}
+export function generateProceduralDiscovery(options = {}) {
+  const discovery = generateProceduralDiscoveryUnchecked(options);
+  const world = options?.world;
+  const profile = world?.generationProfile ?? generationProfileForSpecification(world?.campaignSpecification);
+  return sanitizeGeneratedWorld(discovery, profile);
 }
