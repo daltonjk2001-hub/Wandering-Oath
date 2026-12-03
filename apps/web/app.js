@@ -469,13 +469,21 @@ function renderGeneratedWorldPanel(state, chapterActive) {
       if (cache?.status === "available") action = '<button type="button" class="button small primary" data-claim-world-treasure="' + escapeHtml(row.id) + '">Collect</button>';
       else if (cache?.status === "claimed") action = '<span class="small-muted">Collected</span>';
     }
+    if (row.type === "encounter") {
+      const generatedEncounter = (world.encounters || []).find(item => item.id === row.id);
+      if (generatedEncounter?.status === "prepared") {
+        action = '<button type="button" class="button small primary" data-start-world-encounter="' + escapeHtml(row.id) + '" ' + (chapterActive ? "" : "disabled") + '>Start encounter</button>';
+      } else if (generatedEncounter?.status === "active") action = '<span class="small-muted">In combat</span>';
+      else if (generatedEncounter?.status === "resolved") action = '<span class="small-muted">Resolved</span>';
+    }
     if (row.type === "sideQuest") {
       const quest = (world.sideQuests || []).find(item => item.id === row.quest?.id);
       if (quest?.status === "discovered") action = '<button type="button" class="button small subtle" data-accept-world-quest="' + escapeHtml(quest.id) + '">Accept side quest</button>';
       else if (quest?.status === "active") action = '<span class="small-muted">Active</span>';
       else if (quest?.status === "completed") action = '<span class="small-muted">Completed</span>';
     }
-    const stateLabel = row.status === "prepared" ? "Prepared; not started" : row.status === "available" ? "Available to collect" : row.status === "discovered" ? "Discovered" : row.status;
+    const currentStatus = row.type === "encounter" ? ((world.encounters || []).find(item => item.id === row.id)?.status || row.status) : row.type === "treasure" ? ((world.treasureCaches || []).find(item => item.id === row.id)?.status || row.status) : row.type === "sideQuest" ? ((world.sideQuests || []).find(item => item.id === row.quest?.id)?.status || row.status) : row.status;
+    const stateLabel = currentStatus === "prepared" ? "Prepared; not started" : currentStatus === "available" ? "Available to collect" : currentStatus === "discovered" ? "Discovered" : currentStatus;
     return '<article class="world-discovery"><div><strong>' + escapeHtml(row.title) + '</strong><span class="small-muted"> · ' + escapeHtml(label(row.type)) + ' · ' + escapeHtml(stateLabel) + '</span><p>' + escapeHtml(row.summary) + '</p></div>' + action + '</article>';
   }).join("");
   const main = world.mainStory;
@@ -726,6 +734,7 @@ function bindGameEvents() {
     event.preventDefault(); const data = new FormData(event.currentTarget);
     runCommand("generateWorldDiscovery", { type: data.get("type") });
   });
+  document.querySelectorAll("[data-start-world-encounter]").forEach(button => button.addEventListener("click", () => runCommand("startWorldEncounter", { encounterId: button.dataset.startWorldEncounter })));
   document.querySelectorAll("[data-explore-world-location]").forEach(button => button.addEventListener("click", () => {
     const location = selectedState?.world?.locations?.find(row => row.id === button.dataset.exploreWorldLocation);
     if (!location) return;
