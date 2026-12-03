@@ -202,10 +202,14 @@ function makeRumorLead(random, seed, index, npcs, factions, locations, usedTitle
     ["The warning nobody signed", "A warning has been copied and circulated, but every version has a different author."],
     ["A second account", "A witness is said to hold an account that contradicts the accepted public story."]
   ];
-  const template = uniqueName(random, usedTitles, () => choose(random, rumorTemplates));
+  const template = choose(random, rumorTemplates);
+  let title = template[0];
+  let suffix = 2;
+  while (usedTitles.has(title)) { title = template[0] + " " + suffix; suffix += 1; }
+  usedTitles.add(title);
   return {
     id: stableId("rumor", seed, index),
-    title: template[0],
+    title,
     clue: template[1],
     summary: "An unverified lead points toward " + location.name + ".",
     sourceType: "npc",
