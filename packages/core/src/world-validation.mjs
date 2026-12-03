@@ -112,7 +112,7 @@ export function validateGeneratedWorld(world, specification) {
     Array.isArray(row.constraints) && row.constraints.length &&
     Array.isArray(row.vulnerabilities) && Array.isArray(row.relatedFactionIds) &&
     row.relatedFactionIds.every(id => factionIds.has(id) && id !== row.id) &&
-    nonEmpty(row.provenance?.templateId) && row.discovered === false
+    nonEmpty(row.provenance?.templateId) && row.discovered === false && row.status === "hidden"
   ), "Faction dossier, member/reference, asset, constraint, provenance, or hidden-state validation failed.");
   const npcs = world?.npcs ?? [];
   check("npc-records-and-knowledge", npcs.length >= 5 && npcs.every(row =>
@@ -139,7 +139,7 @@ export function validateGeneratedWorld(world, specification) {
     nonEmpty(quest.id) && npcIds.has(quest.giverNpcId) && locationIds.has(quest.locationId) &&
     Array.isArray(quest.prerequisites) && quest.prerequisites.every(id => questIds.has(id) && id !== quest.id) &&
     quest.origin?.sourceType === "npc" && quest.origin.sourceId === quest.giverNpcId && locationIds.has(quest.origin.locationId) &&
-    quest.visibility === "hidden" && nonEmpty(quest.provenance?.templateId) &&
+    quest.visibility === "hidden" && quest.status === "undiscovered" && nonEmpty(quest.provenance?.templateId) &&
     quest.evidenceConditions?.distinctEventsRequired === true && Array.isArray(quest.evidenceConditions.allowedTypes) &&
     quest.evidenceConditions.allowedTypes.every(type => EVIDENCE_TYPES.has(type)) &&
     Array.isArray(quest.objectives) && quest.objectives.length >= 2 &&
@@ -281,6 +281,7 @@ export function validateGeneratedDiscovery(world, discovery) {
   if (discovery?.type === "location") {
     const row = discovery.location;
     if (!row || !nonEmpty(row.id) || !nonEmpty(row.name) || !nonEmpty(row.summary) ||
+        row.discovered !== true || row.status !== "discovered" ||
         row.region !== world.identity.regionName || !Array.isArray(row.connections) ||
         !Array.isArray(row.exits) || row.connections.some(id => !locations.has(id) && id !== discovery.id) ||
         row.connections.includes(row.id)) errors.push("Generated location schema or graph references are invalid.");
@@ -289,18 +290,21 @@ export function validateGeneratedDiscovery(world, discovery) {
     const quest = discovery.quest;
     const giverValid = Boolean(quest) && (npcs.has(quest.giverNpcId) || discovery.giverNpc?.id === quest.giverNpcId);
     if (!quest || !giverValid || !locations.has(quest.locationId) ||
+        quest.status !== "discovered" || quest.visibility !== "discovered" ||
         !Array.isArray(quest.objectives) || !quest.objectives.length ||
         !Number.isInteger(quest.rewardIntent?.advancementPoints) ||
         quest.rewardIntent.advancementPoints < 1 || quest.rewardIntent.advancementPoints > 3) errors.push("Generated side-quest references, objectives, or reward are invalid.");
   }
   if (discovery?.type === "npc") {
     const npc = discovery.npc;
-    if (!npc || !locations.has(npc.locationId) || !Array.isArray(npc.motives) || !Array.isArray(npc.limits) ||
+    if (!npc || !locations.has(npc.locationId) || npc.discovered !== true || npc.status !== "discovered" ||
+        !Array.isArray(npc.motives) || !Array.isArray(npc.limits) ||
         !Array.isArray(npc.knowledge) || npc.knowledge.some(item => !nonEmpty(item.source) || !KNOWLEDGE_VISIBILITY.has(item.visibility))) errors.push("Generated NPC dossier or knowledge provenance is invalid.");
   }
   if (discovery?.type === "faction") {
     const faction = discovery.faction;
-    if (!faction || !nonEmpty(faction.goal) || !Array.isArray(faction.constraints) || !Array.isArray(faction.assets)) errors.push("Generated faction dossier is incomplete.");
+    if (!faction || faction.discovered !== true || faction.status !== "discovered" ||
+        !nonEmpty(faction.goal) || !Array.isArray(faction.constraints) || !Array.isArray(faction.assets)) errors.push("Generated faction dossier is incomplete.");
   }
   if (discovery?.type === "rumor") {
     const rumor = discovery.rumor;
@@ -308,6 +312,7 @@ export function validateGeneratedDiscovery(world, discovery) {
       rumor?.sourceType === "faction" ? factions.has(rumor.sourceId) :
       rumor?.sourceType === "location" ? locations.has(rumor.sourceId) : false;
     if (!rumor || !nonEmpty(rumor.id) || !nonEmpty(rumor.clue) || !locations.has(rumor.locationId) ||
+        rumor.status !== "discovered" || rumor.visibility !== "discovered" ||
         !sourceValid || !nonEmpty(rumor.provenance?.templateId)) errors.push("Generated rumor lead is invalid.");
   }
   if (discovery?.type === "treasure") {
