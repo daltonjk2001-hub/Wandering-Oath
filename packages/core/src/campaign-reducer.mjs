@@ -18,6 +18,7 @@ import { validateGeneratedDiscovery } from "./world-validation.mjs";
 import {
   applySpecializationDieUpgrade, buildCharacterCapabilityProfile, commitSkillTechniqueUse,
   commitSpecializationPurchase, findApplicableSpecialization, validateSkillTechniqueSelection, validateSkillTechniqueUse,
+  validateAttributeFeatureSelection,
 } from "./character-capabilities.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
@@ -1291,7 +1292,8 @@ export function reduceCampaignCommand(state, command) {
       const current = state.activeCharacter.attributes?.[name];
       const cost = ATTRIBUTE_ADVANCEMENT_COST[current];
       if (!Number.isInteger(current) || !cost || current >= 5) return no("attribute-at-maximum", "The Attribute is invalid or already at Rank 5.");
-      if (current + 1 >= 3 && !safeText(payload.featureChoice, 160)) return no("attribute-feature-required", `Choose the Attribute's Rank ${current + 1} feature before spending AP.`);
+      const featureSelection = validateAttributeFeatureSelection(name, current + 1, payload.featureChoice);
+      if (!featureSelection.allowed) return no(featureSelection.code, featureSelection.message);
       if (state.activeCharacter.ap < cost) return no("insufficient-ap", `This Attribute increase costs ${cost} AP.`);
       state.activeCharacter.ap -= cost;
       state.activeCharacter.attributes[name] = current + 1;
@@ -1300,10 +1302,11 @@ export function reduceCampaignCommand(state, command) {
       if (current + 1 >= 3) {
         state.activeCharacter.attributeFeatures ??= {};
         state.activeCharacter.attributeFeatures[name] ??= {};
-        state.activeCharacter.attributeFeatures[name][current + 1] = payload.featureChoice.trim();
+        state.activeCharacter.attributeFeatures[name][current + 1] = featureSelection.feature.name;
       }
-      const selectedFeature = safeText(payload.featureChoice, 160) ? payload.featureChoice.trim() : null;
-      pushEvent(state, "AttributeAdvanced", `${name} advances to Rank ${current + 1}.`, { name, from:current, to:current+1, costAP:cost, feature:selectedFeature });
+      const selectedFeature = featureSelection.feature?.name ?? null;
+      const selectedFeatureId = featureSelection.feature?.id ?? null;
+      pushEvent(state, "AttributeAdvanced", `${name} advances to Rank ${current + 1}.`, { name, from:current, to:current+1, costAP:cost, feature:selectedFeature, featureId:selectedFeatureId });
       appendJournal(state, "system", `${name} advances to Rank ${current + 1}${selectedFeature ? `; selected feature: ${selectedFeature}` : ""}. ${cost} AP spent.`);
       return ok("attribute-advanced", `${name} is now Rank ${current + 1}.`, { remainingAP:state.activeCharacter.ap });
     }
