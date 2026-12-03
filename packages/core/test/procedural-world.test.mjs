@@ -130,6 +130,67 @@ test("treasure enters inventory only when claimed at its recorded location and c
   assert.equal(duplicate.code, "treasure-unavailable");
 });
 
+test("side quests advance through recorded evidence and award AP only on completion", () => {
+  const state = campaign(6060);
+  assert.equal(command(state, "startSession").allowed, true);
+  const discovered = command(state, "generateWorldDiscovery", { type: "sideQuest" });
+  assert.equal(discovered.allowed, true);
+  const quest = discovered.discovery.quest;
+  assert.equal(command(state, "acceptWorldQuest", { questId: quest.id }).allowed, true);
+  const firstEvidence = state.domainEvents.find(row => row.type === "WorldDiscoveryGenerated");
+  const first = command(state, "completeWorldQuestObjective", {
+    questId: quest.id, objectiveId: quest.objectives[0].id,
+    evidenceEventId: firstEvidence.id, confirmed: true,
+    resolution: "The recorded discovery provided the information needed to resolve the first objective."
+  });
+  assert.equal(first.allowed, true, first.message);
+  assert.equal(first.quest.objectives[1].status, "active");
+  const secondDiscovery = command(state, "generateWorldDiscovery", { type: "location" });
+  const second = command(state, "completeWorldQuestObjective", {
+    questId: quest.id, objectiveId: quest.objectives[1].id,
+    evidenceEventId: secondDiscovery.discovery.id.replace(/^discovery-/, state.campaignId + ":event:"),
+    confirmed: true, resolution: "The new location supplied the evidence needed to close the request."
+  });
+  // Evidence is always referenced by the campaign event ID, not the discovery record ID.
+  const questEvent = state.domainEvents.find(row => row.type === "WorldDiscoveryGenerated" && row.data.discoveryId === secondDiscovery.discovery.id);
+  const completed = command(state, "completeWorldQuestObjective", {
+    questId: quest.id, objectiveId: quest.objectives[1].id,
+    evidenceEventId: questEvent.id, confirmed: true,
+    resolution: "The new location supplied the evidence needed to close the request."
+  });
+  assert.equal(second.allowed, false);
+  assert.equal(completed.allowed, true, completed.message);
+  assert.equal(completed.quest.status, "completed");
+  assert.equal(state.activeCharacter.ap, 1);
+  assert.equal(state.domainEvents.some(row => row.type === "WorldSideQuestCompleted"), true);
+});
+
+test("main story advances act by act and records a campaign-specific ending", () => {
+  const state = campaign(7070);
+  assert.equal(command(state, "startSession").allowed, true);
+  const initialAp = state.activeCharacter.ap;
+  for (let index = 0; index < 3; index += 1) {
+    const generated = command(state, "generateWorldDiscovery", { type: index === 0 ? "location" : index === 1 ? "npc" : "treasure" });
+    assert.equal(generated.allowed, true);
+    const evidence = state.domainEvents.find(row => row.type === "WorldDiscoveryGenerated" && row.data.discoveryId === generated.discovery.id);
+    const currentAct = state.world.mainStory.acts[state.world.mainStory.currentActIndex];
+    const result = command(state, "advanceMainStory", {
+      confirmed: true,
+      evidenceEventId: evidence.id,
+      resolution: "The party followed the recorded evidence and resolved the central question of this act.",
+      ...(index === 2 ? { endingPath: state.world.mainStory.endingPaths[2] } : {})
+    });
+    assert.equal(result.allowed, true, result.message);
+    if (index < 2) assert.equal(state.world.mainStory.acts[index + 1].status, "active");
+    assert.equal(currentAct.status, "completed");
+  }
+  assert.equal(state.world.mainStory.status, "completed");
+  assert.equal(state.world.mainStory.currentActIndex, 2);
+  assert.equal(state.world.mainStory.endingPath, state.world.mainStory.endingPaths[2]);
+  assert.equal(state.activeCharacter.ap, initialAp + 3);
+  assert.equal(state.domainEvents.some(row => row.type === "MainStoryCompleted"), true);
+});
+
 test("discovery is blocked outside an active chapter and encounters are never auto-started", () => {
   const state = campaign(4040);
   const blocked = command(state, "generateWorldDiscovery", { type: "encounter" });
