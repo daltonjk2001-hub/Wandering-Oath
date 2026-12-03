@@ -816,11 +816,12 @@ export function reduceCampaignCommand(state, command) {
       pushEvent(state, "NpcAdded", `${npc.name} added to the world roster.`, { npc });
       return ok("npc-added", `${npc.name} is now tracked as an NPC, not a party member.`, { npc });
     }
-    case "addJournalNote":
+    case "addJournalNote": {
       if (!safeText(payload.text, 4000)) return no("note-required", "Enter a note before saving it.");
-      appendJournal(state, "note", payload.text.trim());
-      pushEvent(state, "JournalNoteAdded", "A campaign note was recorded.");
-      return ok("note-added", "Journal note saved.");
+      const journalEntry = appendJournal(state, "note", payload.text.trim());
+      pushEvent(state, "JournalNoteAdded", "A campaign note was recorded.", { journalId: journalEntry.id, text: payload.text.trim() });
+      return ok("note-added", "Journal note saved.", { journalId: journalEntry.id });
+    }
     default: return no("unknown-command", `Unsupported campaign command: ${String(command.type)}`);
   }
 }
