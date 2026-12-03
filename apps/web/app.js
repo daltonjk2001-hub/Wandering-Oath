@@ -550,6 +550,51 @@ function bindGameEvents() {
   document.getElementById("travel-check-form")?.addEventListener("submit",event=>{event.preventDefault();const d=new FormData(event.currentTarget);runCommand("resolveTravelCheck",{role:d.get("role"),attribute:d.get("attribute"),skill:d.get("skill"),difficulty:d.get("difficulty"),stakes:d.get("stakes"),complication:d.get("complication")});});
   document.getElementById("travel-hazard-form")?.addEventListener("submit",event=>{event.preventDefault();const d=new FormData(event.currentTarget);runCommand("recordTravelHazard",{title:d.get("title"),description:d.get("description"),severity:d.get("severity")});});
   document.getElementById("take-rest-form")?.addEventListener("submit",event=>{event.preventDefault();const d=new FormData(event.currentTarget);runCommand("takeRest",{restId:crypto.randomUUID(),hours:Number(d.get("hours")),foodSource:d.get("foodSource"),safe:d.has("safe"),uninterrupted:d.has("uninterrupted"),basicCare:d.has("basicCare")});});
+
+  const socialList = value => String(value ?? "").split(",").map(x=>x.trim()).filter(Boolean);
+  document.getElementById("social-relationship-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    const contact = d.get("contactRole")?.trim() && d.get("contactAccess")?.trim()
+      ? {role:d.get("contactRole"),access:d.get("contactAccess"),willingness:d.get("contactWillingness"),cost:d.get("contactCost")} : undefined;
+    runCommand("createNpcRelationship",{npcId:d.get("npcId"),attitude:Number(d.get("attitude")),trust:Number(d.get("trust")),motives:socialList(d.get("motives")),limits:socialList(d.get("limits")),contact});
+  });
+  document.getElementById("social-relationship-event-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("recordNpcRelationshipEvent",{relationshipId:d.get("relationshipId"),event:d.get("event"),reason:d.get("reason"),attitudeDelta:Number(d.get("attitudeDelta")),trustDelta:Number(d.get("trustDelta")),obligation:d.get("obligation")?.trim()?{description:d.get("obligation"),direction:d.get("obligationDirection")}:undefined});
+  });
+  document.getElementById("social-faction-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget), asset=d.get("assetDescription")?.trim();
+    runCommand("recordFaction",{name:d.get("name"),identity:d.get("identity"),goals:d.get("goals"),methods:d.get("methods"),reach:d.get("reach"),publicReputation:d.get("publicReputation"),leadership:socialList(d.get("leadership")),rivalries:socialList(d.get("rivalries")),constraints:socialList(d.get("constraints")),vulnerabilities:socialList(d.get("vulnerabilities")),assets:asset?[{type:d.get("assetType"),description:asset}]:[]});
+  });
+  document.getElementById("social-standing-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("setFactionStanding",{factionId:d.get("factionId"),value:Number(d.get("value")),sourceEventId:d.get("sourceEventId"),reason:d.get("reason"),extraordinaryEvent:d.has("extraordinaryEvent")});
+  });
+  document.getElementById("social-leverage-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget),[targetType,targetId]=String(d.get("target")).split(":");
+    runCommand("recordLeverage",{leverageId:crypto.randomUUID(),targetType,targetId,description:d.get("description"),source:d.get("source"),sourceEventId:d.get("sourceEventId"),recognizedBy:[targetId],supportedRequest:d.get("supportedRequest"),visibility:d.get("visibility")});
+  });
+  document.getElementById("social-leverage-use-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("applyLeverage",{leverageId:d.get("leverageId"),request:d.get("request"),effect:d.get("effect"),outcome:d.get("outcome"),reason:d.get("reason"),obligation:d.get("obligation")});
+  });
+  document.getElementById("social-clock-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("createGoalClock",{clockId:crypto.randomUUID(),factionId:d.get("factionId")||undefined,name:d.get("name"),goal:d.get("goal"),segments:Number(d.get("segments")),visibleSigns:socialList(d.get("visibleSigns")),nextMilestone:d.get("nextMilestone"),completionOutcome:d.get("completionOutcome")});
+  });
+  document.getElementById("social-clock-advance-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("advanceGoalClock",{clockId:d.get("clockId"),triggerEventId:d.get("triggerEventId"),segments:Number(d.get("segments")),majorBreakthrough:d.has("majorBreakthrough"),explanation:d.get("explanation")});
+  });
+  document.getElementById("social-faction-turn-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("recordFactionTurn",{factionId:d.get("factionId"),intervalId:d.get("intervalId"),action:d.get("action"),rationale:d.get("rationale"),outcome:d.get("outcome")});
+  });
+  document.getElementById("social-check-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("resolveSocialCheck",{npcId:d.get("npcId"),factionId:d.get("factionId")||undefined,attribute:d.get("attribute"),skill:d.get("skill"),difficulty:d.get("difficulty"),request:d.get("request"),otherSideWants:d.get("otherSideWants"),otherSideFears:d.get("otherSideFears"),offer:d.get("offer"),riskThreat:d.get("riskThreat"),stakes:d.get("stakes"),successConsequence:d.get("successConsequence"),partialConsequence:d.get("partialConsequence"),failureConsequence:d.get("failureConsequence"),limitsConcern:d.get("limitsConcern"),approachKey:d.get("approachKey"),partialAllowed:d.has("partialAllowed"),opposed:d.has("opposed"),coreLimitConflict:d.has("coreLimitConflict")});
+  });
+
   document.getElementById("advance-attribute-form")?.addEventListener("submit", event => {
     event.preventDefault(); const d = new FormData(event.currentTarget);
     runCommand("advanceAttribute", { attribute:d.get("attribute"), featureChoice:d.get("featureChoice") });
