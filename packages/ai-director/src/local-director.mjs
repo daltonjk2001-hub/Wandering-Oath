@@ -259,7 +259,7 @@ function shouldRecommendCheck(context, intentId, playerIntent) {
  * approach planning and outcome interpretation. It makes no network requests
  * and never rolls dice or mutates campaign state.
  */
-export function generateLocalDirectorResponse({ context, playerIntent, checkResolution = null }) {
+export function generateLocalDirectorResponse({ context, playerIntent, checkResolution = null, declaredStakes = null }) {
   if (!context || context.schemaVersion!==1 || typeof playerIntent!=="string" || !playerIntent.trim() || playerIntent.length>3000) {
     throw new TypeError("A valid campaign context and player intent are required.");
   }
@@ -276,7 +276,7 @@ export function generateLocalDirectorResponse({ context, playerIntent, checkReso
       attribute:check.attribute,
       skill:check.skill,
       difficulty:check.difficulty,
-      stakes:stakesFor(intentId,context),
+      stakes:typeof declaredStakes === 'string' && declaredStakes.trim() ? declaredStakes.trim().slice(0,600) : stakesFor(intentId,context),
       rationale:`This approach primarily tests ${check.skill}; ${check.attribute} is its governing Attribute. Difficulty reflects the recorded skill rank and active scene pressure.`,
       partialAllowed:true,
     } : null,
