@@ -871,20 +871,6 @@ export function reduceCampaignCommand(state, command) {
       if (state.initialized) return no("campaign-already-initialized", "Campaign initialization has already been recorded.");
       state.initialized = true;
       pushEvent(state, "CampaignCreated", `Campaign ${state.meta.name} created.`, { characterId: state.activeCharacter.id, archetype: state.activeCharacter.archetype });
-      for (const generatedFaction of (state.world?.factions ?? [])) {
-        const createdFaction = reduceSocialCommand(state, "recordFaction", {
-          factionId: generatedFaction.id,
-          name: generatedFaction.name,
-          identity: generatedFaction.publicFace,
-          goals: generatedFaction.goal,
-          methods: generatedFaction.methods,
-          reach: "regional",
-          publicReputation: generatedFaction.publicFace,
-          constraints: generatedFaction.role === "opposition" ? ["Its members disagree about acceptable costs."] : ["Its influence depends on local trust and cooperation."],
-          vulnerabilities: ["Its public interests and private goals are not perfectly aligned."],
-        });
-        if (!createdFaction.allowed) return createdFaction;
-      }
       appendJournal(state, "system", `Your chronicle begins. ${state.activeCharacter.name} is the sole player character.`);
       return ok("campaign-created", "Campaign created.");
     case "generateWorldDiscovery": {
@@ -910,6 +896,27 @@ export function reduceCampaignCommand(state, command) {
         const existingIndex = state.world.sideQuests.findIndex(row => row.id === discovery.quest.id);
         if (existingIndex >= 0) state.world.sideQuests[existingIndex] = structuredClone(discovery.quest);
         else state.world.sideQuests.push(structuredClone(discovery.quest));
+      }
+      if (discovery.type === "faction") {
+        const generated = discovery.faction;
+        const existing = state.factions.find(row => row.id === generated.id);
+        if (!existing) {
+          const createdFaction = reduceSocialCommand(state, "recordFaction", {
+            factionId: generated.id,
+            name: generated.name,
+            identity: generated.publicFace,
+            goals: generated.goal,
+            methods: generated.methods,
+            reach: "regional",
+            publicReputation: generated.publicFace,
+            constraints: generated.role === "opposition" ? ["Its members disagree about acceptable costs."] : ["Its influence depends on local trust and cooperation."],
+            vulnerabilities: ["Its public interests and private goals are not perfectly aligned."],
+          });
+          if (!createdFaction.allowed) return createdFaction;
+        }
+        const index = state.world.factions.findIndex(row => row.id === generated.id);
+        if (index >= 0) state.world.factions[index] = structuredClone(generated);
+        else state.world.factions.push(structuredClone(generated));
       }
       if (discovery.type === "treasure") state.world.treasureCaches.push(structuredClone(discovery.cache));
       if (discovery.type === "encounter") {
