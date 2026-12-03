@@ -102,7 +102,9 @@ test("saved commands persist locations, side quests, NPCs, treasure, and prepare
   assert.equal(encounter.discovery.encounter.status, "prepared");
   assert.equal(state.encounter, null);
   assert.equal(state.party.length, 0);
-  assert.equal(state.npcRoster.length, 1);
+  assert.equal(state.npcRoster.length, 2);
+  assert.equal(state.npcRoster.filter(row => row.capable === true).length, 1);
+  assert.equal(state.npcRoster.find(row => row.role === "Generated encounter threat")?.present, false);
   const accepted = command(state, "acceptWorldQuest", { questId: quest.discovery.quest.id });
   assert.equal(accepted.allowed, true);
   assert.equal(state.world.sideQuests.find(row => row.id === quest.discovery.quest.id).status, "active");
@@ -188,6 +190,29 @@ test("main story advances act by act and records a campaign-specific ending", ()
   assert.equal(state.world.mainStory.endingPath, state.world.mainStory.endingPaths[2]);
   assert.equal(state.activeCharacter.ap, initialAp + 3);
   assert.equal(state.domainEvents.some(row => row.type === "MainStoryCompleted"), true);
+});
+
+test("generated encounters start only on player choice and resolve their generated opponent", () => {
+  const state = campaign(5050);
+  assert.equal(command(state, "startSession").allowed, true);
+  const result = command(state, "generateWorldDiscovery", { type: "encounter" });
+  assert.equal(result.allowed, true);
+  const generated = result.discovery.encounter;
+  assert.equal(generated.status, "prepared");
+  assert.equal(state.encounter, null);
+  const opponent = state.npcRoster.find(row => row.id === generated.opponentNpcId);
+  assert.ok(opponent);
+  assert.equal(opponent.capable, true);
+  assert.equal(opponent.present, false);
+  const started = command(state, "startWorldEncounter", { encounterId: generated.id });
+  assert.equal(started.allowed, true, started.message);
+  assert.equal(state.encounter.active, true);
+  assert.equal(state.encounter.participants.some(row => row.id === opponent.id), true);
+  assert.equal(state.world.encounters.find(row => row.id === generated.id).status, "active");
+  const ended = command(state, "endEncounter");
+  assert.equal(ended.allowed, true, ended.message);
+  assert.equal(state.world.encounters.find(row => row.id === generated.id).status, "resolved");
+  assert.equal(opponent.present, false);
 });
 
 test("discovery is blocked outside an active chapter and encounters are never auto-started", () => {
