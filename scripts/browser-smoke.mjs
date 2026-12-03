@@ -308,16 +308,23 @@ async function main() {
     });
     assert(directorPlayerActions.length === 1 && directorRolls.length === 1 && directorPlayerActions[0]?.details?.checkResolved === true, "Player confirmation resolves the same declared action once without creating a duplicate action: " + directorCheckDiagnostic);
 
-    // Award enough earned AP for two tradition unlocks and two Grade I spell purchases.
+    // Record a third source event, then earn AP using a distinct recorded event for each award.
+    await devtools.evaluate(`(() => { const form=document.querySelector("#world-discovery-form"); form.elements.type.value="location"; form.requestSubmit(); })()`);
+    await devtools.waitFor(`document.querySelectorAll(".world-discovery").length >= 3`, "third recorded progression event");
     for (let count=0; count<3; count++) {
       await devtools.evaluate(`(()=>{
+        document.querySelector('#award-ap-toggle').click();
         const form=document.querySelector('#award-ap-form');
+        const evidence=form.elements.evidenceEventId;
+        const available=[...evidence.options].filter(option=>option.value);
+        if(!available.length) throw new Error("No unused recorded progression evidence is selectable.");
         form.elements.amount.value='3';
         form.elements.reason.value='Stage 27 browser test progression award.';
+        evidence.value=available[available.length-1].value;
         form.requestSubmit();
       })()`);
       const expectedAp=(count+1)*3;
-      await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.ap===${expectedAp}})()`, "Stage 27 AP award");
+      await devtools.waitFor(`(async()=>{const rows=await (async()=>{const db=await new Promise((r,j)=>{const q=indexedDB.open('ai-dungeon-master-rpg',2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});try{return await new Promise((r,j)=>{const tx=db.transaction('campaigns','readonly');const q=tx.objectStore('campaigns').getAll();q.onsuccess=()=>r(q.result??[]);q.onerror=()=>j(q.error)})}finally{db.close()}})();return rows[0]?.state?.activeCharacter?.ap===${expectedAp}})()`, "Stage 27 evidence-backed AP award");
     }
     await devtools.evaluate(`(()=>{
       const form=document.querySelector('#magic-setting-form');
