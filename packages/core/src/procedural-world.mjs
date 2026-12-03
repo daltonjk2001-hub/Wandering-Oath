@@ -132,11 +132,16 @@ function makeFaction(random, seed, index, role, used) {
     : role === "independent"
       ? ["secure its members' independence", "trade access and information without becoming dependent on either side"]
       : ["keep ordinary people safe while the conflict grows", "prevent any one group from controlling the region"];
+  const goal = choose(random, goals);
+  const constraint = role === "opposition" ? "Its members disagree about acceptable costs." : "Its influence depends on local trust and cooperation.";
   return {
     id: stableId("faction", seed, index), name, role,
-    goal: choose(random, goals),
+    goal, goals: [goal],
     methods: choose(random, ["bargains and carefully limited force", "quiet observation and control of access", "public promises backed by private pressure", "specialist teams and local knowledge"]),
     publicFace: choose(random, ["a mutual-aid network", "a respected trade association", "a civic council", "a technical or scholarly institution"]),
+    reach: "regional", leadership: [], members: [], memberNpcIds: [], assets: [{ type: "knowledge", description: "Local information and access" }],
+    constraints: [constraint], vulnerabilities: ["Its public interests and private goals are not perfectly aligned."],
+    relatedFactionIds: [], standing: 0, clockIds: [], relations: [],
     stance: role === "opposition" ? "hostile" : role === "independent" ? "uncertain" : "potential ally"
   };
 }
@@ -148,6 +153,11 @@ function makeNpc(random, seed, index, locationId, used) {
     locationId,
     motives: [choose(random, MOTIVES)],
     limits: [choose(random, LIMITS)],
+    capabilities: [],
+    schedule: { type: "local-routine", autonomy: "independent", details: "Routine follows established local responsibilities; no automatic action is assumed." },
+    resources: [],
+    relationshipRef: null,
+    status: "hidden",
     secret: choose(random, SECRETS),
     knowledge: [{
       fact: choose(random, ["A witness left before the official account was written.", "A route is still usable under specific conditions.", "The same symbol appears in unrelated records.", "Someone has asked for a person who officially does not exist."]),
@@ -168,6 +178,10 @@ function makeQuest(random, seed, index, npcs, locations, status) {
     giverNpcId: giver.id, giverName: giver.name, locationId: location.id,
     discoveryClue: choose(random, ["a repeated mark on local notices", "a guarded conversation in a public place", "an item found where it does not belong", "a request passed through a trusted intermediary"]),
     origin: { sourceType: "npc", sourceId: giver.id, locationId: location.id },
+    prerequisites: [],
+    visibility: "hidden",
+    evidenceConditions: { distinctEventsRequired: true, allowedTypes: ["WorldDiscoveryGenerated", "NpcRelationshipEventRecorded", "MixedDiceCheckResolved", "TravelLegCompleted"] },
+    outcome: null,
     objectives: [
       { id: stableId("quest-objective", seed, index * 10 + 1), description: choose(random, QUEST_TASKS), evidenceTypes: ["WorldDiscoveryGenerated", "NpcRelationshipEventRecorded", "MixedDiceCheckResolved"], status: "active" },
       { id: stableId("quest-objective", seed, index * 10 + 2), description: choose(random, ["Return with evidence and decide who should receive it", "Resolve the immediate danger without creating a new obligation", "Choose what to do with the recovered item or information"]), evidenceTypes: ["WorldDiscoveryGenerated", "TravelLegCompleted", "WorldTreasureClaimed", "MixedDiceCheckResolved"], status: "locked" }
@@ -253,7 +267,11 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     atmosphere: choose(random, ["The place feels watched, though no observer is obvious.", "Old repairs and newer damage tell different stories.", "People keep their routines but avoid one subject.", "The landscape is quiet around one particular landmark.", "Fresh traces appear where no one admits to traveling."]),
     landmark: choose(random, style.places) + " " + choose(random, ["Gate", "Steps", "Works", "Marker", "Hall", "Spur"]),
     region: regionName,
+    parentLocationId: null,
     connections: locationConnections[index].map(otherIndex => stableId("location", worldSeed, otherIndex)),
+    exits: locationConnections[index].map(otherIndex => stableId("location", worldSeed, otherIndex)),
+    environment: { description: "A distinct " + choose(random, style.sites) + " environment.", hazards: [] },
+    hazards: [],
     provenance: sourceMetadata(worldSeed, "location", index),
     discovered: template.discovered,
     rumored: template.rumored,
@@ -274,6 +292,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
   const storyTitle = choose(random, STORY_TITLES);
   const mainStory = {
     id: stableId("main-story", worldSeed, 1),
+    provenance: sourceMetadata(worldSeed, "main-story", 1),
     title: storyTitle,
     premise: crisis.charAt(0).toUpperCase() + crisis.slice(1) + ". The recurring sign is " + sign + "; " + antagonist.name + " is trying to " + antagonist.goal + ".",
     centralQuestion: "What causes the pattern, who is directing it, and what happens if the source is left untouched?",
@@ -282,9 +301,9 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     status: "active",
     currentActIndex: 0,
     acts: [
-      { id: stableId("main-act", worldSeed, 1), title: "Act I — Follow the First Sign", objective: "Establish what the recurring sign means and identify a reliable lead.", locationId: locations[0].id, status: "active", completedAt: null },
-      { id: stableId("main-act", worldSeed, 2), title: "Act II — Uncover the Hidden Hand", objective: "Trace the opposing group's plan and learn what the central power can do.", locationId: locations[2].id, status: "locked", completedAt: null },
-      { id: stableId("main-act", worldSeed, 3), title: "Act III — Decide the Fate of " + worldName, objective: "Reach the source, confront the central choice, and determine the region's future.", locationId: locations[5].id, status: "locked", completedAt: null }
+      { id: stableId("main-act", worldSeed, 1), provenance: sourceMetadata(worldSeed, "main-act", 1), title: "Act I — Follow the First Sign", objective: "Establish what the recurring sign means and identify a reliable lead.", locationId: locations[0].id, status: "active", completedAt: null },
+      { id: stableId("main-act", worldSeed, 2), provenance: sourceMetadata(worldSeed, "main-act", 2), title: "Act II — Uncover the Hidden Hand", objective: "Trace the opposing group's plan and learn what the central power can do.", locationId: locations[2].id, status: "locked", completedAt: null },
+      { id: stableId("main-act", worldSeed, 3), provenance: sourceMetadata(worldSeed, "main-act", 3), title: "Act III — Decide the Fate of " + worldName, objective: "Reach the source, confront the central choice, and determine the region's future.", locationId: locations[5].id, status: "locked", completedAt: null }
     ],
     endingPaths: ["destroy or dismantle the source", "claim control and accept its obligations", "change the conditions that created the crisis", "negotiate a resolution with lasting costs"],
     completedObjectiveIds: []
@@ -298,6 +317,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     discoverySequence: 0,
     identity: {
       id: stableId("world", worldSeed, 1),
+      provenance: sourceMetadata(worldSeed, "world", 1),
       name: worldName,
       regionName,
       settingPrompt,
@@ -370,8 +390,9 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       summary: "A newly mapped site beyond " + (anchor?.name || "the known route") + ": " + choose(random, style.sites) + ".",
       atmosphere: choose(random, ["A low rhythm can be heard from a distance.", "Fresh traces suggest someone reached the site recently.", "The safest approach is not obvious.", "A local landmark appears to have been altered deliberately."]),
       landmark: choose(random, style.places) + " " + choose(random, ["Gate", "Steps", "Works", "Marker", "Hall"]),
-      region: world.identity.regionName, discovered: true, rumored: false, status: "discovered",
-      connections: locationId ? [locationId] : [],
+      region: world.identity.regionName, parentLocationId: locationId, discovered: true, rumored: false, status: "discovered",
+      connections: locationId ? [locationId] : [], exits: locationId ? [locationId] : [],
+      environment: { description: "A newly explored environment.", hazards: [] }, hazards: [],
       provenance: sourceMetadata(world.seed, "location", 10000 + sequence),
       discoveredFromLocationId: locationId
     };
@@ -462,6 +483,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     const category = choose(random, ["material", "tool", "consumable", "treasure"]);
     const item = {
       itemId: id + "-item",
+      provenance: sourceMetadata(world.seed, "item", sequence),
       name: choose(random, TREASURE_LABELS) + ": " + material,
       category,
       bulk: category === "tool" ? 2 : 1,
@@ -474,16 +496,20 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       tags: ["world-discovery", world.identity.style],
       condition: "intact"
     };
-    const cache = { id, name: item.name, summary: "A cache lies near " + (anchor?.name || "the current area") + ".", locationId, status: "available", item };
+    const cache = { id, name: item.name, summary: "A cache lies near " + (anchor?.name || "the current area") + ".", locationId, status: "available", provenance: sourceMetadata(world.seed, "treasure", sequence), item };
     return { id, type, title: cache.name, summary: cache.summary, locationId, status: "available", cache };
   }
   const encounter = {
-    id, title: choose(random, ["A Sudden Threat", "The Watchers Move", "A Dangerous Crossing", "The Wrong Ones Arrive", "Something Stirs"]),
+    id, provenance: sourceMetadata(world.seed, "encounter", sequence),
+    title: choose(random, ["A Sudden Threat", "The Watchers Move", "A Dangerous Crossing", "The Wrong Ones Arrive", "Something Stirs"]),
     summary: "A prepared encounter: " + choose(random, THREATS) + " are active near " + (anchor?.name || "the current area") + ".",
     threat: choose(random, THREATS),
+    intent: "Protect a location, route, person, or resource through bounded opposition.",
+    capabilities: ["movement", "threat display", "one bounded combat role"],
+    threatBudget: 2,
     behavior: choose(random, ["hold a narrow approach and force exposure", "withdraw toward cover and test resolve", "protect a route, cache, or person rather than pursue a kill", "use noise and false movement as a distraction"]),
     stakes: choose(random, ["A poor approach may cost position or time.", "The threat may block access to a route or resource.", "The danger may draw attention from another group."]),
-    locationId, status: "prepared", initiated: false
+    locationId, startStatus: "prepared", status: "prepared", initiated: false
   };
   return { id, type, title: encounter.title, summary: encounter.summary, locationId, status: "prepared", encounter };
 }
