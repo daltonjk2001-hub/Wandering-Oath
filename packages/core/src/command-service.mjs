@@ -1,4 +1,4 @@
-import { CampaignAbilityService, dispatchCampaignAbilityCommand } from "../../persistence/src/campaign-ability-service.mjs";
+import { CampaignAbilityService, dispatchCampaignAbilityCommand, requiredAbilityForCommand } from "../../persistence/src/campaign-ability-service.mjs";
 import { reduceCampaignCommand } from "./campaign-reducer.mjs";
 import { evaluateCharacterAbilityMonitors } from "../../abilities/src/character-abilities.mjs";
 
@@ -23,15 +23,7 @@ export function dispatchRpgCommand(campaign, command) {
   }
   if (ABILITY_COMMANDS.has(command.type)) {
     const owned = new Set(campaign.activeCharacter?.ownedAbilities ?? []);
-    const requiredAbility = {
-      activateCoordinatedAssault: "coordinatedAssault",
-      reallocateGroupSupply: "expeditionLogistics",
-      designateSoloContingency: "expeditionLogistics",
-      executeSoloContingency: "expeditionLogistics",
-      beginGroupRitual: "ritualAuthority",
-      resolveGroupRitualContribution: "ritualAuthority",
-      protectRitualCheckpoint: "ritualAuthority",
-    }[command.type];
+    const requiredAbility = requiredAbilityForCommand(command.type);
     if (requiredAbility && !owned.has(requiredAbility)) {
       return { allowed:false, code:"ability-not-owned", message:`${requiredAbility} must be purchased before this ability mode can be used.` };
     }

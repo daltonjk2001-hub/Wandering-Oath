@@ -22,6 +22,86 @@ async function newCampaign(archetype="scout",overrides={}){
   assert.equal(created.allowed,true);
   return {campaignId,service,state};
 }
+async function freshProgressionEvidence(service,campaignId) {
+  let loaded=await service.load(campaignId);
+  if (!loaded.state.chapter.active) {
+    await service.dispatch(campaignId,"startSession",{},loaded.revision);
+    loaded=await service.load(campaignId);
+  }
+  const discovery=await service.dispatch(campaignId,"generateWorldDiscovery",{type:"location"},loaded.revision);
+  assert.equal(discovery.allowed,true,discovery.message);
+  loaded=await service.load(campaignId);
+  const evidence=loaded.state.domainEvents.filter(row=>row.type==="WorldDiscoveryGenerated").at(-1);
+  assert.ok(evidence?.id,"a recorded discovery event is needed for progression");
+  return {evidenceEventId:evidence.id,revision:loaded.revision};
+}
+async function awardApWithEvidence(service,campaignId,amount,reason) {
+  const evidence=await freshProgressionEvidence(service,campaignId);
+  return service.dispatch(campaignId,"awardAP",{amount,reason,evidenceEventId:evidence.evidenceEventId},evidence.revision);
+}
+
+test("AP and milestone evidence are required at the canonical command boundary",async()=>{
+  const {campaignId,service}=await newCampaign("scout");
+  let loaded=await service.load(campaignId);
+  const initialAp=loaded.state.activeCharacter.ap;
+  const missing=await service.dispatch(campaignId,"awardAP",{amount:2,reason:"Unlinked manual award"},loaded.revision);
+  assert.equal(missing.allowed,false);
+  assert.equal(missing.code,"ap-evidence-invalid");
+  loaded=await service.load(campaignId);
+  assert.equal(loaded.state.activeCharacter.ap,initialAp);
+  const missingMilestone=await service.dispatch(campaignId,"markMilestone",{confirmed:true,description:"A turning point"},loaded.revision);
+  assert.equal(missingMilestone.allowed,false);
+  assert.equal(missingMilestone.code,"milestone-evidence-invalid");
+  assert.equal((await service.load(campaignId)).state.activeCharacter.majorCampaignMilestone,false);
+
+  const apEvidence=await freshProgressionEvidence(service,campaignId);
+  const award=await service.dispatch(campaignId,"awardAP",{amount:2,reason:"Recovered a verified lead",evidenceEventId:apEvidence.evidenceEventId},apEvidence.revision);
+  assert.equal(award.allowed,true,award.message);
+  loaded=await service.load(campaignId);
+  const awardEvent=loaded.state.domainEvents.find(row=>row.type==="AdvancementAwarded");
+  assert.equal(awardEvent.data.evidenceEventId,apEvidence.evidenceEventId);
+  const duplicateAward=await service.dispatch(campaignId,"awardAP",{amount:1,reason:"Reuse same evidence",evidenceEventId:apEvidence.evidenceEventId},loaded.revision);
+  assert.equal(duplicateAward.allowed,false);
+  assert.equal(duplicateAward.code,"ap-evidence-invalid");
+
+  const milestoneEvidence=await freshProgressionEvidence(service,campaignId);
+  const milestone=await service.dispatch(campaignId,"markMilestone",{
+    confirmed:true,description:"The harbor pact is secured",evidenceEventId:milestoneEvidence.evidenceEventId
+  },milestoneEvidence.revision);
+  assert.equal(milestone.allowed,true,milestone.message);
+  loaded=await service.load(campaignId);
+  const milestoneEvent=loaded.state.domainEvents.find(row=>row.type==="MajorMilestoneRecorded");
+  assert.equal(milestoneEvent.data.evidenceEventId,milestoneEvidence.evidenceEventId);
+  assert.equal(loaded.state.activeCharacter.majorCampaignMilestoneEvidenceEventId,milestoneEvidence.evidenceEventId);
+  const duplicateMilestone=await service.dispatch(campaignId,"markMilestone",{
+    confirmed:true,description:"A second milestone",evidenceEventId:milestoneEvidence.evidenceEventId
+  },loaded.revision);
+  assert.equal(duplicateMilestone.allowed,false);
+  assert.equal(duplicateMilestone.code,"milestone-already-recorded");
+});
+
+test("every Ritual Authority command is purchase-gated before campaign state can change",async()=>{
+  const {campaignId,service}=await newCampaign("scout");
+  const ritual=createEligibleSoloRitual({id:"ritual-owner-gate"});
+  const commands=[
+    ["beginGroupRitual",{ritual,participants:[],assignments:{}}],
+    ["resolveGroupRitualContribution",{ritual,request:{roleId:"lead"}}],
+    ["beginSoloRitual",{ritual}],
+    ["recordCompletedRitualStage",{ritualId:ritual.id,stageId:"stage-1"}],
+    ["beginNextRitualStage",{ritualId:ritual.id}],
+    ["protectRitualCheckpoint",{ritual,request:{stageId:"stage-1",afterStageBeforeNext:true}}],
+    ["applyRitualInterruption",{ritual,request:{tag:"disturbance"}}],
+    ["endRitualInstance",{ritualId:ritual.id}]
+  ];
+  for(const [type,payload] of commands){
+    const loaded=await service.load(campaignId);
+    const result=await service.dispatch(campaignId,type,payload,loaded.revision);
+    assert.equal(result.allowed,false,type);
+    assert.equal(result.code,"ability-not-owned",type);
+    const after=await service.load(campaignId);
+    assert.deepEqual(after.state.abilityState.ritualInstances,{},type+" must not mutate ritual state");
+  }
+});
 
 test("all five starter archetypes exactly match the Stage 13 Early canonical sheets",async()=>{
   const fixture = JSON.parse(await readFile(new URL("../fixtures/STAGE13_CANONICAL_EARLY_PROFILES.json", import.meta.url), "utf8"));
@@ -120,8 +200,8 @@ test("skill advancement requires rank milestone technique and spends the existin
   delete seed.activeCharacter.skillTechniques["Melee Weapons"];
   const service=buildService();
   assert.equal((await service.createCampaign(seed)).allowed,true);
-  await service.dispatch(campaignId,"awardAP",{amount:3,reason:"Test award"});
-  await service.dispatch(campaignId,"awardAP",{amount:3,reason:"Test award 2"});
+  assert.equal((await awardApWithEvidence(service,campaignId,3,"Test award")).allowed,true);
+  assert.equal((await awardApWithEvidence(service,campaignId,3,"Test award 2")).allowed,true);
   let loaded=await service.load(campaignId);
   const blocked=await service.dispatch(campaignId,"advanceSkill",{skill:"Melee Weapons"},loaded.revision);
   assert.equal(blocked.allowed,false); // Rank 3 -> 4 requires Expert Technique choice.
@@ -143,8 +223,8 @@ test("generic ability progression and Stage 21 ability engine share one owned-ab
   // Campaign start packages are reflected in the ability ledger.
   assert.equal(seed.state.activeCharacter.ownedAbilities.includes("packProtocol"),true);
   // A valid generic purchase commits against the canonical character and syncs to the Stage 21 state.
-  await service.dispatch(campaignId,"awardAP",{amount:3,reason:"Progression test"});
-  await service.dispatch(campaignId,"awardAP",{amount:1,reason:"Progression test"});
+  assert.equal((await awardApWithEvidence(service,campaignId,3,"Progression test")).allowed,true);
+  assert.equal((await awardApWithEvidence(service,campaignId,1,"Progression test")).allowed,true);
   let current=await service.load(campaignId);
   const purchase=await service.dispatch(campaignId,"purchaseGeneralAbility",{abilityId:"expeditionRoutine"},current.revision);
   assert.equal(purchase.allowed,true);
@@ -230,8 +310,8 @@ test("a clear opening cannot be forged without a successful PC action in the cur
 
 test("Attribute increases below the Rank 3 feature threshold do not demand a feature choice",async()=>{
   const {campaignId,service}=await newCampaign("envoy");
-  await service.dispatch(campaignId,"awardAP",{amount:3,reason:"Verified progress"});
-  await service.dispatch(campaignId,"awardAP",{amount:1,reason:"Verified progress"});
+  assert.equal((await awardApWithEvidence(service,campaignId,3,"Verified progress")).allowed,true);
+  assert.equal((await awardApWithEvidence(service,campaignId,1,"Verified progress")).allowed,true);
   let current=await service.load(campaignId);
   const result=await service.dispatch(campaignId,"advanceAttribute",{attribute:"Might"},current.revision);
   assert.equal(result.allowed,true);

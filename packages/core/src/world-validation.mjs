@@ -38,6 +38,61 @@ export function validateGeneratedWorld(world, specification) {
   check("campaign-specification", specification?.schemaVersion === 1 && specification?.specificationVersion, "Campaign Specification is missing or unsupported.");
   check("manifest-settings", ["tone", "difficulty", "scale", "technologyLevel", "magicLevel"].every(key => nonEmpty(specification?.settings?.[key])), "Campaign Specification settings are incomplete.");
   check("difficulty-bounds", ["easy", "moderate", "difficult", "extreme"].includes(specification?.settings?.difficulty), "Generated difficulty is outside the supported bounds.");
+  const profile = world?.generationProfile;
+  const settings = specification?.settings ?? {};
+  check("generation-profile-settings",
+    profile?.version === "generation-profile-v1" &&
+    profile?.tone === settings.tone && profile?.difficulty === settings.difficulty &&
+    profile?.scale === settings.scale && profile?.technologyLevel === settings.technologyLevel &&
+    profile?.magicLevel === settings.magicLevel &&
+    JSON.stringify(profile?.themes ?? []) === JSON.stringify(settings.themes ?? []) &&
+    JSON.stringify(profile?.contentBoundaries ?? []) === JSON.stringify(settings.contentBoundaries ?? []),
+    "Generated content does not carry the complete approved setting profile.");
+  check("faction-scale",
+    (world?.factions ?? []).length >= 3 && (world?.factions ?? []).every(faction => faction.reach === settings.scale),
+    "Generated faction reach does not match the approved campaign scale.");
+  check("setting-details",
+    nonEmpty(world?.identity?.premise) &&
+    [profile?.technologyDescription, profile?.magicDescription, profile?.scaleDescription, profile?.toneDescription]
+      .every(description => nonEmpty(description) && world.identity.premise.includes(description)),
+    "Generated world identity does not apply technology, magic, scale, and tone.");
+  check("theme-application",
+    !(settings.themes ?? []).length || (world?.sideQuests ?? []).some(quest => Boolean(quest.themeFocus)),
+    "Selected themes are not represented in generated quest material.");
+  check("difficulty-profile",
+    profile?.encounterThreatBudget === ({ easy: 1, moderate: 2, difficult: 3, extreme: 4 })[settings.difficulty],
+    "Generated encounter pressure does not match the selected difficulty.");
+  const narrativeStrings = [
+    world?.identity?.name, world?.identity?.premise,
+    ...(world?.worldFacts ?? []),
+    ...(world?.locations ?? []).flatMap(row => [row.name, row.summary, row.atmosphere, row.landmark, row.environment?.description]),
+    ...(world?.factions ?? []).flatMap(row => [row.name, row.description, row.identity, row.goal, row.methods]),
+    ...(world?.npcs ?? []).flatMap(row => [row.name, row.role, row.summary, row.motivation, row.publicDescription]),
+    ...(world?.mainStory?.acts ?? []).flatMap(row => [row.title, row.objective]),
+    world?.mainStory?.title, world?.mainStory?.premise, world?.mainStory?.centralQuestion,
+    ...(world?.sideQuests ?? []).flatMap(row => [row.title, row.summary, row.themeFocus, row.discoveryClue, ...(row.objectives ?? []).map(objective => objective.description)]),
+    world?.openingScene?.title, world?.openingScene?.description, world?.openingScene?.objective, world?.openingScene?.pressure
+  ].filter(value => typeof value === "string").join(" ").toLowerCase();
+  const boundaryTerms = profile?.contentPolicy?.forbiddenTerms ?? [];
+  const containsWholeTerm = (source, term) => {
+    const lowered = source.toLowerCase();
+    const target = String(term).toLowerCase();
+    let offset = 0;
+    while (offset < lowered.length) {
+      const index = lowered.indexOf(target, offset);
+      if (index < 0) return false;
+      const before = lowered[index - 1] ?? "";
+      const after = lowered[index + target.length] ?? "";
+      const isWordCharacter = value => Boolean(value) && /[a-z0-9]/i.test(value);
+      if (!isWordCharacter(before) && !isWordCharacter(after)) return true;
+      offset = index + target.length;
+    }
+    return false;
+  };
+  const boundaryTextClean = boundaryTerms.every(term => !containsWholeTerm(narrativeStrings, term));
+  check("content-boundaries",
+    boundaryTextClean && (!profile?.contentPolicy?.nonviolent || (world?.encounters ?? []).length === 0),
+    "Generated player-facing content violates a selected content boundary.");
 
   const collections = [
     ["world", [world?.identity]],
@@ -325,6 +380,7 @@ export function validateGeneratedDiscovery(world, discovery) {
     if (!encounter || !locations.has(encounter.locationId) || encounter.status !== "prepared" ||
         encounter.startStatus !== "prepared" || !nonEmpty(encounter.intent) ||
         !Array.isArray(encounter.capabilities) || !Number.isInteger(encounter.threatBudget)) errors.push("Generated encounter schema or prepared-state boundary is invalid.");
+    if (world?.generationProfile?.contentPolicy?.nonviolent) errors.push("A nonviolent campaign cannot contain a generated combat encounter.");
   }
   return { schemaVersion: 1, status: errors.length ? "failed" : "passed", valid: errors.length === 0, errors };
 }

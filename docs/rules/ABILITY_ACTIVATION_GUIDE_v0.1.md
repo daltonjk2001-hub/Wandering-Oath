@@ -102,3 +102,8 @@ A request body is only the JSON object, not an outer abilityId wrapper. The pane
 ~~~
 
 An error is normally a useful rules gate: it can mean the ability is not owned, a required record is absent, the use has already been spent, or the relevant subsystem is not in a valid state.
+
+
+## Ownership is checked at the command boundary
+
+Ownership is enforced in both the canonical campaign command path and the persistence ability dispatcher. Calling the lower-level dispatcher directly does not bypass the purchase requirement. All Ritual Authority operations — group/solo ritual start, contribution resolution, stage completion/advance, checkpoint protection, interruption and ending a ritual instance — require the active character to own `ritualAuthority`.

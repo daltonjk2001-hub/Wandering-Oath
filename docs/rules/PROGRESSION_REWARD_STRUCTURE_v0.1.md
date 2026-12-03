@@ -151,3 +151,18 @@ For numerical comparisons, each test feature must have explicit triggers and a m
 **Approved structural directions:** Skill milestone techniques at Ranks 4 and 6; Attribute features at Ranks 3–5; Specializations combine a focused die upgrade with a distinct technique/permission.
 
 **Not yet finalized:** individual feature/technique lists, ability overlap rules for particular effects, activation limits for each option, exact AP costs, and progression pacing.
+
+
+## Evidence source and duplicate prevention
+
+The Master Plan acceptance gate requires every AP award to have a source event or milestone. The reducer enforces this at the command boundary:
+
+- A manual AP award must cite an existing eligible campaign event; a reason alone is not evidence.
+- A major milestone must be confirmed, described and supported by an eligible unused source event, and only one major milestone is recorded per character.
+- Quest objective progress must cite an event allowed by both the quest-wide `evidenceConditions.allowedTypes` and the active objective's `evidenceTypes`.
+- Main-story act completion must cite a recorded event. Used quest/story event IDs are reserved globally and cannot be reused for another progression action.
+- Automatic AP rewards for completed side quests and main-story acts retain their originating evidence ID. Derived completion events cannot be used as new source evidence for an additional manual AP award.
+- Pre-remediation saves are checked against their existing quest/story used-evidence arrays as well as the new active-character progression evidence ledger.
+- AI narration, unrecorded success claims, session-start events and freeform reasons are not acceptable substitutes for game-engine evidence.
+
+AP costs and the provisional values in this document are unchanged.

@@ -21,3 +21,8 @@ The intended canonical repository path for the original PDF is:
 - **Source code:** the record of what the application actually implements today.
 
 A capability described as a future stage in the Master Plan must not be reported as implemented until the source code and verification evidence support that claim. Keep planning intent separate from verified implementation status.
+
+
+## Stage 37 status correction
+
+The status snapshot printed in the supplied Master Plan v3.0 predates the selected PR #15 merge. Page 23 still identifies PR #14 as the current Stage 37 proposal, and page 24 contains earlier PR #14 test totals. Use [Master Plan v3.0 Stage 37 errata](MASTER_PLAN_V3.0_STAGE37_ERRATA.md), the [current Stage 37 status update](STAGE37_STATUS_UPDATE.md), and the live [PR #16 integrity remediation](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/16) for the superseding repository status.

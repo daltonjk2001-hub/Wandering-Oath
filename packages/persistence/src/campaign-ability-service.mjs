@@ -19,6 +19,26 @@ import {
 
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
 
+export const REQUIRED_ABILITY_BY_COMMAND = Object.freeze({
+  activateCoordinatedAssault: "coordinatedAssault",
+  activateFormationCommander: "formationCommander",
+  activateBattlefieldMaestro: "battlefieldMaestro",
+  reallocateGroupSupply: "expeditionLogistics",
+  designateSoloContingency: "expeditionLogistics",
+  executeSoloContingency: "expeditionLogistics",
+  beginGroupRitual: "ritualAuthority",
+  resolveGroupRitualContribution: "ritualAuthority",
+  beginSoloRitual: "ritualAuthority",
+  recordCompletedRitualStage: "ritualAuthority",
+  beginNextRitualStage: "ritualAuthority",
+  protectRitualCheckpoint: "ritualAuthority",
+  applyRitualInterruption: "ritualAuthority",
+  endRitualInstance: "ritualAuthority"
+});
+export function requiredAbilityForCommand(commandType) {
+  return REQUIRED_ABILITY_BY_COMMAND[commandType] ?? null;
+}
+
 function abilityState(campaign) {
   if (campaign.abilityState && typeof campaign.abilityState === "object") return campaign.abilityState;
   return campaign;
@@ -38,6 +58,10 @@ function activeCharacter(campaign) {
 export function dispatchCampaignAbilityCommand(campaign, command) {
   const state = abilityState(campaign);
   const p = command.payload ?? {};
+  const requiredAbility = requiredAbilityForCommand(command.type);
+  if (requiredAbility && !(activeCharacter(campaign).ownedAbilities ?? []).includes(requiredAbility)) {
+    return no("ability-not-owned", requiredAbility + " must be purchased before this ability mode can be used.");
+  }
   switch (command.type) {
     case "activateCoordinatedAssault": return activateCoordinatedAssault(state, p.request ?? p);
     case "activateFormationCommander": return activateFormationCommander(state, p.request ?? p);

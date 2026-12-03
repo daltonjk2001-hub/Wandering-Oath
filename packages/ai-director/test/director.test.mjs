@@ -18,7 +18,11 @@ function sampleState() {
       ownedAbilities:["packProtocol"],knownSpells:[],strain:0,injuries:[],
     },
     npcRoster:[{id:"npc-1",name:"Mara Venn",role:"Ferryman",present:true,willing:true,capable:false}],
-    relationships:[{npcId:"npc-1",attitude:1,trust:2,motives:["Protect the ferry crew"],limits:["Will not abandon passengers"],obligations:["One safe crossing"],knowledge:[{fact:"Mara saw the signal before it appeared.",source:"First-hand observation",visibility:"private"}]}],
+    relationships:[{npcId:"npc-1",attitude:1,trust:2,motives:["Protect the ferry crew"],limits:["Will not abandon passengers"],obligations:["One safe crossing"],knowledge:[
+      {fact:"SECRET NPC KNOWLEDGE: Mara saw the signal before it appeared.",source:"First-hand observation",visibility:"private"},
+      {fact:"SECRET NPC PLAN: Mara is hiding a second route.",source:"Unrevealed",visibility:"secret"},
+      {fact:"Mara publicly confirmed the damaged signal.",source:"Public conversation",visibility:"discovered"}
+    ]}],
     factions:[{name:"Canal Guild",description:"Maintains the locks",identity:"A regional lockkeepers guild",goals:"Keep the canal open",methods:"Bargains and repair crews",standing:1,publicReputation:"Practical",constraints:["Avoids open violence"],vulnerabilities:["Short of provisions"]}],
     clocks:[{name:"Rising Tide",progress:3,segments:4,status:"active"}],
     resourceState:{
@@ -52,7 +56,12 @@ test("local Director context includes relevant campaign facts but excludes RNG, 
   assert.equal(context.resources.supplies.water,3);
   assert.equal(context.resources.fatigue,"fatigued");
   assert.equal(context.relationships[0].motives[0],"Protect the ferry crew");
-  assert.equal(context.relationships[0].knowledge[0].visibility,"private");
+  assert.equal(context.relationships[0].knowledge.length,1);
+  assert.equal(context.relationships[0].knowledge[0].visibility,"discovered");
+  assert.equal(context.relationships[0].knowledge[0].fact,"Mara publicly confirmed the damaged signal.");
+  const serializedContext=JSON.stringify(context);
+  assert.equal(serializedContext.includes("SECRET NPC KNOWLEDGE"),false);
+  assert.equal(serializedContext.includes("SECRET NPC PLAN"),false);
   assert.equal(context.factions[0].goals,"Keep the canal open");
   assert.equal(context.factions[0].methods,"Bargains and repair crews");
   assert.equal(context.clocks[0].progress,3);

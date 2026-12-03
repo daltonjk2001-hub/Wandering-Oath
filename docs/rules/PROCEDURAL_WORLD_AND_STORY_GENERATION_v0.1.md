@@ -50,3 +50,22 @@ The player-facing world panel shows discovered locations, discovered/active ques
 ## Current boundaries
 
 Stage 37 provides a reproducible campaign-specific world foundation and explicit player-confirmed progression. It does not provide a trained local language model, unrestricted natural-language world authoring, autonomous long-form chapter writing, full branching story graphs, autonomous NPC schedules/actions, automatic faction turns, continuous world-time simulation or co-op. Those are later-stage integration goals. The generator remains bounded and deterministic so offline saves are reproducible and the rules engine remains authoritative.
+
+
+## Applied Campaign Specification settings
+
+The reviewed Campaign Specification feeds a versioned `generationProfile`; it is not stored only as metadata:
+
+| Setting | Generation effect |
+|---|---|
+| Tone | Shapes location atmosphere and opening-scene prose. |
+| Difficulty | Sets generated encounter threat budget and opening pressure. |
+| Scale | Sets the reach assigned to generated factions. |
+| Technology level | Shapes generated region/location/environment descriptions. |
+| Magic level | Shapes generated region/location/environment descriptions. |
+| Themes | Appears in central-story framing and quest material. |
+| Content boundaries | Sanitize initial and later generated player-facing prose; recognized nonviolent boundaries block combat-encounter generation. |
+
+The generated profile is checked against the approved specification. Boundary processing is deterministic and phrase/term-based; it enforces supported boundary patterns but is not a universal semantic interpretation system.
+
+Generator version: `native-procedural-v1.2.0`. Discovery remains backward-compatible with saved `native-procedural-v1.1.0` worlds, which can continue to generate discoveries without being silently regenerated.

@@ -30,6 +30,30 @@ const WORLD_PROGRESS_EVIDENCE_TYPES = new Set([
   "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded",
   "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved", "WorldSideQuestCompleted",
 ]);
+const PROGRESSION_EVIDENCE_TYPES = new Set([
+  "MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed",
+  "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded",
+  "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded",
+  "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved",
+]);
+function progressionEvidence(state, eventId) {
+  const used = new Set(state.activeCharacter?.progressionEvidenceEventIds ?? []);
+  for (const quest of state.world?.sideQuests ?? []) {
+    for (const usedId of quest.usedEvidenceEventIds ?? []) used.add(usedId);
+  }
+  for (const usedId of state.world?.mainStory?.usedEvidenceEventIds ?? []) used.add(usedId);
+  if (!safeText(eventId, 180) || used.has(eventId)) return null;
+  const event = (state.domainEvents ?? []).find(row => row.id === eventId);
+  if (!event || !PROGRESSION_EVIDENCE_TYPES.has(event.type)) return null;
+  if (event.type === "MixedDiceCheckResolved" && !["success", "partial", "automatic"].includes(event.data?.outcome)) return null;
+  return event;
+}
+function recordProgressionEvidence(state, event) {
+  state.activeCharacter.progressionEvidenceEventIds ??= [];
+  if (!state.activeCharacter.progressionEvidenceEventIds.includes(event.id)) {
+    state.activeCharacter.progressionEvidenceEventIds.push(event.id);
+  }
+}
 function worldProgressEvidence(state, eventId, usedIds = []) {
   if (!safeText(eventId, 180) || usedIds.includes(eventId)) return null;
   const event = (state.domainEvents ?? []).find(row => row.id === eventId);
@@ -1041,12 +1065,22 @@ export function reduceCampaignCommand(state, command) {
       quest.usedEvidenceEventIds ??= [];
       const evidence = worldProgressEvidence(state, payload.evidenceEventId, quest.usedEvidenceEventIds);
       if (!evidence) return no("quest-evidence-invalid", "Use a new, recorded success, discovery, completed journey, or other meaningful campaign event as evidence.");
+      const questAllowedTypes = Array.isArray(quest.evidenceConditions?.allowedTypes) ? quest.evidenceConditions.allowedTypes : [];
+      const objectiveAllowedTypes = Array.isArray(objective.evidenceTypes) ? objective.evidenceTypes : [];
+      if (!questAllowedTypes.length || !objectiveAllowedTypes.length ||
+          !questAllowedTypes.includes(evidence.type) || !objectiveAllowedTypes.includes(evidence.type)) {
+        return no("quest-evidence-type-not-allowed", "This recorded event type is not permitted by both the quest and its active objective.");
+      }
+      if (!progressionEvidence(state, evidence.id)) {
+        return no("quest-evidence-already-used", "This recorded event has already been used to support campaign progression. Use a new event.");
+      }
+      const nextObjective = (quest.objectives ?? []).find(row => row.status === "locked");
       objective.status = "completed";
       objective.completedAt = new Date().toISOString();
       objective.evidenceEventId = evidence.id;
       objective.resolution = payload.resolution.trim();
       quest.usedEvidenceEventIds.push(evidence.id);
-      const nextObjective = (quest.objectives ?? []).find(row => row.status === "locked");
+      recordProgressionEvidence(state, evidence);
       if (nextObjective) {
         nextObjective.status = "active";
       } else {
@@ -1080,6 +1114,7 @@ export function reduceCampaignCommand(state, command) {
       main.usedEvidenceEventIds ??= [];
       const evidence = worldProgressEvidence(state, payload.evidenceEventId, main.usedEvidenceEventIds);
       if (!evidence) return no("main-story-evidence-invalid", "Use a new, recorded success, discovery, completed journey, or other meaningful campaign event as evidence.");
+      if (!progressionEvidence(state, evidence.id)) return no("main-story-evidence-already-used", "This event has already supported campaign progression. Use new recorded evidence for this story act.");
       const finalAct = main.currentActIndex === main.acts.length - 1;
       if (finalAct && !main.endingPaths.includes(payload.endingPath)) return no("main-story-ending-required", "Choose one of the generated story's available ending paths.");
       if (!finalAct && payload.endingPath !== undefined) return no("main-story-ending-too-early", "The main story ending can only be chosen in its final act.");
@@ -1088,6 +1123,7 @@ export function reduceCampaignCommand(state, command) {
       act.evidenceEventId = evidence.id;
       act.resolution = payload.resolution.trim();
       main.usedEvidenceEventIds.push(evidence.id);
+      recordProgressionEvidence(state, evidence);
       const reward = 1;
       state.activeCharacter.ap += reward;
       state.activeCharacter.earnedAP += reward;
@@ -1236,12 +1272,18 @@ export function reduceCampaignCommand(state, command) {
     case "learnCraftingRecipe": case "recordCraftingWorkspace": case "createCraftingProject": case "startCraftingProject":
     case "craftingWorkSession": case "pauseCraftingProject": case "resumeCraftingProject": case "abandonCraftingProject": case "damageInventoryItem":
       return reduceCraftingCommand(state,command.type,payload);
-    case "markMilestone":
-      if (payload.confirmed !== true) return no("milestone-confirmation-required", "A major milestone must be explicitly confirmed in the fiction.");
+    case "markMilestone": {
+      if (payload.confirmed !== true || !safeText(payload.description, 500)) return no("milestone-confirmation-required", "Confirm the milestone and describe what occurred in play.");
+      if (state.activeCharacter.majorCampaignMilestone === true) return no("milestone-already-recorded", "A major campaign milestone has already been recorded for this character.");
+      const evidence = progressionEvidence(state, payload.evidenceEventId);
+      if (!evidence) return no("milestone-evidence-invalid", "Select a new eligible campaign event before recording a major milestone.");
+      recordProgressionEvidence(state, evidence);
       state.activeCharacter.majorCampaignMilestone = true;
-      pushEvent(state, "MajorMilestoneRecorded", safeText(payload.description,500) ? payload.description.trim() : "Major campaign milestone", {});
-      appendJournal(state, "system", `Major milestone recorded: ${payload.description ?? "Campaign milestone"}.`);
-      return ok("milestone-recorded", "Major campaign milestone recorded.");
+      state.activeCharacter.majorCampaignMilestoneEvidenceEventId = evidence.id;
+      pushEvent(state, "MajorMilestoneRecorded", payload.description.trim(), { evidenceEventId: evidence.id });
+      appendJournal(state, "system", "Major milestone recorded: " + payload.description.trim() + " (evidence: " + evidence.id + ").");
+      return ok("milestone-recorded", "Major campaign milestone recorded.", { evidenceEventId: evidence.id });
+    }
     case "advanceAttribute": {
       const name = payload.attribute;
       const current = state.activeCharacter.attributes?.[name];
@@ -1303,11 +1345,14 @@ export function reduceCampaignCommand(state, command) {
     case "awardAP": {
       const amount = payload.amount;
       if (!Number.isInteger(amount) || amount < 1 || amount > 3 || !safeText(payload.reason, 400)) return no("invalid-ap-award", "Award 1–3 AP with a specific meaningful-progress reason.");
+      const evidence = progressionEvidence(state, payload.evidenceEventId);
+      if (!evidence) return no("ap-evidence-invalid", "Select a new eligible campaign event before awarding AP.");
+      recordProgressionEvidence(state, evidence);
       state.activeCharacter.ap += amount;
       state.activeCharacter.earnedAP += amount;
-      pushEvent(state, "AdvancementAwarded", `${amount} AP awarded.`, { amount, reason: payload.reason.trim() });
-      appendJournal(state, "system", `${amount} AP awarded: ${payload.reason.trim()}.`);
-      return ok("ap-awarded", `${amount} AP awarded.`, { ap: state.activeCharacter.ap });
+      pushEvent(state, "AdvancementAwarded", amount + " AP awarded.", { amount, reason: payload.reason.trim(), evidenceEventId: evidence.id });
+      appendJournal(state, "system", amount + " AP awarded: " + payload.reason.trim() + " (evidence: " + evidence.id + ").");
+      return ok("ap-awarded", amount + " AP awarded.", { ap: state.activeCharacter.ap, evidenceEventId: evidence.id });
     }
     case "addNpc": {
       if (!safeText(payload.name,120)) return no("npc-name-required", "NPC name is required.");
