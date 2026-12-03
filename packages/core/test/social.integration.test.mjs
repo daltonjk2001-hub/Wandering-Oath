@@ -58,6 +58,9 @@ test("new campaigns initialize dedicated Stage 32 social/world ledgers without c
   assert.deepEqual(loaded.state.relationships, []);
   assert.deepEqual(loaded.state.factions, []);
   assert.deepEqual(loaded.state.clocks, []);
+  assert.deepEqual(loaded.state.leverage, []);
+  assert.deepEqual(loaded.state.factionTurns, []);
+  assert.deepEqual(loaded.state.socialChecks, []);
   assert.deepEqual(loaded.state.party, []);
 });
 
