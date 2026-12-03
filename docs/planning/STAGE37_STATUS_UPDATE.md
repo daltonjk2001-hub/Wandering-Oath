@@ -47,8 +47,8 @@ The revised 76-page Master Plan Version 3.0 is supplied with the December 3, 202
 
 ## Integrity-remediation verification — PR #16
 
-The follow-up is tracked in [PR #16](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/16). Verified branch head: `afa602903486cf7164efe52a698eaf751b174e63`.
+The follow-up integrity remediation [PR #16](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/16) was squash-merged to main as `bf4b7f5d0e2f27b0541f2024a7f8ad8f16082abc`.
 
-Workflow [#606](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47225410684) succeeded on that head: **300/300 Node tests**, **64/64 independent Stage 21 regression cases**, production build passed, **101/101 Chromium assertions**, and **0 uncaught browser runtime errors** (Chromium 158.0.8127.107).
+Its post-merge workflow [#620](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47226404910) passed on the merge commit: **300/300 integrated Node tests**, **64/64 independent Stage 21 regression cases**, production build, **101/101 Chromium assertions**, and **0 uncaught browser runtime errors**.
 
-The remediation applies campaign settings during generation, enforces content boundaries for later discoveries, validates quest evidence against both applicable allowlists, prevents evidence reuse for progression, ties manual AP/milestone entries to source events, enforces purchased ability ownership at both command layers, and filters private NPC knowledge from Director context. PR #16's live state is authoritative; these results certify the branch checks, not a merge.
+The PR #16 remediation applied campaign settings during generation, enforced content boundaries for later discoveries, validated quest evidence against both applicable allowlists, prevented evidence reuse for progression, tied manual AP/milestone entries to source events, enforced purchased ability ownership at both command layers, and filtered private NPC knowledge from Director context. A subsequent fresh Stages 1–37 audit found further issues; see [Master Plan v3.0 Stage 37 errata](MASTER_PLAN_V3.0_STAGE37_ERRATA.md) for the current follow-up and the still-open I-17 save portability gap.
