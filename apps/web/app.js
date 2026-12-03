@@ -740,8 +740,8 @@ function togglePanel(id) {
   const panel = document.getElementById(id); if (panel) panel.classList.toggle("visible");
 }
 function runAction(data, withCheck) {
-  const payload = { action: data.get("action") };
-  if (withCheck) { payload.stakes = data.get("stakes"); payload.check = { attribute:data.get("attribute"), skill:data.get("skill"), difficulty:data.get("difficulty"), partialAllowed:data.has("partialAllowed") }; }
+  const payload = { action: data.get("action"), stakes: data.get("stakes") };
+  if (withCheck) payload.check = { attribute:data.get("attribute"), skill:data.get("skill"), difficulty:data.get("difficulty"), partialAllowed:data.has("partialAllowed") };
   runCommand("submitPlayerAction", payload);
 }
 
