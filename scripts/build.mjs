@@ -12,7 +12,7 @@ for (const file of ["index.html", "app.js", "styles.css", "sw.js", "manifest.web
   await cp(path.join(ROOT, "apps", "web", file), path.join(DIST, file));
 }
 await cp(path.join(ROOT, "apps", "web", "assets"), path.join(DIST, "assets"), { recursive: true });
-for (const name of ["core", "abilities", "persistence"]) {
+for (const name of ["core", "abilities", "persistence", "ai-director"]) {
   await mkdir(path.join(DIST, "packages", name), { recursive: true });
   await cp(path.join(ROOT, "packages", name, "src"), path.join(DIST, "packages", name, "src"), { recursive: true });
 }

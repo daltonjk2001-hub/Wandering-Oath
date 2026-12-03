@@ -17,10 +17,17 @@ packages/core
   progression -> AP costs, ranks, prerequisites and ability purchase previews
   social-engine -> NPC relationships, factions, leverage, social checks and world clocks
        |
-       +-----------------------------+
-       |                             |
-       v                             v
-packages/abilities              packages/persistence
+       +---------------------------------------+
+       |                                       |
+       v                                       v
+packages/abilities                    packages/ai-director
+  Stage 21 ability engine               campaign context + intent evaluator
+  shared authoritative module           local planner + outcome interpreter
+       |                                       |
+       +-----------------------------+---------+
+                                     |
+                                     v
+                            packages/persistence
   Stage 21 ability engine         Stage 22 command receipt/outbox core
   shared authoritative module     IndexedDB adapter (browser)
                                   JSON-file adapter (Node tests)
@@ -64,7 +71,7 @@ Every command is scoped by campaign ID and unique command ID. Stage 22 commits a
 - Faction strategic turns are recorded once per faction and named downtime interval. No automatic daily ticking or arbitrary advancement occurs.
 - Social checks use the canonical mixed-dice resolver and declared stakes/consequences. A failed approach cannot be repeated with the same terms. A social result does not automatically alter Attitude, Trust, or faction Standing; a success that conflicts with a stated core limit remains bounded and cannot compel the forbidden action.
 
-The subsystem records deterministic check results and event references. It provides the mechanics and interface, not an autonomous AI faction simulator; the future AI Director may propose grounded commands but cannot bypass these rules.
+The subsystem records deterministic check results and event references. It provides the mechanics and interface, not an autonomous AI faction simulator. The AI Director may describe, suggest approaches, and recommend checks, but cannot bypass these rules.
 
 ## Mixed-dice resolution
 
@@ -76,10 +83,18 @@ The campaign RNG is an explicit Xorshift32 stream stored in canonical campaign s
 
 The browser store uses IndexedDB database `ai-dungeon-master-rpg`, campaign records, command receipts, and a pending command outbox. A campaign command commits its candidate state and receipt in one campaign-store transaction. The original command is queued in the outbox first and acknowledged only after the campaign transaction returns. The store is per browser origin/device profile. It does not synchronize multiple devices or provide multiplayer authority. The JSON-file store is used only by Node integration tests. A separate immutable event-ledger store, compaction/snapshots, backup/export, and cross-device sync remain future persistence hardening work.
 
-## Local director boundary
+## Stage 34 native AI Director
 
-The current Director fallback gives bounded, rules-aware outcome framing and records journal entries. It is not a connected language model. A future AI provider must return untrusted proposals only; the deterministic command/rules path remains the only authority allowed to mutate campaign state.
+`packages/ai-director/src/director-contract.mjs` builds a compact context projection from the active campaign. In addition to the scene, world time, PC Attributes and Skills, conditions, NPCs, relationships, factions and clocks, it includes relevant inventory, supplies, fatigue, and active encounter/travel status. It deliberately excludes campaign ID, the save database, settings and the deterministic RNG checkpoint.
 
+`packages/ai-director/src/local-director.mjs` is the native decision and narrative engine. It classifies a player's declared approach, evaluates current scene pressure and clock urgency, compares relevant Skills and Attributes, considers NPC motives and limits, and produces three distinct approaches. Its check recommendations use only existing character traits. The engine runs in the browser with no provider, key, HTTP route, account, or network request.
+
+The native Director interprets only a check result already resolved by the rules engine. Success, partial success, failure, automatic resolution and impossible targets have distinct treatment. It never rolls dice, invents an outcome, creates equipment/spells/clues, awards AP, changes inventory or supplies, moves clocks, advances time, controls NPC/faction state, or takes a player turn. Active combat, spellcasting, and travel remain under their dedicated subsystem rules rather than being replaced by generic checks.
+
+The UI exposes the Director only after a player action is recorded. Its narration, scene focus, approaches and optional check suggestion are persisted through `recordDirectorNarration`, which validates the scene, latest player action and exact event sequence. Selecting an approach only fills the action input. Accepting a suggested check requires a separate player action and is resolved by the existing mixed-dice command. A stale result is rejected if the campaign changed before it is saved.
+
+This first version is a custom, deterministic game-AI engine with authored narrative structures, not a newly trained large language model. It provides intent recognition, context evaluation, planning and outcome interpretation. Expanding its world simulation, NPC planning, and narrative language library remains future work; none of those capabilities should compromise the rules engine's authority.
+ 
 ## Explicit v0.1 limitations
 
-This is a runnable application foundation and end-to-end vertical slice, not the final complete RPG. The following remain future integrations: full executable spell catalogue and Strain procedures, full tactical combat/harm/injury resolver, content authoring/catalogue browser, autonomous AI-driven faction/world scheduling, real AI Director provider, cloud sync, co-op transport, and production security/release review. Their governing design documents are retained under `docs/rules/`.
+This is a runnable application foundation and end-to-end vertical slice, not the final complete RPG. The following remain future integrations: full executable spell catalogue and Strain procedures, full tactical combat/harm/injury resolver, content authoring/catalogue browser, autonomous AI-driven faction/world scheduling, deeper local Director planning and narrative simulation, cloud sync, co-op transport, and production security/release review. Their governing design documents are retained under `docs/rules/`.

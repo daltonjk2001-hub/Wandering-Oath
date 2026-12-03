@@ -229,6 +229,8 @@ async function main() {
     await devtools.evaluate(`document.querySelector('#start-session').click()`);
     await devtools.waitFor(`!!document.querySelector('#end-session')`, "chapter start");
     assert(await devtools.evaluate(`document.querySelector('.scene-state')?.innerText.includes('In play')`), "Chapter lifecycle starts and updates the rendered scene state");
+    assert(await devtools.evaluate(`document.querySelector('#director-status')?.innerText === 'Local engine ready'`), "AI Director reports the native offline engine as ready");
+    assert(await devtools.evaluate(`document.querySelector('.ai-panel')?.innerText.includes('NO EXTERNAL PROVIDER')`), "AI Director clearly discloses that it runs locally without an external provider");
 
     await devtools.evaluate(`
       document.querySelector('[name=action]').value='I compare the harbor glyphs with my field notes.';
@@ -242,6 +244,39 @@ async function main() {
     const roll = await devtools.evaluate(`({text:document.querySelector('.journal-list').innerText, dice:document.querySelectorAll('.journal-list .die').length})`);
     assert(roll.text.includes("field notes") && roll.text.includes("Investigation (Intellect)"), "Freeform action resolves through a mixed-dice check and records the journal result");
     assert(roll.dice >= 2, "Mixed-dice result displays the Attribute and Skill dice");
+    assert(await devtools.evaluate(`document.querySelector('#ask-ai-director')?.disabled === false && document.querySelector('.ai-panel')?.innerText.includes('Latest action:')`), "The native Director becomes available after a player action is recorded");
+    await devtools.evaluate(`document.querySelector('#ask-ai-director').click()`);
+    await devtools.waitFor(`!!document.querySelector('[data-director-response]')`, "native Director narration");
+    const directorText = await devtools.evaluate(`document.querySelector('[data-director-response]')?.innerText ?? ''`);
+    assert(directorText.includes('DIRECTOR NARRATION'), "The native Director persists and displays campaign-aware narration: " + directorText.slice(0,1200));
+    assert(directorText.toLowerCase().includes('possible approaches'), "The native Director should display distinct possible approaches; actual response: " + directorText.slice(0,1200));
+    assert(await devtools.evaluate(`document.querySelectorAll('[data-director-choice]').length === 3`), "The native Director offers three distinct player-selected approaches");
+    await devtools.evaluate(`(()=>{
+      const form=document.querySelector('#action-form');
+      form.elements.action.value='I sneak past the harbor guard using the crowd and shadows.';
+      form.elements.stakes.value='The guard may notice me and raise the alarm.';
+      document.querySelector('#record-action').click();
+    })()`);
+    await devtools.waitFor(`document.querySelector('.journal-list')?.innerText.includes('sneak past the harbor guard')`, "record stealth approach without rolling");
+    await devtools.evaluate(`document.querySelector('#ask-ai-director').click()`);
+    await devtools.waitFor(`!!document.querySelector('#apply-director-check')`, "native Director check recommendation");
+    const suggestion = await devtools.evaluate(`document.querySelector('.director-check')?.innerText ?? ''`);
+    assert(suggestion.includes('Stealth') && suggestion.includes('Agility'), "The Director recommends the character's relevant Agility + Stealth check");
+    assert(suggestion.includes('The guard may notice me and raise the alarm.'), "The Director preserves the exact risk the player declared before the check");
+    await devtools.evaluate(`document.querySelector('#apply-director-check').click()`);
+    await devtools.waitFor(`document.querySelector('.journal-list')?.innerText.includes('Stealth (Agility)')`, "player-confirmed Director check resolves through the rules engine");
+    const campaignAfterDirectorCheck = await readCampaignRecords(devtools);
+    const directorPlayerActions = campaignAfterDirectorCheck[0]?.state?.journal?.filter(entry => entry.kind === 'player' && entry.text.includes('sneak past the harbor guard')) ?? [];
+    const directorRolls = campaignAfterDirectorCheck[0]?.state?.journal?.filter(entry => entry.kind === 'roll' && entry.details?.actionId === directorPlayerActions[0]?.id) ?? [];
+    const directorCheckDiagnostic = JSON.stringify({
+      actionCount:directorPlayerActions.length,
+      actions:directorPlayerActions.map(entry=>({id:entry.id,text:entry.text,details:entry.details})),
+      rollCount:directorRolls.length,
+      rolls:directorRolls.map(entry=>({text:entry.text,actionId:entry.details?.actionId,outcome:entry.details?.outcome})),
+      recordCount:campaignAfterDirectorCheck.length,
+    });
+    assert(directorPlayerActions.length === 1 && directorRolls.length === 1 && directorPlayerActions[0]?.details?.checkResolved === true, "Player confirmation resolves the same declared action once without creating a duplicate action: " + directorCheckDiagnostic);
+
     // Award enough earned AP for two tradition unlocks and two Grade I spell purchases.
     for (let count=0; count<3; count++) {
       await devtools.evaluate(`(()=>{
@@ -546,7 +581,10 @@ async function main() {
     await devtools.waitFor(`!!document.querySelector('#end-session')`, "campaign reopen");
     assert(await devtools.evaluate(`document.querySelector('.character-card h2')?.innerText === 'Browser Scout'`), "Saved campaign reopens with the same player character");
     assert(await devtools.evaluate(`document.querySelector('.time-value')?.innerText.includes('12:00')`), "Saved campaign reopens with persistent world time");
-    assert(await devtools.evaluate(`document.querySelector('.journal-list')?.innerText.includes('field notes')`), "Saved campaign reopens with its prior action and check journal");
+    const reopenedCampaign = (await readCampaignRecords(devtools))[0]?.state;
+    assert(reopenedCampaign?.journal?.some(entry => entry.kind === 'player' && entry.text.includes('field notes')) &&
+      reopenedCampaign?.journal?.some(entry => entry.kind === 'roll' && entry.details?.skill === 'Investigation'),
+      "Saved campaign reopens with its prior action and check journal in IndexedDB (journal UI shows only the latest 45 entries)");
 
     await devtools.send("Page.reload", { ignoreCache: true });
     await devtools.waitFor(`!!document.querySelector('[data-campaign]')`, "application hard reload and save list");

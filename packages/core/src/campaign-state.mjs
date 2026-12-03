@@ -516,6 +516,6 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
     journal: [], domainEvents: [], eventSequence: 0,
     rng: { algorithm: "xorshift32", state: normalizeSeed(seed), drawCount: 0 },
     abilityState,
-    settings: { playMode: "solo", presentation: "theater-of-the-mind", localNarration: true, aiProvider: "not-configured" },
+    settings: { playMode: "solo", presentation: "theater-of-the-mind", localNarration: true, directorEngine: "local-v1" },
   };
 }

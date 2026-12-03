@@ -12,6 +12,7 @@ npm run dev
 
 Open `http://127.0.0.1:4173`. For phone testing on the same Wi-Fi, run `npm start` and open the host machine's LAN IP on port 4173. Browser IndexedDB is keyed to the origin, so changing host/port may appear as a separate local save location.
 
+The native Wandering Oath AI Director is included in the app. It runs locally in the browser, works offline after the app shell is cached, and requires no API key, external provider, subscription, or network request. Start the game normally with `npm run dev`; the Director is ready as soon as a campaign is open. Campaign saves and all Director processing remain on the player's device.
 For automated verification:
 
 ```bash
@@ -23,7 +24,7 @@ The browser test requires Chrome or Chromium. Set `CHROME_PATH` if its executabl
 
 ## Included now
 
-- Browser PWA shell with responsive solo play view, home/save list, campaign creation, chapter/scene lifecycle, player freeform actions with pre-declared stakes, journal, local Director fallback, and four-hour world-time advancement. Core ES modules are included in the service-worker precache for offline launch after installation.
+- Browser PWA shell with responsive solo play view, home/save list, campaign creation, chapter/scene lifecycle, player freeform actions with pre-declared stakes, journal, and four-hour world-time advancement. Stage 34 adds the native local AI Director: campaign-aware narration, intent classification, distinct approaches, character-specific check recommendations, and authoritative interpretation of success, partial success, failure, and impossible checks. Core ES modules are included in the service-worker precache for offline launch after installation.
 - Five canonical Stage 13 Early checkpoint archetypes (Vanguard, Scout, Scholar-Mage, Envoy, Field Medic), reconciled against all seven Attributes, all nineteen Skills, chosen/dormant Attribute Features, Rank 4 Skill Technique, Specializations, Tier I Ability, and itemized 12-AP setup ledger. The canonical seed fixture is checked on every test run. Every solo campaign still has exactly one PC; NPCs stay in a separate autonomous roster.
 - Authoritative mixed-dice check resolution: Attribute Core Die + one Skill pool, die-face success/Surge rules, explicit impossible-target detection, one-below partial results only when declared, and persisted deterministic RNG stream.
 - Advancement AP awards, Attribute/Skill rank purchases with feature/technique choices at milestone ranks, and ability purchase/prerequisite checks.
@@ -31,6 +32,7 @@ The browser test requires Chrome or Chromium. Set `CHROME_PATH` if its executabl
 - Stage 22 persistence service, IndexedDB campaign store, command receipts/fingerprints, revision checks, durable pending command outbox, and replay on startup.
 - Stage 32 social-world engine: NPC Attitude and Trust, motives, limits, obligations, sourced knowledge, contact access, faction profiles and Standing, narrowly scoped leverage, 4/6/8-segment faction/world goal clocks, strategic faction turns, and mixed-dice social/contested checks. These records use the same deterministic reducer, campaign event history, command receipt, and IndexedDB persistence path.
 - Stage 20's original 64 fixtures and Stage 21/22 regression tests, application-level campaign tests, a five-profile Stage 13 canonical seed fixture, and two Stage 33 cross-subsystem campaign arcs: a five-archetype social/faction expedition through travel, supplies, crafting and repairs, plus a magic/combat/injury/rest/recovery campaign.
+- Stage 34 AI Director boundary: explicit player requests only, compact context without campaign identifiers or RNG state, a native offline intent and situation evaluator, three approach plans, legal check recommendations, authoritative outcome narration, stale-response rejection, and separate player confirmation for suggested checks.
 - Design/rules documentation preserved under `docs/rules/`.
 
 ## Commands and persistence
@@ -41,7 +43,7 @@ The campaign state lives locally in browser IndexedDB. It does not yet synchroni
 
 ## Important boundaries
 
-- The local Director is a bounded rules-aware fallback, not a live LLM. No AI provider key or external provider is connected.
+- Stage 34's native local Director is the in-game decision and narration system, not a hosted-model adapter. It is campaign-aware and offline. It proposes options and checks, but cannot alter canonical state, roll dice, trigger world turns, or skip player confirmation.
 - Stage 21's executable ability logic is integrated; the full twenty-five-ability catalogue remains partly descriptive. Purchase prerequisites and the four gated Stage 21 purchases are wired, but not every ability has an executable effect.
 - The app currently resolves general mixed-dice checks, the Stage 21 ability slice, spell and Strain procedures, combat/injury procedures, crafting/projects, and Stage 32 social/faction records. Faction turns and world-clock advances are explicit, event-grounded commands rather than autonomous AI scheduling. Content authoring/catalogue tooling, a continuously simulated living world, AI-driven world turns, and co-op are not yet end-to-end implemented.
 - Campaign saves are local to the current browser origin/profile. Cloud sync, multiplayer transport, server authority, save import/export, backup/restore UX, and schema migration beyond the current version are not implemented.
@@ -54,6 +56,7 @@ apps/web/                 PWA interface, assets, manifest, service worker
 packages/core/             canonical campaign state, reducer, command service, dice, progression and social-world engine
 packages/abilities/        Stage 21 executable ability engine and Stage 20 regression fixtures
 packages/persistence/      Stage 22 persistence core, IndexedDB adapter, test file store
+packages/ai-director/       Stage 34 native intent evaluator, campaign context, approach planner, outcome interpreter and tests
 scripts/                   dependency-free development server and browser smoke harness
 docs/architecture/         app architecture and authority boundaries
 docs/rules/                preserved authoritative subsystem and progression documents
@@ -62,7 +65,8 @@ docs/reports/              build, syntax and validation reports
 
 ## Verification
 
-- `npm run verify` runs the integrated Node test suite, the independent 64-case Stage 20/21 deterministic ability regression, and the production build. Latest Stage 33 verified run: **221/221 Node tests**, **64/64 ability regression cases**, and production build passed.
-- `npm run test:browser` runs **73 real-browser assertions** in headless Chrome, covering the solo campaign workflow and the integrated UI paths through Stage 32. The latest Stage 33 run used Chrome 158.0.8127.107 and reported zero uncaught browser runtime errors.
+- `npm run verify` runs the integrated Node test suite (including Stage 34 local Director scenario and campaign-command tests), the independent 64-case Stage 20/21 deterministic ability regression, and the production build. Latest native-engine verification: **234/234 Node tests passed**, **64/64 independent Stage 20/21 ability regression cases passed**, and the production build passed.
+- `npm run test:browser` runs the real-browser solo campaign workflow, including an end-to-end offline Director narration and player-approach workflow. Latest native-engine browser verification: **82/82 Chromium assertions passed** on Chrome 158.0.8127.107, including saved narration, three approaches, stake preservation, a player-confirmed check, and campaign reload; **0 uncaught browser runtime errors**.
+- Stage 34 implementation is in draft PR #10 and remains unmerged pending review. Native engine verification run: [GitHub Actions](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47038297386).
 
-See the [Stage 23 browser/save validation report](docs/reports/STAGE23_BROWSER_AND_SAVE_VALIDATION.md), the [Stage 24 canonical archetype report](docs/reports/STAGE24_CANONICAL_ARCHETYPE_RECONCILIATION.md), the [Stage 32 social/faction implementation report](docs/reports/STAGE32_NPC_RELATIONSHIPS_FACTIONS_LEVERAGE_WORLD_CLOCKS.md), the [Stage 33 full cross-subsystem campaign testing report](docs/reports/STAGE33_FULL_CROSS_SUBSYSTEM_CAMPAIGN_TESTING.md), and the [Stage 33 implementation verification run](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47026848683).
+See the [Stage 34 AI Director integration report](docs/reports/STAGE34_AI_DIRECTOR_INTEGRATION_AND_TESTING.md), the [Stage 23 browser/save validation report](docs/reports/STAGE23_BROWSER_AND_SAVE_VALIDATION.md), the [Stage 24 canonical archetype report](docs/reports/STAGE24_CANONICAL_ARCHETYPE_RECONCILIATION.md), the [Stage 32 social/faction implementation report](docs/reports/STAGE32_NPC_RELATIONSHIPS_FACTIONS_LEVERAGE_WORLD_CLOCKS.md), the [Stage 33 full cross-subsystem campaign testing report](docs/reports/STAGE33_FULL_CROSS_SUBSYSTEM_CAMPAIGN_TESTING.md), and the [Stage 33 implementation verification run](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47026848683).

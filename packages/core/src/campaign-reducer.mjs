@@ -78,21 +78,37 @@ function beginScene(state, payload) {
 function resolveAction(state, payload) {
   if (!state.chapter.active) return no("session-not-active", "Start a narrative chapter before taking campaign actions.");
   if (!state.scene || state.scene.status === "ready" || state.scene.status === "resolved") return no("scene-not-active", "Start or continue an active scene before acting.");
-  if (!safeText(payload.action, 3000)) return no("action-required", "Describe what your character attempts.");
+  let action = "";
+  let playerEntry = null;
+  if (payload.declaredActionId !== undefined) {
+    const latestPlayerEntry = [...(state.journal ?? [])].reverse().find(entry => entry.kind === "player" && entry.sceneId === state.scene.id);
+    if (!safeText(payload.declaredActionId, 180) || !latestPlayerEntry || latestPlayerEntry.id !== payload.declaredActionId || latestPlayerEntry.details?.actionType !== "declared-action") {
+      return no("declared-action-not-current", "Only the latest declared player action in this scene can receive a delayed check.");
+    }
+    if (latestPlayerEntry.details?.checkResolved === true) return no("declared-action-already-resolved", "This declared action already has a resolved check.");
+    playerEntry = latestPlayerEntry;
+    action = playerEntry.text;
+    if (safeText(payload.action, 3000) && payload.action.trim() !== action) return no("declared-action-mismatch", "A delayed check must resolve the exact action already recorded.");
+    if (!payload.check) return no("check-required", "A delayed action resolution must include a declared check.");
+  } else {
+    if (!safeText(payload.action, 3000)) return no("action-required", "Describe what your character attempts.");
+    action = payload.action.trim();
+  }
   if(state.encounter?.active){
     const actor=currentCombatActor(state);
     if(!actor||actor.kind!=="pc"||actor.id!==state.activeCharacter.id) return no("not-player-turn","Your player character can only declare a structured combat action during their own turn.");
     if(!actor.actions.mainActionAvailable) return no("main-action-spent","Your Main Action has already been spent this turn.");
     if(!payload.check) return no("combat-quick-interaction-required","Use the Combat panel for a Quick Interaction; a freeform action during combat must declare a check and spend the Main Action.");
   }
-  const action = payload.action.trim();
   if (payload.check && !safeText(payload.stakes, 600)) return no("stakes-required", "State what is at risk before rolling; no check can be resolved without declared stakes.");
-  const playerEntry = appendJournal(state, "player", action, { actionType: "declared-action", stakes: payload.stakes ?? null });
-  pushEvent(state, "PlayerActionDeclared", action, { journalId: playerEntry.id });
+  if (!playerEntry) {
+    playerEntry = appendJournal(state, "player", action, { actionType: "declared-action", stakes: payload.stakes ?? null, checkResolved: false });
+    pushEvent(state, "PlayerActionDeclared", action, { journalId: playerEntry.id });
+  }
   if (!payload.check) {
     const response = "Action recorded. The next step depends on the situation and its consequences; no roll was made because no check was requested.";
     appendJournal(state, "director", response, { mode: "local-fallback" });
-    return ok("action-recorded", response, { check: null });
+    return ok("action-recorded", response, { check: null, journalId: playerEntry.id });
   }
   const { attribute, skill, difficulty = "moderate", partialAllowed = false } = payload.check;
   const character = state.activeCharacter;
@@ -134,11 +150,65 @@ function resolveAction(state, payload) {
     workaround: safeText(payload.workaround,400) ? payload.workaround.trim() : null,
     magicBenefit:magicBenefit&&result.possible?{spellId:magicBenefit.spellId,spellName:magicBenefit.spellName,bonusDie:magicBenefit.bonusDie,skill}:null,
   };
+  checkRecord.actionId = playerEntry.id;
   pushEvent(state, "MixedDiceCheckResolved", `${skill} check: ${result.outcome}.`, checkRecord);
   appendJournal(state, "roll", `${skill} (${attribute}) — ${result.outcome.toUpperCase()}: ${result.successes}/${result.targetSuccesses} successes${result.surgePoints ? `, ${result.surgePoints} Surge Point(s)` : ""}.`, checkRecord);
+  if (result.possible) playerEntry.details = { ...(playerEntry.details ?? {}), checkResolved: true, checkOutcome: result.outcome };
   const directorText = localDirectorResponse(result, state.scene);
   appendJournal(state, "director", directorText, { mode: "local-fallback", outcome: result.outcome });
   return ok("action-resolved", directorText, { check: checkRecord, journalId: playerEntry.id });
+}
+
+function recordDirectorNarration(state, payload) {
+  if (!state.chapter.active || state.scene?.status !== "active") return no("scene-not-active", "AI narration can only be recorded during an active scene.");
+  if (payload.sceneId !== state.scene.id) return no("director-scene-mismatch", "The scene changed before this narration could be saved.");
+  if (!Number.isInteger(payload.basedOnEventSequence) || payload.basedOnEventSequence !== state.eventSequence) {
+    return no("stale-director-response", "The campaign changed while the Director was thinking. Request a fresh response.");
+  }
+  const latestPlayerEntry = [...(state.journal ?? [])].reverse().find(entry => entry.kind === "player" && entry.sceneId === state.scene.id);
+  if (!latestPlayerEntry || latestPlayerEntry.id !== payload.actionId || latestPlayerEntry.details?.actionType !== "declared-action") {
+    return no("director-action-mismatch", "The Director response no longer matches the latest player action.");
+  }
+  if (!safeText(payload.narration, 4000)) return no("invalid-director-narration", "Director narration must contain no more than 4,000 characters.");
+  const sceneFocus = payload.sceneFocus === undefined ? "" : payload.sceneFocus;
+  if (sceneFocus !== "" && !safeText(sceneFocus, 800)) return no("invalid-director-focus", "Director scene focus must contain no more than 800 characters.");
+  if (!Array.isArray(payload.choices ?? []) || (payload.choices ?? []).length > 3) return no("invalid-director-choices", "The Director may offer at most three choices.");
+  const choices = (payload.choices ?? []).map(choice => {
+    if (!choice || typeof choice !== "object" || Array.isArray(choice) ||
+        !safeText(choice.label, 100) || !safeText(choice.approach, 500) ||
+        (choice.risk !== undefined && choice.risk !== "" && !safeText(choice.risk, 240))) return null;
+    return { label: choice.label.trim(), approach: choice.approach.trim(), risk: safeText(choice.risk, 240) ? choice.risk.trim() : "" };
+  });
+  if (choices.some(choice => choice === null)) return no("invalid-director-choices", "A Director choice is incomplete or too long.");
+  let suggestedCheck = null;
+  if (payload.suggestedCheck !== undefined && payload.suggestedCheck !== null) {
+    const suggestion = payload.suggestedCheck;
+    const difficulties = ["easy", "moderate", "difficult", "veryDifficult", "extreme", "legendary"];
+    if (!suggestion || typeof suggestion !== "object" || Array.isArray(suggestion) ||
+        !Object.hasOwn(state.activeCharacter.attributes ?? {}, suggestion.attribute) ||
+        !Object.hasOwn(state.activeCharacter.skills ?? {}, suggestion.skill) ||
+        !difficulties.includes(suggestion.difficulty) ||
+        !safeText(suggestion.stakes, 600) ||
+        (suggestion.rationale !== undefined && !safeText(suggestion.rationale, 500)) ||
+        typeof suggestion.partialAllowed !== "boolean") {
+      return no("invalid-director-check", "The Director suggested an unavailable trait or an incomplete check.");
+    }
+    if (Object.keys(suggestion).some(key => !["attribute", "skill", "difficulty", "stakes", "rationale", "partialAllowed"].includes(key))) {
+      return no("invalid-director-check", "The Director check contains unsupported fields.");
+    }
+    if (latestPlayerEntry.details?.checkResolved === true) return no("action-already-resolved", "The action already has a resolved check.");
+    suggestedCheck = { ...suggestion, rationale: suggestion.rationale ?? "" };
+  }
+  const journalEntry = appendJournal(state, "director", payload.narration.trim(), {
+    mode: "local-engine", sceneId: state.scene.id, sceneFocus: sceneFocus.trim(),
+    choices, suggestedCheck, engine: "Wandering Oath Local Director v1",
+    basedOnActionId: latestPlayerEntry.id, basedOnEventSequence: payload.basedOnEventSequence,
+  });
+  pushEvent(state, "DirectorNarrationRecorded", "Local Director narration recorded for the current scene.", {
+    journalId: journalEntry.id, sceneId: state.scene.id, actionId: latestPlayerEntry.id,
+    engine: "Wandering Oath Local Director v1", choiceCount: choices.length, hasSuggestedCheck: Boolean(suggestedCheck),
+  });
+  return ok("director-narration-recorded", "Local Director narration saved to the campaign journal.", { journalId: journalEntry.id });
 }
 
 function localDirectorResponse(result, scene) {
@@ -699,6 +769,7 @@ export function reduceCampaignCommand(state, command) {
     case "endSession": return endSession(state);
     case "beginScene": return beginScene(state, payload);
     case "submitPlayerAction": return resolveAction(state, payload);
+    case "recordDirectorNarration": return recordDirectorNarration(state, payload);
     case "advanceWatch": return advanceWatch(state, payload);
     case "configureCombatProfile": {
       if (!safeText(payload.gearDescription,160)) return no("gear-description-required","Describe the actual armor/shield loadout before recording its defensive values.");
