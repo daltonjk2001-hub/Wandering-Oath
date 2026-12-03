@@ -314,6 +314,11 @@ test("faction strategic turns are recorded once per faction and downtime interva
   const faction = await dispatch(service, campaignId, "recordFaction", {
     factionId: "watch", name: "Harbor Watch", identity: "Civic patrol", goals: "Keep order", methods: "Patrols", reach: "local",
   });
+  const missingSource = await dispatch(service, campaignId, "recordFactionTurn", {
+    factionId: faction.faction.id, intervalId: "day:1:watch:1", action: "investigate",
+    rationale: "No source event", outcome: "This must not be recorded.",
+  });
+  assert.equal(missingSource.code, "faction-turn-source-event-invalid");
   const sourceEventId = await recordEligibleEvent(service, campaignId);
   const turn = await dispatch(service, campaignId, "recordFactionTurn", {
     factionId: faction.faction.id, intervalId: "day:1:watch:1", sourceEventId, action: "investigate",
