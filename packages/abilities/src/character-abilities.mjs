@@ -134,16 +134,30 @@ function useArc(campaign, abilityId, request) {
 
 function legacyAbility(campaign, abilityId, request) {
   const state = abilityState(campaign);
-  state.encounterId = campaign.encounter?.id ?? state.encounterId ?? null;
-  state.travelLegId = campaign.travel?.activeLeg?.id ?? state.travelLegId ?? null;
-  state.travelLegStarted = campaign.travel?.activeLeg?.started === true || campaign.travelLegStarted === true;
-  if (!Array.isArray(state.actors) || state.actors.length === 0) {
-    state.actors = (campaign.npcRoster ?? []).filter(npc => npc.present !== false).map(npc => ({
+  state.encounterId = campaign.encounter?.active ? campaign.encounter.id : null;
+  state.travelLegId = campaign.travel?.activeLeg?.id ?? null;
+  state.travelLegStarted = campaign.travel?.activeLeg?.started === true || campaign.travel?.activeLeg?.status === "in-progress";
+  const encounter = campaign.encounter?.active ? campaign.encounter : null;
+  const order = encounter?.turnOrder ?? [];
+  const pcIndex = order.indexOf(campaign.activeCharacter.id);
+  state.actors = (campaign.npcRoster ?? []).filter(npc => npc.present !== false).map(npc => {
+    const participant = encounter?.participants?.find(row => row.id === npc.id);
+    const npcIndex = order.indexOf(npc.id);
+    const canActInWindow = Boolean(
+      participant && encounter?.activeActorId === campaign.activeCharacter.id &&
+      pcIndex >= 0 && npcIndex > pcIndex && npc.canActBeforeOpeningExpires !== false
+    );
+    return {
       id:npc.id, willing:npc.willing === true, capable:npc.capable === true,
-      canActBeforeOpeningExpires:npc.canActBeforeOpeningExpires !== false,
-      actionAvailable:true, followingPlan:npc.followingPlan === true,
+      canActBeforeOpeningExpires:canActInWindow,
+      actionAvailable:participant?.actions?.mainActionAvailable === true,
+      canParticipate:npc.canParticipate !== false,
+      followingPlan:npc.followingPlan === true,
       qualifications:Array.isArray(npc.qualifications) ? [...npc.qualifications] : [],
-    }));
+    };
+  });
+  if (["coordinatedAssault","formationCommander"].includes(abilityId) && !encounter) {
+    return no("active-encounter-required", "This ability requires the current active structured encounter.");
   }
   switch (abilityId) {
     case "coordinatedAssault":
