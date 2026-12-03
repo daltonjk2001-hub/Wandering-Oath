@@ -249,6 +249,7 @@ function activatePackProtocol(campaign, request) {
   const state = abilityState(campaign);
   const inventory = inventoryFor(campaign);
   if (request.action === "prepare") {
+    if (campaign.encounter?.active) return no("loadout-change-during-encounter", "Prepare or revise the quick-access loadout before structured combat.");
     if (!Array.isArray(request.itemIds) || request.itemIds.length < 1 || request.itemIds.length > 10 || new Set(request.itemIds).size !== request.itemIds.length) {
       return no("quick-access-loadout-invalid", "Choose one to ten unique item IDs for the documented quick-access loadout.");
     }
@@ -389,6 +390,8 @@ function activateNegotiationPivot(campaign, request) {
   if (!safeText(request.alternativeTerm, 300) || !safeText(request.coreRequest, 300)) return no("alternative-term-required", "State one alternative term and the core request it preserves.");
   if (check.outcome === "success") return no("negotiation-pivot-unneeded", "The recorded negotiation did not leave an unresolved objection; this ability requires a stated objection.");
   if (!check.otherSideWants && !check.otherSideFears) return no("negotiation-objection-not-recorded", "The recorded check has no stated want or fear to address.");
+  const used = claimUse(campaign, "negotiationPivot", "social check", check.id);
+  if (used) return used;
   const record = appendRecord(campaign, "negotiationPivots", "negotiation-pivot", {
     abilityId:"negotiationPivot", socialCheckId:check.id, npcId:check.npcId,
     objection:{ wants:check.otherSideWants, fears:check.otherSideFears },
@@ -533,6 +536,10 @@ function activateDiagnosticMind(campaign, request) {
   if (!listOfText(request.evidence, 1, 6, 240) || !safeText(request.question, 240)) {
     return no("diagnostic-evidence-required", "Record one to six examined facts and one focused question about a likely failure point or next diagnostic step.");
   }
+  const scene = sceneId(campaign);
+  if (!scene) return no("active-scene-required", "Examine the target in an active scene before using Diagnostic Mind.");
+  const used = claimUse(campaign, "diagnosticMind", "scene target", scene + ":" + request.targetType + ":" + request.targetId);
+  if (used) return used;
   const record = appendRecord(campaign, "diagnosticRequests", "diagnostic-request", {
     abilityId:"diagnosticMind", targetType:request.targetType, targetId:request.targetId,
     targetName:target.name ?? target.title ?? target.id, evidence:request.evidence.map(clean),
@@ -629,6 +636,7 @@ function activateSpellShaping(campaign, request) {
   const pc = campaign.activeCharacter;
   pc.spellPresentations ??= {};
   pc.spellPresentations[spell.id] ??= [];
+  if (pc.spellPresentations[spell.id].length > 0) return no("spell-presentation-already-shaped", "Spell Shaping sets one cosmetic presentation detail per known spell.");
   const record = { detail:clean(request.presentation), createdAt:new Date().toISOString(), mechanicalImpact:false };
   pc.spellPresentations[spell.id].push(record);
   return ok("spell-presentation-shaped", "A cosmetic presentation detail is saved for the known spell. Its range, area, duration, target, damage, cost, components, and outcome are unchanged.", { spellId:spell.id, presentation:record, spellMechanicsChanged:false });
