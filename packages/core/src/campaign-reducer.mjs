@@ -14,6 +14,7 @@ import { reduceCraftingCommand } from "./crafting-engine.mjs";
 import { reduceSocialCommand } from "./social-engine.mjs";
 import { activateCharacterAbility } from "../../abilities/src/character-abilities.mjs";
 import { generateProceduralDiscovery } from "./procedural-world.mjs";
+import { validateGeneratedDiscovery } from "./world-validation.mjs";
 import {
   applySpecializationDieUpgrade, buildCharacterCapabilityProfile, commitSkillTechniqueUse,
   commitSpecializationPurchase, findApplicableSpecialization, validateSkillTechniqueSelection, validateSkillTechniqueUse,
@@ -887,10 +888,23 @@ export function reduceCampaignCommand(state, command) {
       } catch (error) {
         return no("world-discovery-invalid", error.message);
       }
+      const discoveryValidation = validateGeneratedDiscovery(state.world, discovery);
+      if (!discoveryValidation.valid) {
+        return no("world-discovery-invalid", discoveryValidation.errors.join(" "), { validationReport: discoveryValidation });
+      }
       if (discovery.type === "location") {
         const existingIndex = state.world.locations.findIndex(row => row.id === discovery.location.id);
         if (existingIndex >= 0) state.world.locations[existingIndex] = structuredClone(discovery.location);
-        else state.world.locations.push(structuredClone(discovery.location));
+        else {
+          state.world.locations.push(structuredClone(discovery.location));
+          const anchor = state.world.locations.find(row => row.id === discovery.locationId);
+          if (anchor && !anchor.connections.includes(discovery.location.id)) anchor.connections.push(discovery.location.id);
+        }
+      }
+      if (discovery.type === "rumor") {
+        const existingIndex = state.world.rumorLeads.findIndex(row => row.id === discovery.rumor.id);
+        if (existingIndex >= 0) state.world.rumorLeads[existingIndex] = structuredClone(discovery.rumor);
+        else state.world.rumorLeads.push(structuredClone(discovery.rumor));
       }
       if (discovery.type === "sideQuest") {
         const existingIndex = state.world.sideQuests.findIndex(row => row.id === discovery.quest.id);
@@ -976,8 +990,25 @@ export function reduceCampaignCommand(state, command) {
       state.world.discoverySequence = sequence;
       state.world.discoveries ??= [];
       state.world.discoveries.push(structuredClone(discovery));
+      state.world.generationManifest ??= { discoveryRecords: [] };
+      state.world.generationManifest.discoveryRecords ??= [];
+      const recordProvenance = discovery.rumor?.provenance ?? discovery.location?.provenance ??
+        discovery.quest?.provenance ?? discovery.npc?.provenance ?? discovery.faction?.provenance ??
+        discovery.cache?.provenance ?? discovery.encounter?.provenance ?? null;
+      state.world.generationManifest.discoveryRecords.push({
+        id: discovery.id, type: discovery.type, locationId: discovery.locationId ?? null,
+        provenance: structuredClone(recordProvenance), validationReport: structuredClone(discoveryValidation)
+      });
+      if (state.generationManifest) {
+        state.generationManifest.discoveryRecords ??= [];
+        state.generationManifest.discoveryRecords.push({
+          id: discovery.id, type: discovery.type, locationId: discovery.locationId ?? null,
+          provenance: structuredClone(recordProvenance), validationReport: structuredClone(discoveryValidation)
+        });
+      }
       pushEvent(state, "WorldDiscoveryGenerated", discovery.title + " was generated and recorded.", {
         discoveryId: discovery.id, discoveryType: discovery.type, locationId: discovery.locationId,
+        validationStatus: discoveryValidation.status
       });
       appendJournal(state, "world", discovery.title + ": " + discovery.summary, {
         discoveryId: discovery.id, discoveryType: discovery.type,
