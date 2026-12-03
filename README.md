@@ -43,7 +43,7 @@ The campaign state lives locally in browser IndexedDB. It does not yet synchroni
 
 - The local Director is a bounded rules-aware fallback, not a live LLM. No AI provider key or external provider is connected.
 - Stage 21's executable ability logic is integrated; the full twenty-five-ability catalogue remains partly descriptive. Purchase prerequisites and the four gated Stage 21 purchases are wired, but not every ability has an executable effect.
-- The app currently resolves general mixed-dice checks, the Stage 21 ability slice, spell and Strain procedures, combat/injury procedures, crafting/projects, and Stage 32 social/faction records. Faction actions and world clocks are explicitly recorded rather than autonomously scheduled; the AI Director does not yet generate or run world turns. Content authoring/catalogue tooling, living-world simulation, and co-op are not yet end-to-end implemented.
+- The app currently resolves general mixed-dice checks, the Stage 21 ability slice, spell and Strain procedures, combat/injury procedures, crafting/projects, and Stage 32 social/faction records. Faction turns and world-clock advances are explicit, event-grounded commands rather than autonomous AI scheduling. Content authoring/catalogue tooling, a continuously simulated living world, AI-driven world turns, and co-op are not yet end-to-end implemented.
 - Campaign saves are local to the current browser origin/profile. Cloud sync, multiplayer transport, server authority, save import/export, backup/restore UX, and schema migration beyond the current version are not implemented.
 - Repository: https://github.com/daltonjk2001-hub/Wandering-Oath. The full source tree is committed to `main`; GitHub Actions verifies each push.
 
@@ -62,7 +62,7 @@ docs/reports/              build, syntax and validation reports
 
 ## Verification
 
-- `npm run verify` runs the integrated Node test suite, the independent 64-case Stage 20/21 deterministic ability regression, and the production build. Latest verified run: **110/110 Node tests**, **64/64 ability regression cases**, and production build passed.
-- `npm run test:browser` runs **24 real-browser assertions** in headless Chrome, covering campaign creation, PC/solo structure, chapter start, a mixed-dice action, IndexedDB persistence, world-time advancement, reopen/hard reload, service-worker control, and offline shell restoration.
+- `npm run verify` runs the integrated Node test suite, the independent 64-case Stage 20/21 deterministic ability regression, and the production build. Latest Stage 32 verified run: **219/219 Node tests**, **64/64 ability regression cases**, and production build passed.
+- `npm run test:browser` runs **73 real-browser assertions** in headless Chrome, covering the solo campaign workflow and the integrated UI paths through Stage 32. The latest run used Chrome 158.0.8127.107 and reported zero uncaught browser runtime errors.
 
-See the [Stage 23 browser/save validation report](docs/reports/STAGE23_BROWSER_AND_SAVE_VALIDATION.md), the [Stage 24 canonical archetype report](docs/reports/STAGE24_CANONICAL_ARCHETYPE_RECONCILIATION.md), and the [latest successful GitHub Actions run](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/46819792400).
+See the [Stage 23 browser/save validation report](docs/reports/STAGE23_BROWSER_AND_SAVE_VALIDATION.md), the [Stage 24 canonical archetype report](docs/reports/STAGE24_CANONICAL_ARCHETYPE_RECONCILIATION.md), the [Stage 32 social/faction implementation report](docs/reports/STAGE32_NPC_RELATIONSHIPS_FACTIONS_LEVERAGE_WORLD_CLOCKS.md), and the [Stage 32 implementation verification run](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47024830820).
