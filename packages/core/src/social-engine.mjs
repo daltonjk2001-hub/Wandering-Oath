@@ -124,6 +124,8 @@ function createNpcRelationship(state, payload) {
     trust,
     motives: clone(payload.motives ?? []),
     limits: clone(payload.limits ?? []),
+    knownMotives: [],
+    knownLimits: [],
     obligations: (payload.obligations ?? []).map((item, index) => ({
       id: item.id ?? `${payload.relationshipId ?? npc.id}:obligation:${index + 1}`,
       description: item.description.trim(),
@@ -186,8 +188,20 @@ function recordNpcRelationshipEvent(state, payload) {
     obligation.status = "resolved";
     obligation.resolvedAt = new Date().toISOString();
   }
-  if (payload.addMotive) row.motives.push(payload.addMotive.trim());
-  if (payload.addLimit) row.limits.push(payload.addLimit.trim());
+  if (payload.addMotive) {
+    row.motives.push(payload.addMotive.trim());
+    if (payload.motivePlayerKnown === true) {
+      row.knownMotives ??= [];
+      row.knownMotives.push({ fact: payload.addMotive.trim(), playerKnown: true, visibility: "revealed" });
+    }
+  }
+  if (payload.addLimit) {
+    row.limits.push(payload.addLimit.trim());
+    if (payload.limitPlayerKnown === true) {
+      row.knownLimits ??= [];
+      row.knownLimits.push({ fact: payload.addLimit.trim(), playerKnown: true, visibility: "revealed" });
+    }
+  }
   if (payload.knowledge) row.knowledge.push({
     fact: payload.knowledge.fact.trim(), source: payload.knowledge.source.trim(),
     visibility: payload.knowledge.visibility ?? "private", learnedAt: new Date().toISOString(),
