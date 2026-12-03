@@ -157,18 +157,29 @@ function legacyAbility(campaign, abilityId, request) {
       if (request.action === "designateSoloContingency") return designateSoloContingency(state, request);
       if (request.action === "executeSoloContingency") return executeSoloContingency(state, request);
       return no("ability-action-invalid", "Expedition Logistics action must be groupReallocation, designateSoloContingency, or executeSoloContingency.");
-    case "ritualAuthority":
+    case "ritualAuthority": {
+      const ritualId = request.ritualId ?? request.ritual?.id;
+      const ritual = request.ritual ?? (campaign.magicState?.ritualCatalogue ?? []).find(row => row.id === ritualId);
+      const participants = [
+        { id:campaign.activeCharacter.id, willing:true, capable:campaign.activeCharacter.incapacitated !== true,
+          qualifications:[...(campaign.activeCharacter.ritualQualifications ?? [])] },
+        ...(campaign.npcRoster ?? []).filter(npc => npc.present !== false).map(npc => ({
+          id:npc.id, willing:npc.willing === true, capable:npc.capable === true,
+          qualifications:Array.isArray(npc.qualifications) ? [...npc.qualifications] : [],
+        })),
+      ];
       switch (request.action) {
-        case "beginGroupRitual": return beginGroupRitual(state, request.ritual, request.participants, request.assignments);
-        case "resolveGroupContribution": return resolveGroupRitualContribution(state, request.ritual, request.contribution);
-        case "beginSoloRitual": return beginSoloRitual(state, request.ritual);
+        case "beginGroupRitual": return beginGroupRitual(state, ritual, participants, request.assignments);
+        case "resolveGroupContribution": return resolveGroupRitualContribution(state, ritual, request.contribution);
+        case "beginSoloRitual": return beginSoloRitual(state, ritual);
         case "completeStage": return recordCompletedRitualStage(state, request.ritualId, request.stageId);
         case "beginNextStage": return beginNextRitualStage(state, request.ritualId);
-        case "protectCheckpoint": return protectRitualCheckpoint(state, request.ritual, request.checkpoint);
-        case "applyInterruption": return applyRitualInterruption(state, request.ritual, request.interruption);
+        case "protectCheckpoint": return protectRitualCheckpoint(state, ritual, request.checkpoint);
+        case "applyInterruption": return applyRitualInterruption(state, ritual, request.interruption);
         case "endRitual": return endRitualInstance(state, request.ritualId);
         default: return no("ability-action-invalid", "Ritual Authority action is not a supported ritual lifecycle operation.");
       }
+    }
     default:
       return null;
   }
