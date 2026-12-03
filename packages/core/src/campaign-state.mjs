@@ -1,6 +1,6 @@
 import { createEncounterState, createTravelState, createRitualState } from "../../abilities/src/ability-engine.mjs";
 import { normalizeSeed } from "./dice.mjs";
-import { CORE_SPELL_LIBRARY, DEFAULT_MAGIC_SETTING_PROFILE, strainCapacityForResolve } from "./magic.mjs";
+import { CORE_SPELL_LIBRARY, DEFAULT_MAGIC_SETTING_PROFILE, MAGIC_NONE_SETTING_PROFILE, strainCapacityForResolve } from "./magic.mjs";
 import { generateProceduralWorld } from "./procedural-world.mjs";
 import { createCampaignSpecification, validateCampaignSpecification } from "./campaign-specification.mjs";
 
@@ -512,7 +512,7 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
   };
   return {
     schemaVersion: 1, campaignId,
-    magicState: { spellLibrary: structuredClone(CORE_SPELL_LIBRARY), settingProfile: structuredClone(DEFAULT_MAGIC_SETTING_PROFILE), riskLedger: [], pendingCast: null, castSequence: 0 },
+    magicState: { spellLibrary: structuredClone(CORE_SPELL_LIBRARY), settingProfile: structuredClone(specification.settings.magicLevel === "none" ? MAGIC_NONE_SETTING_PROFILE : DEFAULT_MAGIC_SETTING_PROFILE), riskLedger: [], pendingCast: null, castSequence: 0 },
     meta: { name: campaignName?.trim() || `${characterName.trim()}'s Chronicle`, setting: specification.rawConcept, settingPrompt: specification.rawConcept, worldName: world.identity.name, createdAt: now, updatedAt: now, status: "active", rulesVersion: "mixed-dice-v1" },
     campaignSpecification: structuredClone(specification),
     generationManifest: structuredClone(world.generationManifest),
