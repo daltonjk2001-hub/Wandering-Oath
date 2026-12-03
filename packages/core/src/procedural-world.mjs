@@ -142,6 +142,7 @@ function makeFaction(random, seed, index, role, used) {
     reach: "regional", leadership: [], members: [], memberNpcIds: [], assets: [{ type: "knowledge", description: "Local information and access" }],
     constraints: [constraint], vulnerabilities: ["Its public interests and private goals are not perfectly aligned."],
     relatedFactionIds: [], standing: 0, clockIds: [], relations: [],
+    status: "hidden",
     stance: role === "opposition" ? "hostile" : role === "independent" ? "uncertain" : "potential ally"
   };
 }
@@ -407,6 +408,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     if (hidden.length) {
       const quest = structuredClone(hidden[(sequence - 1) % hidden.length]);
       quest.status = "discovered";
+      quest.visibility = "discovered";
       quest.discoveredAtLocationId = locationId;
       quest.summary = quest.giverName + " has a specific request connected to events near " + (anchor?.name || "the current area") + ".";
       const dossier = (world.npcs ?? []).find(row => row.id === quest.giverNpcId);
@@ -414,6 +416,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       if (dossier && dossier.discovered !== true) {
         giverNpc = structuredClone(dossier);
         giverNpc.discovered = true;
+        giverNpc.status = "discovered";
         giverNpc.present = true;
         giverNpc.locationId = locationId;
       }
@@ -427,6 +430,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       generatedGiver = makeNpc(random, world.seed, 40000 + sequence, locationId, used);
       generatedGiver.id = id + "-giver";
       generatedGiver.discovered = true;
+      generatedGiver.status = "discovered";
       questNpcs = [generatedGiver];
     }
     const questLocations = anchor ? [anchor] : world.locations;
@@ -475,6 +479,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       npc.id = id;
     }
     npc.discovered = true;
+    npc.status = "discovered";
     npc.present = true;
     npc.locationId = locationId;
     return { id, type, title: npc.name, summary: npc.role + " with a motive that may not be obvious.", locationId, status: "discovered", npc };
@@ -489,6 +494,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       faction = makeFaction(random, world.seed, 30000 + sequence, choose(random, ["independent", "potential ally", "opposition"]), used);
     }
     faction.discovered = true;
+    faction.status = "discovered";
     faction.provenance ??= sourceMetadata(world.seed, "faction", 30000 + sequence);
     return { id: faction.id, type, title: faction.name, summary: faction.publicFace + ". Its aims include: " + faction.goal + ".", locationId, status: "discovered", faction };
   }
