@@ -161,7 +161,7 @@ function makeQuest(random, seed, index, npcs, locations, status) {
     status
   };
 }
-function openingFor(random, archetype, location, story) {
+function openingFor(random, archetype, location, style, mainStory) {
   const hooks = {
     scout: "Fresh tracks cross a route that should be impassable.",
     vanguard: "A group is preparing to seize a position before anyone understands what it protects.",
@@ -169,14 +169,14 @@ function openingFor(random, archetype, location, story) {
     envoy: "Two groups are about to make a public decision based on incompatible accounts.",
     fieldMedic: "A sudden cluster of injuries points toward a cause no one has identified."
   };
-  const sign = choose(random, story.signs);
+  const sign = choose(random, style.signs);
   return {
     title: sign.charAt(0).toUpperCase() + sign.slice(1) + " at " + location.name,
     location: location.name, locationId: location.id,
     description: location.summary + " The first sign of the wider crisis is already visible here.",
     objective: hooks[archetype] || "A small detail does not fit the accepted account. Find out why before it disappears.",
     pressure: choose(random, OPENING_PRESSURES),
-    openingHook: "The first lead points toward " + story.acts[0].title + ", but it does not explain who benefits."
+    openingHook: "The first lead points toward " + mainStory.acts[0].title + ", but it does not explain who benefits."
   };
 }
 
@@ -275,7 +275,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
       archetype
     }
   };
-  world.openingScene = openingFor(random, archetype, locations[0], style);
+  world.openingScene = openingFor(random, archetype, locations[0], style, mainStory);
   // Keep the world premise anchored to one recurring sign and crisis.
   world.mainStory.centralPower = power;
   return world;
