@@ -485,3 +485,46 @@ test("Expedition Logistics solo contingency can only redirect at the recorded Tr
   assert.equal(redirected.code,"solo-contingency-reallocated");
   assert.equal(state.travel.activeLeg.supplyUnits[0].currentUse,"water");
 });
+
+
+test("Battlefield Maestro requires a plan saved before the obstacle appears in a later player action", () => {
+  const state = campaign();
+  const planRequest = {
+    action:"preparePlan",mode:"solo",objectiveId:"cross-the-north-quay",
+    establishedSequence:["Reach the quay steps","Cross the narrow service bridge","Leave by the north gate"],
+    anticipatedObstacleIds:["collapsed-gate"],
+    contingencies:{
+      "collapsed-gate":{description:"Use the western service stair and preserve the northbound objective."},
+    },
+  };
+  const prepared = reduceCampaignCommand(state,{
+    type:"activateCharacterAbility",payload:{abilityId:"battlefieldMaestro",request:planRequest},
+  });
+  assert.equal(prepared.allowed,true);
+  const planId = prepared.abilityResult.plan.id;
+  const premature = reduceCampaignCommand(state,{
+    type:"activateCharacterAbility",
+    payload:{abilityId:"battlefieldMaestro",request:{
+      action:"declareContingency",planId,obstacleId:"collapsed-gate",
+      obstacleEvidence:"The collapsed gate blocks the quay.",
+    }},
+  });
+  assert.equal(premature.allowed,false);
+  assert.equal(premature.code,"obstacle-not-recorded-after-plan");
+  state.journal.push({
+    id:"player-obstacle-1",kind:"player",sceneId:state.scene.id,
+    text:"The collapsed gate blocks the quay, and the northbound route is cut off.",
+    at:new Date().toISOString(),
+  });
+  const declared = reduceCampaignCommand(state,{
+    type:"activateCharacterAbility",
+    payload:{abilityId:"battlefieldMaestro",request:{
+      action:"declareContingency",planId,obstacleId:"collapsed-gate",
+      obstacleEvidence:"The collapsed gate blocks the quay",
+    }},
+  });
+  assert.equal(declared.allowed,true);
+  assert.equal(declared.code,"battlefield-contingency-declared");
+  assert.equal(state.abilityState.tacticalPlans[0].status,"contingency-declared");
+  assert.equal(declared.abilityResult.obstacleResolvedAutomatically,false);
+});
