@@ -571,12 +571,18 @@ function activateDiagnosticMind(campaign, request) {
   if (!scene) return no("active-scene-required", "Examine the target in an active scene before using Diagnostic Mind.");
   const used = claimUse(campaign, "diagnosticMind", "scene target", scene + ":" + request.targetType + ":" + request.targetId);
   if (used) return used;
+  const evidence = request.evidence.map(clean);
+  const symptom = evidence.find(row => /\b(catch(?:es|ing)?|drop(?:s|ping)?|leak(?:s|ing)?|crack(?:s|ed)?|rattl(?:e|es|ing)|fail(?:s|ed|ing)?|stop(?:s|ped|ping)?|jam(?:s|med|ming)?|overheat(?:s|ed|ing)?|spark(?:s|ed|ing)?)\b/i.test(row)) ?? evidence[0];
+  const nextStep = "Start by reproducing and isolating the condition recorded as: " + symptom +
+    " Observe the same component or circumstance under the same conditions before replacing, repairing, or assuming a cause.";
   const record = appendRecord(campaign, "diagnosticRequests", "diagnostic-request", {
     abilityId:"diagnosticMind", targetType:request.targetType, targetId:request.targetId,
-    targetName:target.name ?? target.title ?? target.id, evidence:request.evidence.map(clean),
-    question:clean(request.question), answerStatus:"awaiting-evidence-bounded-adjudication",
+    targetName:target.name ?? target.title ?? target.id, evidence,
+    question:clean(request.question), nextStep,
+    answerStatus:"answered-from-recorded-evidence",
+    hiddenFactsRevealed:false, causeDeclared:false, repairGuaranteed:false,
   });
-  return ok("diagnostic-question-recorded", "A focused diagnostic question is recorded with the examined evidence. It cannot reveal an unobserved fact or guarantee a repair.", { diagnostic:record, answerMustUseEvidenceOnly:true });
+  return ok("diagnostic-question-answered", nextStep, { diagnostic:record, answerMustUseEvidenceOnly:true, hiddenFactsRevealed:false, repairGuaranteed:false });
 }
 
 function activateFieldEngineer(campaign, request) {
