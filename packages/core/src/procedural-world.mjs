@@ -192,7 +192,7 @@ function makeQuest(random, seed, index, npcs, locations, status) {
     status
   };
 }
-function makeRumorLead(random, seed, index, npcs, factions, locations) {
+function makeRumorLead(random, seed, index, npcs, factions, locations, usedTitles = new Set()) {
   const sourceNpc = choose(random, npcs);
   const location = choose(random, locations);
   const rumorTemplates = [
@@ -202,7 +202,7 @@ function makeRumorLead(random, seed, index, npcs, factions, locations) {
     ["The warning nobody signed", "A warning has been copied and circulated, but every version has a different author."],
     ["A second account", "A witness is said to hold an account that contradicts the accepted public story."]
   ];
-  const template = choose(random, rumorTemplates);
+  const template = uniqueName(random, usedTitles, () => choose(random, rumorTemplates));
   return {
     id: stableId("rumor", seed, index),
     title: template[0],
@@ -311,7 +311,8 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     completedObjectiveIds: []
   };
   const sideQuests = Array.from({ length: 3 }, (_, index) => makeQuest(random, worldSeed, index + 1, npcs, locations, "undiscovered"));
-  const rumorLeads = Array.from({ length: 3 }, (_, index) => makeRumorLead(random, worldSeed, index + 1, npcs, factions, locations));
+  const usedRumorTitles = new Set();
+  const rumorLeads = Array.from({ length: 3 }, (_, index) => makeRumorLead(random, worldSeed, index + 1, npcs, factions, locations, usedRumorTitles));
   const world = {
     schemaVersion: WORLD_SCHEMA_VERSION,
     generatorVersion: PROCEDURAL_WORLD_VERSION,
