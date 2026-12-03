@@ -818,6 +818,9 @@ function recoverStrain(state,payload) {
 }
 
 export function reduceMagicCommand(state,type,payload={}) {
+  if(state.campaignSpecification?.settings?.magicLevel==="none" && type!=="recoverStrain") {
+    return no("magic-prohibited-by-setting","This campaign's Magic: None setting prohibits magical traditions, spells, rituals, magical effects, and profile overrides.");
+  }
   switch(type) {
     case "defineSpell":return defineSpell(state,payload);
     case "setMagicSettingProfile":return setMagicSettingProfile(state,payload);
