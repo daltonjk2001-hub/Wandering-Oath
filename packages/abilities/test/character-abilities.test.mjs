@@ -415,3 +415,32 @@ test("Coordinated Assault respects the live NPC turn order and already-spent Mai
   assert.equal(result.code,"ally-cannot-act-in-window");
   assert.equal(state.abilityState.useLedger.encounter?.["enc-live"]?.coordinatedAssault,undefined);
 });
+
+
+test("Expedition Logistics delegates to and updates the recorded campaign travel supply ledger", () => {
+  const state = campaign();
+  const donor = npc("donor","Supply Donor");
+  const recipient = npc("recipient","Supply Recipient");
+  state.npcRoster.push(donor,recipient);
+  const prepared = reduceCampaignCommand(state,{
+    type:"prepareTravelLeg",
+    payload:{
+      travelLegId:"stage35-travel-1",
+      supplyUnits:[{
+        id:"supply-unit-1",ownerId:"donor",currentUse:"cook",
+        compatibleUses:["cook","water"],accessible:true,status:"available",
+      }],
+    },
+  });
+  assert.equal(prepared.allowed,true);
+  const started = reduceCampaignCommand(state,{type:"startTravelLeg",payload:{}});
+  assert.equal(started.allowed,true);
+  const result = activate(state,"expeditionLogistics",{
+    action:"groupReallocation",donorId:"donor",recipientId:"recipient",
+    unitId:"supply-unit-1",newUse:"water",needForeseeable:true,
+  });
+  assert.equal(result.allowed,true);
+  assert.equal(result.code,"group-supply-transferred");
+  assert.equal(state.travel.activeLeg.supplyUnits[0].ownerId,"recipient");
+  assert.equal(state.abilityState.supplyUnits[0].currentUse,"water");
+});
