@@ -68,7 +68,12 @@ export function resolvePoolCheck({ attributeRank, skillRank, difficulty = "moder
   const target = targetSuccesses ?? DIFFICULTY_TARGETS[difficulty];
   if (!Number.isInteger(target) || target < 0) throw new RangeError("A non-negative target success count is required.");
   const dice = buildPool(attributeRank, skillRank, { specializationUpgradeIndex, skillDiceOverride });
-  const maximumPossibleSuccesses = dice.length * 2;
+  // A die can score one normal success for each success face and one additional
+  // success for its Surge face. Do not assume every die has a Surge face (d4 does not).
+  const maximumPossibleSuccesses = dice.reduce((total, sides) => {
+    const rules = DICE_FACE_RULES[sides];
+    return total + rules.success.length + rules.surge.length * 2;
+  }, 0);
   if (target > maximumPossibleSuccesses) {
     return {
       possible: false, outcome: "impossible", reason: "target-exceeds-maximum-pool-result", targetSuccesses: target,
