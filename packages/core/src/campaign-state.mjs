@@ -504,7 +504,7 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
   return {
     schemaVersion: 1, campaignId,
     magicState: { spellLibrary: structuredClone(CORE_SPELL_LIBRARY), settingProfile: structuredClone(DEFAULT_MAGIC_SETTING_PROFILE), riskLedger: [], pendingCast: null, castSequence: 0 },
-    meta: { name: campaignName?.trim() || `${characterName.trim()}'s Chronicle`, setting: world.identity.name, settingPrompt: world.identity.settingPrompt, createdAt: now, updatedAt: now, status: "active", rulesVersion: "mixed-dice-v1" },
+    meta: { name: campaignName?.trim() || `${characterName.trim()}'s Chronicle`, setting: setting.trim(), settingPrompt: world.identity.settingPrompt, worldName: world.identity.name, createdAt: now, updatedAt: now, status: "active", rulesVersion: "mixed-dice-v1" },
     activeCharacter,
     party: [], // Solo mode starts with exactly one PC; NPCs live in the world roster, never the PC party.
     npcRoster: [],
