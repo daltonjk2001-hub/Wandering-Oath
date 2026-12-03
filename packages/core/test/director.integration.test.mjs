@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createCampaignState } from "../src/campaign-state.mjs";
 import { RpgCommandService } from "../src/command-service.mjs";
 import { JsonFileCampaignStore } from "../../persistence/test-support/json-file-campaign-store.mjs";
+import { createLocalDirectorContext, generateLocalDirectorResponse } from "../../ai-director/src/local-director.mjs";
 
 let directory;
 let serial = 0;
@@ -64,6 +65,63 @@ test("AI narration is committed through a scene-bound command without changing m
   assert.equal(entry.details.suggestedCheck.skill, "Navigation");
   assert.equal(entry.details.choices.length, 1);
   assert.equal(after.state.domainEvents.at(-1).type, "DirectorNarrationRecorded");
+});
+
+test("native Director handles an actual campaign action, preserves stakes, and hands off a player-confirmed check", async () => {
+  const { campaignId, service } = await makeCampaign();
+  const action = "I sneak past the harbor guard using the crowd and shadows.";
+  const stakes = "The guard may notice me and raise the alarm.";
+  const recorded = await service.dispatch(campaignId, "submitPlayerAction", { action, stakes });
+  assert.equal(recorded.allowed, true);
+
+  let loaded = await service.load(campaignId);
+  const playerEntry = loaded.state.journal.filter(entry => entry.kind === "player").at(-1);
+  const mechanicalState = {
+    rng: structuredClone(loaded.state.rng),
+    worldTime: structuredClone(loaded.state.worldTime),
+    character: structuredClone(loaded.state.activeCharacter),
+    resources: structuredClone(loaded.state.resourceState),
+  };
+  const context = createLocalDirectorContext(loaded.state);
+  const output = generateLocalDirectorResponse({ context, playerIntent: action, declaredStakes: playerEntry.details.stakes });
+  assert.equal(output.suggestedCheck.skill, "Stealth");
+  assert.equal(output.suggestedCheck.attribute, "Agility");
+  assert.equal(output.suggestedCheck.stakes, stakes);
+  assert.equal(output.choices.length, 3);
+
+  const saved = await service.dispatch(campaignId, "recordDirectorNarration", {
+    sceneId: loaded.state.scene.id,
+    actionId: playerEntry.id,
+    basedOnEventSequence: loaded.state.eventSequence,
+    narration: output.narration,
+    sceneFocus: output.sceneFocus,
+    choices: output.choices,
+    suggestedCheck: output.suggestedCheck,
+  }, loaded.revision);
+  assert.equal(saved.allowed, true);
+
+  loaded = await service.load(campaignId);
+  assert.deepEqual(loaded.state.rng, mechanicalState.rng);
+  assert.deepEqual(loaded.state.worldTime, mechanicalState.worldTime);
+  assert.deepEqual(loaded.state.activeCharacter, mechanicalState.character);
+  assert.deepEqual(loaded.state.resourceState, mechanicalState.resources);
+  const accepted = await service.dispatch(campaignId, "submitPlayerAction", {
+    declaredActionId: playerEntry.id,
+    stakes: output.suggestedCheck.stakes,
+    check: {
+      attribute: output.suggestedCheck.attribute,
+      skill: output.suggestedCheck.skill,
+      difficulty: output.suggestedCheck.difficulty,
+      partialAllowed: output.suggestedCheck.partialAllowed,
+    },
+  }, loaded.revision);
+  assert.equal(accepted.allowed, true);
+  loaded = await service.load(campaignId);
+  const actions = loaded.state.journal.filter(entry => entry.kind === "player" && entry.text === action);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].details.checkResolved, true);
+  const rolls = loaded.state.journal.filter(entry => entry.kind === "roll" && entry.details?.actionId === playerEntry.id);
+  assert.equal(rolls.length, 1);
 });
 
 test("player-confirmed suggested check resolves the same declared action once", async () => {
