@@ -151,9 +151,12 @@ test("Faction Standing is event-grounded, distinct from a leader's personal atti
   const sourceEventId = await recordEvent(service, campaignId, "The PC exposed a corrupt customs levy.");
   const improved = await dispatch(service, campaignId, "setFactionStanding", { factionId: "guild", value: 1, reason: "The evidence protected the guild's trade rights.", sourceEventId });
   assert.equal(improved.allowed, true);
-  const multiStep = await dispatch(service, campaignId, "setFactionStanding", { factionId: "guild", value: 3, reason: "The PC ended the blockade.", sourceEventId });
+  const reusedEvidence = await dispatch(service, campaignId, "setFactionStanding", { factionId: "guild", value: 2, reason: "Reuse the same evidence.", sourceEventId, extraordinaryEvent: true });
+  assert.equal(reusedEvidence.code, "faction-standing-event-already-used");
+  const extraordinaryEventId = await recordEvent(service, campaignId, "The PC ended the blockade and saved the winter fleet.");
+  const multiStep = await dispatch(service, campaignId, "setFactionStanding", { factionId: "guild", value: 3, reason: "The PC ended the blockade.", sourceEventId: extraordinaryEventId });
   assert.equal(multiStep.code, "faction-standing-extraordinary-required");
-  const extraordinary = await dispatch(service, campaignId, "setFactionStanding", { factionId: "guild", value: 3, reason: "The PC ended the blockade and saved the winter fleet.", sourceEventId, extraordinaryEvent: true });
+  const extraordinary = await dispatch(service, campaignId, "setFactionStanding", { factionId: "guild", value: 3, reason: "The PC ended the blockade and saved the winter fleet.", sourceEventId: extraordinaryEventId, extraordinaryEvent: true });
   assert.equal(extraordinary.allowed, true);
   const saved = await service.load(campaignId);
   assert.equal(saved.state.factions[0].standing, 3);
