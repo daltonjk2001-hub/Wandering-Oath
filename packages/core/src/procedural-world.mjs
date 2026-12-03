@@ -94,8 +94,8 @@ function cleanPrompt(value) {
 function inferStyle(prompt) {
   if (/\b(space|sci[\s-]?fi|science fiction|starship|orbital|cyberpunk|future|interstellar)\b/i.test(prompt)) return "scienceFiction";
   if (/\b(post[\s-]?apocalyptic|wasteland|after the fall|ruined world|survival wasteland)\b/i.test(prompt)) return "postApocalyptic";
-  if (/\b(modern|contemporary|urban fantasy|present day|near future city)\b/i.test(prompt)) return "modern";
   if (/\b(mystery|detective|noir|whodunit|investigation)\b/i.test(prompt)) return "mystery";
+  if (/\b(modern|contemporary|urban fantasy|present day|near future city)\b/i.test(prompt)) return "modern";
   return "fantasy";
 }
 function uniqueName(random, used, create) {
@@ -215,7 +215,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     makeFaction(random, worldSeed, 0, "opposition", factionNames),
     makeFaction(random, worldSeed, 1, "independent", factionNames),
     makeFaction(random, worldSeed, 2, "potential ally", factionNames)
-  ];
+  ].map(faction => ({ ...faction, discovered: false }));
   const usedPeople = new Set();
   const npcs = Array.from({ length: 5 }, (_, index) => makeNpc(random, worldSeed, index, locations[index % locations.length].id, usedPeople));
   const sign = choose(random, style.signs);
@@ -286,7 +286,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
   if (!world || world.generatorVersion !== PROCEDURAL_WORLD_VERSION || !Number.isInteger(world.seed)) {
     throw new TypeError("A world created by the supported procedural generator is required.");
   }
-  if (!["location", "sideQuest", "npc", "treasure", "encounter"].includes(type)) {
+  if (!["location", "sideQuest", "npc", "faction", "treasure", "encounter"].includes(type)) {
     throw new RangeError("Unsupported discovery type.");
   }
   if (!Number.isInteger(sequence) || sequence < 1 || sequence > 10000) throw new RangeError("Discovery sequence is invalid.");
@@ -359,6 +359,18 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     npc.locationId = locationId;
     return { id, type, title: npc.name, summary: npc.role + " with a motive that may not be obvious.", locationId, status: "discovered", npc };
   }
+  if (type === "faction") {
+    const hidden = (world.factions ?? []).filter(row => row.discovered !== true);
+    let faction;
+    if (hidden.length) {
+      faction = structuredClone(hidden[(sequence - 1) % hidden.length]);
+    } else {
+      const used = new Set((world.factions ?? []).map(row => row.name));
+      faction = makeFaction(random, world.seed, 30000 + sequence, choose(random, ["independent", "potential ally", "opposition"]), used);
+    }
+    faction.discovered = true;
+    return { id: faction.id, type, title: faction.name, summary: faction.publicFace + ". Its aims include: " + faction.goal + ".", locationId, status: "discovered", faction };
+  }
   if (type === "treasure") {
     const material = choose(random, style.materials);
     const category = choose(random, ["material", "tool", "consumable", "treasure"]);
@@ -373,7 +385,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       materialType: category === "material" ? material : undefined,
       materialGrade: category === "material" ? choose(random, ["Common", "Fine", "Rare"]) : undefined,
       toolKind: category === "tool" ? choose(random, ["field tool", "repair tool", "survey tool"]) : undefined,
-      tags: ["world-discovery", style.id],
+      tags: ["world-discovery", world.identity.style],
       condition: "intact"
     };
     const cache = { id, name: item.name, summary: "A cache lies near " + (anchor?.name || "the current area") + ".", locationId, status: "available", item };
