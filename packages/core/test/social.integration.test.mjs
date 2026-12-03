@@ -439,3 +439,26 @@ test("Stage 32 social ledgers survive a fresh service instance and preserve camp
   assert.ok(reloaded.state.domainEvents.some(event => event.type === "GoalClockCreated"));
   assert.equal(reloaded.state.eventSequence, reloaded.state.domainEvents.at(-1).sequence);
 });
+
+
+test("NPC relationship changes require a fresh eligible source event and cannot reuse it",async()=>{
+  const {campaignId,service}=await campaign();
+  const npc=await addNpc(service,campaignId);
+  const relation=await dispatch(service,campaignId,"createNpcRelationship",{npcId:npc.id});
+  const missing=await dispatch(service,campaignId,"recordNpcRelationshipEvent",{
+    relationshipId:relation.relationship.id,event:"A private promise",reason:"It changes trust.",attitudeDelta:1
+  });
+  assert.equal(missing.allowed,false);
+  assert.equal(missing.code,"relationship-source-event-invalid");
+  const sourceEventId=await recordEligibleEvent(service,campaignId);
+  const first=await dispatch(service,campaignId,"recordNpcRelationshipEvent",{
+    relationshipId:relation.relationship.id,event:"A private promise",reason:"It changes trust.",sourceEventId,attitudeDelta:1
+  });
+  assert.equal(first.allowed,true,first.message);
+  const reused=await dispatch(service,campaignId,"recordNpcRelationshipEvent",{
+    relationshipId:relation.relationship.id,event:"Repeat the same evidence",reason:"Try to double-count it.",sourceEventId,attitudeDelta:1
+  });
+  assert.equal(reused.allowed,false);
+  assert.equal(reused.code,"relationship-source-event-invalid");
+  assert.equal((await service.load(campaignId)).state.relationships[0].attitude,1);
+});
