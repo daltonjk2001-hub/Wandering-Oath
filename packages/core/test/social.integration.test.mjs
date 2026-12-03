@@ -139,6 +139,35 @@ test("factions persist identity, leadership, reach, assets, constraints, vulnera
   assert.equal((await buildService().load(campaignId)).state.factions[0].reach, "regional");
 });
 
+test("faction profiles evolve through event-grounded updates, including membership, assets and rivalries", async () => {
+  const { campaignId, service } = await campaign();
+  const npc = await addNpc(service, campaignId);
+  const faction = await dispatch(service, campaignId, "recordFaction", {
+    factionId: "profile-guild", name: "Quay Guild", identity: "A dockside mutual-aid society",
+    goals: "Keep the harbor open", methods: "Collective bargaining", reach: "local",
+  });
+  const sourceEventId = await recordEvent(service, campaignId, "Mara was elected as a guild warden.");
+  const updated = await dispatch(service, campaignId, "updateFactionProfile", {
+    factionId: faction.faction.id, sourceEventId,
+    reason: "The election changed the guild leadership and membership.",
+    leadership: ["Mara Venn — elected warden"],
+    memberNpcIds: [npc.id],
+    rivalries: ["Customs Office"],
+    assets: [{ type: "people", description: "Two hundred harbor workers" }],
+    vulnerabilities: ["The mutual-aid fund is undercapitalized"],
+  });
+  assert.equal(updated.allowed, true, JSON.stringify(updated));
+  assert.deepEqual(updated.faction.memberNpcIds, [npc.id]);
+  assert.equal(updated.faction.leadership[0], "Mara Venn — elected warden");
+  assert.equal(updated.faction.history.length, 1);
+  const reloaded = await buildService().load(campaignId);
+  assert.equal(reloaded.state.factions[0].assets[0].description, "Two hundred harbor workers");
+  const reuse = await dispatch(service, campaignId, "updateFactionProfile", {
+    factionId: faction.faction.id, sourceEventId, reason: "Try to count the same event again.", goals: "Control the entire port",
+  });
+  assert.equal(reuse.allowed, false);
+});
+
 test("Faction Standing is event-grounded, distinct from a leader's personal attitude, and extraordinary changes need explicit grounds", async () => {
   const { campaignId, service } = await campaign();
   const npc = await addNpc(service, campaignId);
