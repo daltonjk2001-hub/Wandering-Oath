@@ -49,7 +49,11 @@ export function createDirectorContext(state) {
             scale: pickText(settings.scale, 30),
             technologyLevel: pickText(settings.technologyLevel, 30),
             magicLevel: pickText(settings.magicLevel, 30),
-            themes: shortList(settings.themes, item => pickText(item, 100), 8),
+            themes: shortList((settings.themes ?? []).filter(theme =>
+              !(source.generationProfile?.contentPolicy?.forbiddenTerms ?? []).some(term =>
+                String(theme).toLowerCase().includes(String(term).toLowerCase())
+              )
+            ), item => pickText(item, 100), 8),
             contentBoundaries: shortList(settings.contentBoundaries, item => pickText(item, 100), 8),
           };
         })(),

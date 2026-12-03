@@ -132,16 +132,27 @@ const MAGIC_PROFILES = Object.freeze({
 });
 function contentPolicyFor(settings = {}) {
   const boundaries = Array.isArray(settings.contentBoundaries) ? settings.contentBoundaries : [];
-  const joined = boundaries.join(" ");
-  const nonviolent = /no\\s+violence|non[ -]?violent|no\\s+combat|avoid\\s+combat/i.test(joined);
-  const noHorror = /no\\s+horror|avoid\\s+horror|without\\s+horror/i.test(joined);
-  const noGore = /no\\s+gore|avoid\\s+gore|without\\s+gore/i.test(joined);
+  const normalized = boundaries.map(value => String(value).trim().toLowerCase());
+  const nonviolent = normalized.some(value => ["no violence", "nonviolent", "non-violent", "no combat", "avoid combat"].includes(value));
+  const noHorror = normalized.some(value => ["no horror", "avoid horror", "without horror"].includes(value));
+  const noGore = normalized.some(value => ["no gore", "avoid gore", "without gore"].includes(value));
   const forbiddenTerms = new Set();
+  const prefixes = ["do not include ", "do not depict ", "exclude ", "without ", "avoid ", "no "];
   for (const boundary of boundaries) {
-    const match = String(boundary).match(/^\\s*(?:no|avoid|exclude|without|do not include|do not depict)\\s+(.+?)\\s*$/i);
-    if (!match) continue;
-    const term = match[1].replace(/\\b(?:in|during|within|throughout|across|from|for)\\b.*$/i, "").trim().replace(/[.!?]+$/, "");
-    if (term && term.length <= 48 && !/^(?:violence|combat|horror|gore)$/i.test(term)) forbiddenTerms.add(term.toLowerCase());
+    const raw = String(boundary).trim();
+    const lower = raw.toLowerCase();
+    const prefix = prefixes.find(value => lower.startsWith(value));
+    if (!prefix) continue;
+    let term = raw.slice(prefix.length).trim();
+    const delimiters = [" in ", " during ", " within ", " throughout ", " across ", " from ", " for "];
+    for (const delimiter of delimiters) {
+      const index = term.toLowerCase().indexOf(delimiter);
+      if (index >= 0) term = term.slice(0, index).trim();
+    }
+    term = term.replace(/[.!?]+$/, "").trim();
+    if (term.length > 0 && term.length <= 48 && !["violence", "combat", "horror", "gore"].includes(term.toLowerCase())) {
+      forbiddenTerms.add(term.toLowerCase());
+    }
   }
   if (nonviolent) ["violence", "violent", "combat", "armed", "weapon", "weapons", "attack", "attacks", "kill", "killing", "blood", "force", "battle", "war", "raid", "murder", "assault", "fight"].forEach(term => forbiddenTerms.add(term));
   if (noHorror) ["horror", "horrific", "haunted", "ghost", "terror", "dread", "nightmare"].forEach(term => forbiddenTerms.add(term));
@@ -172,13 +183,39 @@ function generationProfileForSpecification(specification) {
 function sanitizeGeneratedWorld(world, profile) {
   const terms = profile?.contentPolicy?.forbiddenTerms ?? [];
   const skippedKeys = new Set(["campaignSpecification", "generationProfile", "generationNotes", "provenance", "id", "sourceId", "generatorVersion", "contentBoundaries", "forbiddenTerms", "rawConcept", "rawConceptHash"]);
+  const isWordCharacter = character => Boolean(character) && /[a-z0-9]/i.test(character);
+  const replaceTerm = (input, term) => {
+    let result = input;
+    let startAt = 0;
+    const loweredTerm = term.toLowerCase();
+    while (startAt < result.length) {
+      const index = result.toLowerCase().indexOf(loweredTerm, startAt);
+      if (index < 0) break;
+      const before = result[index - 1] ?? "";
+      const after = result[index + term.length] ?? "";
+      if (!isWordCharacter(before) && !isWordCharacter(after)) {
+        result = result.slice(0, index) + "restricted subject" + result.slice(index + term.length);
+        startAt = index + "restricted subject".length;
+      } else {
+        startAt = index + term.length;
+      }
+    }
+    return result;
+  };
   const scrub = (value, key = "") => {
     if (typeof value === "string") {
-      let result = value;
-      for (const term of terms) {
-        const escaped = term.replace(/[.*+?^$()|[\\]{}]/g, "\\const GENRE_STYLE = Object.freeze({
-  fantasy: "fantasy", scienceFiction: "scienceFiction", postApocalyptic: "postApocalyptic", modern: "modern", mystery: "mystery"
-});
+      return terms.reduce((result, term) => replaceTerm(result, term), value);
+    }
+    if (Array.isArray(value)) return value.map(item => scrub(item));
+    if (value && typeof value === "object") {
+      for (const [childKey, child] of Object.entries(value)) {
+        if (!skippedKeys.has(childKey)) value[childKey] = scrub(child, childKey);
+      }
+    }
+    return value;
+  };
+  return scrub(world);
+}
 function styleForSpecification(specification) {").replaceAll(" ", "\\\\s+");
         result = result.replace(new RegExp("\\b" + escaped + "\\b", "gi"), "restricted subject");
       }

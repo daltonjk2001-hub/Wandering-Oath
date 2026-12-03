@@ -56,13 +56,28 @@ export function validateGeneratedWorld(world, specification) {
     [profile?.technologyDescription, profile?.magicDescription, profile?.scaleDescription, profile?.toneDescription]
       .every(description => nonEmpty(description) && world.identity.premise.includes(description)),
     "Generated world identity does not apply technology, magic, scale, and tone.");
+  check("theme-application",
+    !(settings.themes ?? []).length || (world?.sideQuests ?? []).some(quest => Boolean(quest.themeFocus)),
+    "Selected themes are not represented in generated quest material.");
   check("difficulty-profile",
     profile?.encounterThreatBudget === ({ easy: 1, moderate: 2, difficult: 3, extreme: 4 })[settings.difficulty],
     "Generated encounter pressure does not match the selected difficulty.");
+  const narrativeStrings = [
+    world?.identity?.name, world?.identity?.premise,
+    ...(world?.worldFacts ?? []),
+    ...(world?.locations ?? []).flatMap(row => [row.name, row.summary, row.atmosphere, row.landmark, row.environment?.description]),
+    ...(world?.factions ?? []).flatMap(row => [row.name, row.description, row.identity, row.goal, row.methods]),
+    ...(world?.npcs ?? []).flatMap(row => [row.name, row.role, row.summary, row.motivation, row.publicDescription]),
+    ...(world?.mainStory?.acts ?? []).flatMap(row => [row.title, row.objective]),
+    world?.mainStory?.title, world?.mainStory?.premise, world?.mainStory?.centralQuestion,
+    ...(world?.sideQuests ?? []).flatMap(row => [row.title, row.summary, row.themeFocus, row.discoveryClue, ...(row.objectives ?? []).map(objective => objective.description)]),
+    world?.openingScene?.title, world?.openingScene?.description, world?.openingScene?.objective, world?.openingScene?.pressure
+  ].filter(value => typeof value === "string").join(" ").toLowerCase();
+  const boundaryTerms = profile?.contentPolicy?.forbiddenTerms ?? [];
+  const boundaryTextClean = boundaryTerms.every(term => !narrativeStrings.includes(term.toLowerCase()));
   check("content-boundaries",
-    !profile?.contentPolicy?.nonviolent || ((world?.encounters ?? []).length === 0 &&
-      (world?.factions ?? []).every(faction => !/\\b(?:violence|violent|combat|armed|weapon|weapons|attack|attacks|kill|killing|blood|force|battle|war|raid|murder|assault|fight)\\b/i.test(faction.methods ?? ""))),
-    "Generated content violates the nonviolent campaign boundary.");
+    boundaryTextClean && (!profile?.contentPolicy?.nonviolent || (world?.encounters ?? []).length === 0),
+    "Generated player-facing content violates a selected content boundary.");
 
   const collections = [
     ["world", [world?.identity]],
