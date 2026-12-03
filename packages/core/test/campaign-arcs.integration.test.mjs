@@ -305,8 +305,8 @@ test("Stage 33 expedition campaign matrix crosses social, faction, travel, suppl
       watchId: "canal-watch-" + archetype,
     }));
     assert.equal(watch.code, "travel-arrived");
-    assert.equal(watch.provisions.consumption.food, 2);
-    assert.equal(watch.provisions.consumption.water, 2);
+    assert.equal(watch.provisions.consumption.consumption.food, 2);
+    assert.equal(watch.provisions.consumption.consumption.water, 2);
     allow(await api.dispatch(campaignId, "completeTravelLeg", {}));
 
     const relationshipEvent = allow(await api.dispatch(campaignId, "recordNpcRelationshipEvent", {
@@ -567,11 +567,11 @@ test("Stage 33 magic-under-fire campaign crosses spellcasting, combat, injury tr
   assert.equal(saved.state.resourceState.inventories[pc.id].items.find(item => item.id === "bandages").quantity, 0);
   assert.equal(wound.treatment.recoveryPoints, 3);
   assert.equal(wound.status, "healed");
-  assert.ok(saved.domainEvents.some(row => row.type === "SpellCastResolved"));
-  assert.ok(saved.domainEvents.some(row => row.type === "CombatAttackResolved"));
-  assert.ok(saved.domainEvents.some(row => row.type === "InjuryTreatmentAttempted"));
-  assert.ok(saved.domainEvents.some(row => row.type === "RestCompleted"));
-  assert.ok(saved.domainEvents.some(row => row.type === "MedicineRecoveryApplied"));
+  assert.ok(saved.state.domainEvents.some(row => row.type === "SpellCastResolved"));
+  assert.ok(saved.state.domainEvents.some(row => row.type === "CombatAttackResolved"));
+  assert.ok(saved.state.domainEvents.some(row => row.type === "InjuryTreatmentAttempted"));
+  assert.ok(saved.state.domainEvents.some(row => row.type === "RestCompleted"));
+  assert.ok(saved.state.domainEvents.some(row => row.type === "MedicineRecoveryApplied"));
   assert.equal(saved.party.length, 0);
-  assert.equal(saved.eventSequence, saved.domainEvents.at(-1).sequence);
+  assert.equal(saved.eventSequence, saved.state.domainEvents.at(-1).sequence);
 });
