@@ -204,6 +204,7 @@ test("Broker Network requires two distinct potentially receptive recorded partie
 
 test("Coalition Architect requires evidence in each faction's recorded goals and respects consent", () => {
   const state = campaign();
+  state.currentArcId = "harbor-arc";
   state.factions.push(
     {id:"f1",name:"Dock Guild",goals:"Keep the eastern harbor open for trade.",constraints:["No violence at the docks."],rivalries:[]},
     {id:"f2",name:"River Wardens",goals:"Keep the eastern harbor open for trade and protect river traffic.",constraints:["No forged permits."],rivalries:[]},
