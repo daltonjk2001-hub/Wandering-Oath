@@ -29,6 +29,7 @@ The browser test requires Chrome or Chromium. Set `CHROME_PATH` if its executabl
 - Advancement AP awards, Attribute/Skill rank purchases with feature/technique choices at milestone ranks, and ability purchase/prerequisite checks.
 - Stage 21 ability engine as the single shared ability authority.
 - Stage 22 persistence service, IndexedDB campaign store, command receipts/fingerprints, revision checks, durable pending command outbox, and replay on startup.
+- Stage 32 social-world engine: NPC Attitude and Trust, motives, limits, obligations, sourced knowledge, contact access, faction profiles and Standing, narrowly scoped leverage, 4/6/8-segment faction/world goal clocks, strategic faction turns, and mixed-dice social/contested checks. These records use the same deterministic reducer, campaign event history, command receipt, and IndexedDB persistence path.
 - Stage 20's original 64 fixtures and Stage 21/22 regression tests, application-level campaign tests, a five-profile Stage 13 canonical seed fixture, and a real-Chrome browser smoke suite.
 - Design/rules documentation preserved under `docs/rules/`.
 
@@ -42,7 +43,7 @@ The campaign state lives locally in browser IndexedDB. It does not yet synchroni
 
 - The local Director is a bounded rules-aware fallback, not a live LLM. No AI provider key or external provider is connected.
 - Stage 21's executable ability logic is integrated; the full twenty-five-ability catalogue remains partly descriptive. Purchase prerequisites and the four gated Stage 21 purchases are wired, but not every ability has an executable effect.
-- The app currently resolves general mixed-dice checks and the Stage 21 ability slice. Full spell execution, all combat damage/injury rules, full crafting, social/faction simulation, and co-op are not yet end-to-end implemented.
+- The app currently resolves general mixed-dice checks, the Stage 21 ability slice, spell and Strain procedures, combat/injury procedures, crafting/projects, and Stage 32 social/faction records. Faction actions and world clocks are explicitly recorded rather than autonomously scheduled; the AI Director does not yet generate or run world turns. Content authoring/catalogue tooling, living-world simulation, and co-op are not yet end-to-end implemented.
 - Campaign saves are local to the current browser origin/profile. Cloud sync, multiplayer transport, server authority, save import/export, backup/restore UX, and schema migration beyond the current version are not implemented.
 - Repository: https://github.com/daltonjk2001-hub/Wandering-Oath. The full source tree is committed to `main`; GitHub Actions verifies each push.
 
@@ -50,7 +51,7 @@ The campaign state lives locally in browser IndexedDB. It does not yet synchroni
 
 ```text
 apps/web/                 PWA interface, assets, manifest, service worker
-packages/core/             canonical campaign state, reducer, command service, dice and progression
+packages/core/             canonical campaign state, reducer, command service, dice, progression and social-world engine
 packages/abilities/        Stage 21 executable ability engine and Stage 20 regression fixtures
 packages/persistence/      Stage 22 persistence core, IndexedDB adapter, test file store
 scripts/                   dependency-free development server and browser smoke harness
