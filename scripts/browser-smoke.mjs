@@ -262,6 +262,7 @@ async function main() {
     await devtools.waitFor(`!!document.querySelector('#apply-director-check')`, "native Director check recommendation");
     const suggestion = await devtools.evaluate(`document.querySelector('.director-check')?.innerText ?? ''`);
     assert(suggestion.includes('Stealth') && suggestion.includes('Agility'), "The Director recommends the character's relevant Agility + Stealth check");
+    assert(suggestion.includes('The guard may notice me and raise the alarm.'), "The Director preserves the exact risk the player declared before the check");
     await devtools.evaluate(`document.querySelector('#apply-director-check').click()`);
     await devtools.waitFor(`document.querySelector('.journal-list')?.innerText.includes('Stealth (Agility)')`, "player-confirmed Director check resolves through the rules engine");
     const campaignAfterDirectorCheck = await readCampaignRecords(devtools);
