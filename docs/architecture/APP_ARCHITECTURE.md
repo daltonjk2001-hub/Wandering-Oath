@@ -15,6 +15,7 @@ packages/core
   campaign-reducer -> deterministic state transitions
   dice -> mixed dice and persisted RNG stream
   progression -> AP costs, ranks, prerequisites and ability purchase previews
+  social-engine -> NPC relationships, factions, leverage, social checks and world clocks
        |
        +-----------------------------+
        |                             |
@@ -35,7 +36,7 @@ packages/abilities              packages/persistence
 - chapter/session and scene state;
 - world day, four-hour Watch, and elapsed-time state;
 - encounter context and Stage 21 ability ledgers;
-- travel-leg/supply, ritual, and project/social placeholders;
+- travel-leg/supply, ritual, crafting projects, NPC relationship history, faction profiles and Standing, leverage ledger, social-check history, goal clocks, and faction strategic turns;
 - append-only-in-record campaign event history and a bounded 1,000-entry presentation journal;
 - deterministic RNG algorithm, current stream state and draw count;
 - current ability purchases, purchase disclosures, AP and major milestone flag.
@@ -51,6 +52,19 @@ Every command is scoped by campaign ID and unique command ID. Stage 22 commits a
 5. Rejected commands do not commit the mutated draft. Accepted commands commit state plus the command receipt.
 6. The outbox acknowledges the command. A page crash before acknowledgement causes replay with the same ID; the receipt returns the original result without duplicating effects.
 7. The UI reloads the latest persisted campaign record and renders a derived view.
+
+## Stage 32 social-world authority
+
+`packages/core/src/social-engine.mjs` is the sole mutation authority for the Stage 32 social-world subsystem. Its commands are routed through `reduceCampaignCommand`, then use the existing Stage 22 receipt/outbox/revision transaction.
+
+- NPC Attitude (-2 to +2) and Trust (0–3) are independent. Motives, limits, obligations, sourced knowledge, contact access, and relationship history are stored separately for each NPC/PC relationship.
+- Faction Standing (-3 to +3) is collective disposition and never overwrites a leader's personal relationship. A change must cite a prior campaign event; changes greater than one step require an explicitly extraordinary event, and a source event cannot be reused for repeated Standing changes.
+- Leverage is an individually identified bargaining asset with a source event, recognized target, visibility, and one exact supported request. Application is rejected when the request falls outside that scope.
+- Faction and world goal clocks use 4, 6, or 8 segments. Advancement requires an existing campaign event as its trigger; two-segment advances require a major-breakthrough declaration; duplicate event triggers and overflow are rejected.
+- Faction strategic turns are recorded once per faction and named downtime interval. No automatic daily ticking or arbitrary advancement occurs.
+- Social checks use the canonical mixed-dice resolver and declared stakes/consequences. A failed approach cannot be repeated with the same terms. A social result does not automatically alter Attitude, Trust, or faction Standing; a success that conflicts with a stated core limit remains bounded and cannot compel the forbidden action.
+
+The subsystem records deterministic check results and event references. It provides the mechanics and interface, not an autonomous AI faction simulator; the future AI Director may propose grounded commands but cannot bypass these rules.
 
 ## Mixed-dice resolution
 
@@ -68,4 +82,4 @@ The current Director fallback gives bounded, rules-aware outcome framing and rec
 
 ## Explicit v0.1 limitations
 
-This is a runnable application foundation and end-to-end vertical slice, not the final complete RPG. The following remain future integrations: full executable spell catalogue and Strain procedures, full tactical combat/harm/injury resolver, complete crafting projects, social/faction clock simulation, content authoring/catalogue browser, real AI Director provider, cloud sync, co-op transport, and production security/release review. Their governing design documents are retained under `docs/rules/`.
+This is a runnable application foundation and end-to-end vertical slice, not the final complete RPG. The following remain future integrations: full executable spell catalogue and Strain procedures, full tactical combat/harm/injury resolver, content authoring/catalogue browser, autonomous AI-driven faction/world scheduling, real AI Director provider, cloud sync, co-op transport, and production security/release review. Their governing design documents are retained under `docs/rules/`.
