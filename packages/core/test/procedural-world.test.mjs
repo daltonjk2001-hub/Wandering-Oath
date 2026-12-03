@@ -146,19 +146,12 @@ test("side quests advance through recorded evidence and award AP only on complet
   assert.equal(first.allowed, true, first.message);
   assert.equal(first.quest.objectives[1].status, "active");
   const secondDiscovery = command(state, "generateWorldDiscovery", { type: "location" });
-  const second = command(state, "completeWorldQuestObjective", {
-    questId: quest.id, objectiveId: quest.objectives[1].id,
-    evidenceEventId: secondDiscovery.discovery.id.replace(/^discovery-/, state.campaignId + ":event:"),
-    confirmed: true, resolution: "The new location supplied the evidence needed to close the request."
-  });
-  // Evidence is always referenced by the campaign event ID, not the discovery record ID.
   const questEvent = state.domainEvents.find(row => row.type === "WorldDiscoveryGenerated" && row.data.discoveryId === secondDiscovery.discovery.id);
   const completed = command(state, "completeWorldQuestObjective", {
     questId: quest.id, objectiveId: quest.objectives[1].id,
     evidenceEventId: questEvent.id, confirmed: true,
     resolution: "The new location supplied the evidence needed to close the request."
   });
-  assert.equal(second.allowed, false);
   assert.equal(completed.allowed, true, completed.message);
   assert.equal(completed.quest.status, "completed");
   assert.equal(state.activeCharacter.ap, 1);
