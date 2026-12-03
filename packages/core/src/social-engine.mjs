@@ -161,8 +161,9 @@ function recordNpcRelationshipEvent(state, payload) {
   if (!row) return NO("relationship-not-found", "The selected NPC relationship does not exist.");
   if (!textOk(payload.event, 500) || !textOk(payload.reason, 300)) return NO("relationship-event-context-required", "Record what happened and why it meaningfully affects this relationship.");
   const sourceEvent = (state.domainEvents ?? []).find(event => event.id === payload.sourceEventId);
-  if (!sourceEvent || !SOCIAL_SOURCE_EVENT_TYPES.has(sourceEvent.type) ||
-      row.history.some(item => item.sourceEventId === sourceEvent.id)) {
+  const sourceEventEligible = sourceEvent && SOCIAL_SOURCE_EVENT_TYPES.has(sourceEvent.type) &&
+    (sourceEvent.type !== "MixedDiceCheckResolved" || ["success", "partial", "automatic"].includes(sourceEvent.data?.outcome));
+  if (!sourceEventEligible || row.history.some(item => item.sourceEventId === sourceEvent.id)) {
     return NO("relationship-source-event-invalid", "Select a new eligible recorded campaign event that supports this relationship change.");
   }
   const attitudeDelta = payload.attitudeDelta ?? 0;
@@ -472,8 +473,9 @@ function recordFactionTurn(state, payload) {
     return NO("faction-turn-interval-invalid", "A faction turn must use the current canonical in-world downtime interval: " + expectedInterval + ".");
   }
   const sourceEvent = (state.domainEvents ?? []).find(event => event.id === payload.sourceEventId);
-  if (!sourceEvent || !SOCIAL_SOURCE_EVENT_TYPES.has(sourceEvent.type) ||
-      (state.factionTurns ?? []).some(turn => turn.sourceEventId === sourceEvent.id)) {
+  const sourceEventEligible = sourceEvent && SOCIAL_SOURCE_EVENT_TYPES.has(sourceEvent.type) &&
+    (sourceEvent.type !== "MixedDiceCheckResolved" || ["success", "partial", "automatic"].includes(sourceEvent.data?.outcome));
+  if (!sourceEventEligible || (state.factionTurns ?? []).some(turn => turn.sourceEventId === sourceEvent.id)) {
     return NO("faction-turn-source-event-invalid", "Select a new eligible recorded campaign event that supports this faction turn.");
   }
   if (state.factionTurns.some(turn => turn.factionId === faction.id && turn.intervalId === payload.intervalId)) {
