@@ -1,11 +1,11 @@
 export const CAMPAIGN_SPECIFICATION_VERSION = "campaign-specification-v1.0.0";
 
 const GENRES = Object.freeze([
-  { id: "fantasy", label: "Fantasy", pattern: /\\b(fantasy|magic|mage|wizard|witch|dragon|mythic|enchanted|sorcery)\\b/i },
-  { id: "scienceFiction", label: "Science fiction", pattern: /\\b(science fiction|sci[ -]?fi|space opera|starship|spaceship|orbital|cyberpunk|interstellar|android|cybernetic)\\b/i },
-  { id: "postApocalyptic", label: "Post-apocalyptic", pattern: /\\b(post[ -]?apocalyptic|wasteland|after the fall|ruined world|survival wasteland|collapse)\\b/i },
-  { id: "modern", label: "Modern", pattern: /\\b(modern|contemporary|present day|near future city|urban fantasy|current day)\\b/i },
-  { id: "mystery", label: "Mystery / horror", pattern: /\\b(mystery|detective|noir|whodunit|investigation|horror|haunted|cosmic horror|folk horror)\\b/i },
+  { id: "fantasy", label: "Fantasy", pattern: /\b(fantasy|magic|mage|wizard|witch|dragon|mythic|enchanted|sorcery)\b/i },
+  { id: "scienceFiction", label: "Science fiction", pattern: /\b(science fiction|sci[ -]?fi|space opera|starship|spaceship|orbital|cyberpunk|interstellar|android|cybernetic)\b/i },
+  { id: "postApocalyptic", label: "Post-apocalyptic", pattern: /\b(post[ -]?apocalyptic|wasteland|after the fall|ruined world|survival wasteland|collapse)\b/i },
+  { id: "modern", label: "Modern", pattern: /\b(modern|contemporary|present day|near future city|urban fantasy|current day)\b/i },
+  { id: "mystery", label: "Mystery / horror", pattern: /\b(mystery|detective|noir|whodunit|investigation|horror|haunted|cosmic horror|folk horror)\b/i },
 ]);
 
 const TONES = new Set(["adventurous", "somber", "hopeful", "gritty", "whimsical", "tense"]);
@@ -15,10 +15,10 @@ const TECHNOLOGY = new Set(["none", "low", "industrial", "modern", "advanced"]);
 const MAGIC = new Set(["none", "rare", "common", "ubiquitous"]);
 
 function clean(value, max, fallback = "") {
-  return typeof value === "string" ? value.trim().replace(/\\s+/g, " ").slice(0, max) || fallback : fallback;
+  return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) || fallback : fallback;
 }
 function list(value, maxItems = 12) {
-  const raw = Array.isArray(value) ? value : String(value ?? "").split(/[,;\\n]/);
+  const raw = Array.isArray(value) ? value : String(value ?? "").split(/[,;\n]/);
   return [...new Set(raw.map(item => clean(String(item), 100)).filter(Boolean))].slice(0, maxItems);
 }
 function hashText(value) {
@@ -35,8 +35,8 @@ export function createCampaignSpecification(input = {}) {
   const rawConcept = clean(input.rawConcept ?? input.setting, 800, "High fantasy adventure");
   const detected = GENRES.filter(genre => genre.pattern.test(rawConcept)).map(genre => genre.id);
   const genres = detected.length ? detected : ["fantasy"];
-  const toneGuess = /\\b(dark|grim|horror|noir|bleak)\\b/i.test(rawConcept) ? "somber"
-    : /\\b(hope|bright|cozy|optimistic)\\b/i.test(rawConcept) ? "hopeful" : "adventurous";
+  const toneGuess = /\b(dark|grim|horror|noir|bleak)\b/i.test(rawConcept) ? "somber"
+    : /\b(hope|bright|cozy|optimistic)\b/i.test(rawConcept) ? "hopeful" : "adventurous";
   const tone = validOr(input.tone, TONES, toneGuess);
   const difficulty = validOr(input.difficulty, DIFFICULTIES, "moderate");
   const scale = validOr(input.scale, SCALES, "regional");
@@ -46,14 +46,14 @@ export function createCampaignSpecification(input = {}) {
   const contentBoundaries = list(input.contentBoundaries, 16);
   const startingRegion = clean(input.startingRegion, 120);
   const blockingContradictions = [];
-  if (magicLevel === "none" && /\\b(mandatory spellcasting|spellcasting is required|magic must exist|wizard.only|magic is essential)\\b/i.test(rawConcept)) {
+  if (magicLevel === "none" && /\b(mandatory spellcasting|spellcasting is required|magic must exist|wizard.only|magic is essential)\b/i.test(rawConcept)) {
     blockingContradictions.push({
       code: "magic-level-conflict",
       message: "The concept requires magic or spellcasting, but the selected magic level is None.",
       alternatives: ["Change magic level to Rare or Common.", "Revise the premise so spellcasting is not required."]
     });
   }
-  if (technologyLevel === "none" && /\\b(starship|spaceship|laser|cybernetic implant|advanced computer|faster than light)\\b/i.test(rawConcept)) {
+  if (technologyLevel === "none" && /\b(starship|spaceship|laser|cybernetic implant|advanced computer|faster than light)\b/i.test(rawConcept)) {
     blockingContradictions.push({
       code: "technology-level-conflict",
       message: "The concept requires advanced technology, but the selected technology level is None.",
@@ -61,7 +61,7 @@ export function createCampaignSpecification(input = {}) {
     });
   }
   if (contentBoundaries.some(item => /no violence|nonviolent|no combat/i.test(item)) &&
-      /\\b(combat.only|war campaign|arena combat|mandatory battle|violence is unavoidable)\\b/i.test(rawConcept)) {
+      /\b(combat.only|war campaign|arena combat|mandatory battle|violence is unavoidable)\b/i.test(rawConcept)) {
     blockingContradictions.push({
       code: "violence-boundary-conflict",
       message: "The premise requires violence or combat, but the content boundaries prohibit it.",
