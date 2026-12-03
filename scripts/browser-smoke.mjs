@@ -481,7 +481,7 @@ async function main() {
 
     await devtools.evaluate(`document.querySelector('#note-toggle').click();const f=document.querySelector('#note-form');f.elements.text.value='The PC publicly exposed the false harbor levy and protected the workers.';f.requestSubmit()`);
     for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.domainEvents?.some(ev=>ev.type==='JournalNoteAdded'&&ev.data?.text?.includes('false harbor levy')))break;await delay(50);}
-    const socialEvidence=records[0].state.domainEvents.findLast(ev=>ev.type==='JournalNoteAdded'&&ev.summary.includes('false harbor levy'));
+    const socialEvidence=records[0].state.domainEvents.findLast(ev=>ev.type==='JournalNoteAdded'&&ev.data?.text?.includes('false harbor levy'));
     await devtools.evaluate(`(()=>{const f=document.querySelector('#social-standing-form');f.elements.factionId.value='${socialFaction.id}';f.elements.value.value='1';f.elements.sourceEventId.value='${socialEvidence.id}';f.elements.reason.value='The PC protected the guild workers with verified evidence.';f.requestSubmit()})()`);
     for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.factions.find(x=>x.id===socialFaction.id)?.standing===1)break;await delay(50);}
     assert(records[0].state.factions.find(x=>x.id===socialFaction.id)?.standing===1, "Stage 32 faction Standing changes only when tied to a recorded campaign event");
