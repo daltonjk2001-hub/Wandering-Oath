@@ -63,6 +63,7 @@ async function askDirectorForLatestAction() {
       context,
       playerIntent: current.action.text,
       checkResolution,
+      declaredStakes: current.action.details?.stakes ?? null,
     });
     const latest = await service.load(selectedCampaignId);
     if (!latest || latest.state.scene?.id !== context.scene.id ||
