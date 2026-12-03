@@ -36,7 +36,9 @@ A stable hash of the current scene, event sequence, and action gives controlled 
 
 The replacement test suite exercises:
 - Distinct approaches for stealth, social, and investigative player declarations.
-- Character-skill matching and difficulty adjustment from skill rank and active pressure.
+- Task difficulty derived from the declared approach and relevant scene pressure/clocks, independent of character Skill rank; the actual mixed-dice pool is checked for mathematical feasibility before a recommendation is made.
+- Preservation of player-declared stakes from the action form through Director suggestion and player-confirmed check.
+- Deterministic seed variation without consuming campaign RNG; real mixed-dice success, partial, failure, automatic and impossible outcomes.
 - Legal Attribute/Skill recommendations.
 - Success, partial success, failure, automatic resolution and impossible-target narration based on supplied rules results.
 - No generic check recommendation for mundane actions or structured magic, combat, and active travel.
@@ -44,7 +46,7 @@ The replacement test suite exercises:
 - Deterministic repeatability and zero campaign-state mutation.
 - Untrusted player text, output-shape constraints, and context redaction.
 - Campaign reducer persistence, stale-response rejection and player-confirmed check handoff.
-- Chromium browser execution with no provider credentials or network call.
+- Chromium browser execution with no provider credentials or network call, including saved narration, three approaches, stake preservation, same-action check confirmation, and persisted-journal reopen verification.
 
 ## 5. Important limitation
 
