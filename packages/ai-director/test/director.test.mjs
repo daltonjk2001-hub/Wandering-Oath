@@ -60,6 +60,51 @@ test("local Director context includes relevant campaign facts but excludes RNG, 
   assert.equal(JSON.stringify(context).includes("must-not-be-read"),false);
 });
 
+test("Director world context includes only discovered locations and active quest facts",()=>{
+  const state=sampleState();
+  state.world={
+    identity:{name:"Rivenwake",premise:"A new fantasy story is unfolding.",style:"fantasy"},
+    locations:[
+      {id:"known-site",name:"Greyhaven",kind:"Settlement",summary:"A lived-in crossing.",atmosphere:"Rain taps against the shuttered windows.",discovered:true},
+      {id:"hidden-site",name:"The Buried Crown",kind:"Deep site",summary:"A secret vault.",atmosphere:"A hidden chamber waits.",discovered:false,status:"hidden"},
+    ],
+    currentLocationId:"known-site",
+    mainStory:{title:"The Unquiet Signal",premise:"A hidden antagonist directs the signal.",status:"active",currentActIndex:0,acts:[{title:"Follow the First Sign",objective:"Trace the signal to its first source.",status:"active"}]},
+    sideQuests:[
+      {title:"The Missing Store",summary:"Recover supplies.",status:"active"},
+      {title:"The Sealed Name",summary:"A secret quest.",status:"undiscovered"},
+    ],
+    discoveries:[{type:"location",title:"Greyhaven",summary:"The starting settlement."}],
+  };
+  const context=createDirectorContext(state);
+  assert.equal(context.world.name,"Rivenwake");
+  assert.equal(context.world.currentLocation.name,"Greyhaven");
+  assert.equal(context.world.knownLocations.length,1);
+  assert.equal(context.world.mainStory.currentObjective,"Trace the signal to its first source.");
+  assert.equal(context.world.activeSideQuests.length,1);
+  const serialized=JSON.stringify(context);
+  assert.equal(serialized.includes("The Buried Crown"),false);
+  assert.equal(serialized.includes("The Sealed Name"),false);
+  assert.equal(serialized.includes("hidden antagonist"),true);
+});
+
+test("Director narration uses the generated location atmosphere and current main-story thread",()=>{
+  const state=sampleState();
+  state.world={
+    identity:{name:"Rivenwake",premise:"A generated world."},
+    locations:[{id:"site",name:"Greyhaven",summary:"A crossing.",atmosphere:"Rain taps against the shuttered windows.",discovered:true}],
+    currentLocationId:"site",
+    mainStory:{currentActIndex:0,acts:[{title:"Act I",objective:"Trace the signal to its first source."}]},
+    sideQuests:[],discoveries:[],
+  };
+  const response=generateLocalDirectorResponse({
+    context:createDirectorContext(state),
+    playerIntent:"I compare the old marks and search for a safe way forward.",
+  });
+  assert.ok(response.narration.includes("Rain taps against the shuttered windows."));
+  assert.ok(response.narration.includes("Trace the signal to its first source."));
+});
+
 test("different player approaches produce different skills, check recommendations, and approach plans",()=>{
   const context=createDirectorContext(sampleState());
   const stealth=generateLocalDirectorResponse({context,playerIntent:"I sneak across the broken causeway under cover."});
