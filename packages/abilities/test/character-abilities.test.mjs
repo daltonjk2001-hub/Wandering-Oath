@@ -447,3 +447,41 @@ test("Expedition Logistics delegates to and updates the recorded campaign travel
   assert.equal(state.travel.activeLeg.supplyUnits[0].ownerId,"recipient");
   assert.equal(state.abilityState.supplyUnits[0].currentUse,"water");
 });
+
+
+test("Expedition Logistics solo contingency can only redirect at the recorded Travel Watch transition", () => {
+  const state = campaign();
+  const prepared = reduceCampaignCommand(state,{
+    type:"prepareTravelLeg",
+    payload:{
+      travelLegId:"stage35-solo-travel",
+      origin:"Lantern Quay",destination:"North Ridge",estimatedWatches:2,
+      supplyUnits:[{
+        id:"pc-unit",ownerId:state.activeCharacter.id,currentUse:"cook",
+        compatibleUses:["cook","water"],accessible:true,status:"available",
+      }],
+    },
+  });
+  assert.equal(prepared.allowed,true);
+  const designation = activate(state,"expeditionLogistics",{
+    action:"designateSoloContingency",unitId:"pc-unit",originalUse:"cook",fallbackUse:"water",
+  });
+  assert.equal(designation.allowed,true);
+  const started = reduceCampaignCommand(state,{type:"startTravelLeg",payload:{}});
+  assert.equal(started.allowed,true);
+  const beforeWatch = activate(state,"expeditionLogistics",{
+    action:"executeSoloContingency",needForeseeable:true,atTravelWatchTransition:true,
+  });
+  assert.equal(beforeWatch.allowed,false);
+  assert.equal(beforeWatch.code,"not-travel-watch-transition");
+  const watch = reduceCampaignCommand(state,{
+    type:"advanceTravelWatch",payload:{watchId:"stage35-watch-1"},
+  });
+  assert.equal(watch.allowed,true);
+  const redirected = activate(state,"expeditionLogistics",{
+    action:"executeSoloContingency",needForeseeable:true,atTravelWatchTransition:false,
+  });
+  assert.equal(redirected.allowed,true);
+  assert.equal(redirected.code,"solo-contingency-reallocated");
+  assert.equal(state.travel.activeLeg.supplyUnits[0].currentUse,"water");
+});
