@@ -108,7 +108,12 @@ test("director output rejects unsupported commands, traits, check replacement, a
   assert.throws(() => validateDirectorOutput(validOutput({
     suggestedCheck: { attribute: "Awareness", skill: "Navigation", difficulty: "impossible", stakes: "A cost.", partialAllowed: false },
   }), context), /incomplete or invalid/i);
-  assert.throws(() => validateDirectorOutput(validOutput(), context, {
+  assert.throws(() => validateDirectorOutput(validOutput({
+    suggestedCheck: {
+      attribute: "Awareness", skill: "Navigation", difficulty: "easy",
+      stakes: "A cost.", rationale: "A route reading needs resolution.", partialAllowed: true,
+    },
+  }), context, {
     checkResolution: { outcome: "success", possible: true },
   }), /second AI check suggestion/i);
   assert.throws(() => validateDirectorOutput({ narration: "x".repeat(4001) }, context), /4000 characters/i);
@@ -202,7 +207,7 @@ test("HTTP API returns a validated Director response and rate-limits requests", 
     assert.equal(firstBody.output.narration, validOutput().narration);
     assert.equal(JSON.stringify(firstBody).includes("server-secret"), false);
     const second = await fetch(base + "/api/director/respond", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
+      method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify(request),
     });
     assert.equal(second.status, 429);
   });
