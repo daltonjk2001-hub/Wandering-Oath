@@ -345,10 +345,12 @@ function activateUnchartedPassage(campaign, request) {
   if (!listOfText(clues, 1, 8, 240) || !safeText(request.approach, 300) || !safeText(request.uncertainty, 240)) {
     return no("route-assessment-context-required", "Provide at least one meaningful recorded clue, one plausible approach, and the most important uncertainty to investigate.");
   }
+  const recordedClues = clues.filter(clue => (campaign.journal ?? []).some(row => (row.text ?? "").toLowerCase().includes(clean(clue).toLowerCase())));
+  if (!recordedClues.length) return no("route-clue-not-recorded", "At least one route clue must be present in the campaign journal before it can support this assessment.");
   const used = useSession(campaign, "unchartedPassage");
   if (used) return used;
   const record = appendRecord(campaign, "routeAssessments", "route-assessment", {
-    abilityId:"unchartedPassage", clues:clues.map(clean), approach:clean(request.approach),
+    abilityId:"unchartedPassage", clues:clues.map(clean), recordedClueCount:recordedClues.length, approach:clean(request.approach),
     uncertainty:clean(request.uncertainty), status:"provisional-approach",
     mapRevealed:false, safetyGuaranteed:false, hazardsNegated:false,
   });
