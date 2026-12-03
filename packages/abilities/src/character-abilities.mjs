@@ -851,8 +851,31 @@ function currentMetricWarning(campaign, routine) {
 
 /** Called after successful campaign commands so an established Expedition Routine can warn on real ledger changes. */
 export function evaluateCharacterAbilityMonitors(campaign, cause = "campaign-change") {
+  const expiredAids = [];
+  const ownerId = campaign?.activeCharacter?.id;
+  const inventory = ownerId ? campaign.resourceState?.inventories?.[ownerId] : null;
+  if (inventory?.items && Array.isArray(inventory.items)) {
+    const activeSceneId = sceneId(campaign);
+    const remaining = [];
+    for (const item of inventory.items) {
+      if (item.temporaryUntilSceneId && item.temporaryUntilSceneId !== activeSceneId) {
+        expiredAids.push(item);
+        const record = (campaign.improvisedAids ?? []).find(row => row.itemId === item.id);
+        if (record) {
+          record.status = "expired";
+          record.expiredAt = new Date().toISOString();
+        }
+      } else remaining.push(item);
+    }
+    inventory.items = remaining;
+  }
+  for (const aid of expiredAids) {
+    const details = { itemId:aid.id, itemName:aid.name, sourceSceneId:aid.temporaryUntilSceneId, cause };
+    const eventRow = event(campaign, "ImprovisedAidExpired", aid.name + " expires when its scene ends.", details);
+    journal(campaign, "system", aid.name + " is no longer available; the temporary aid expired with its scene.", { ...details, eventId:eventRow.id });
+  }
   const routine = campaign?.abilityState?.expeditionRoutine;
-  if (!routine) return null;
+  if (!routine) return expiredAids.length ? { expiredAids:expiredAids.map(row=>row.id) } : null;
   const result = currentMetricWarning(campaign, routine);
   if (!result) return null;
   if (!result.crossed) {
