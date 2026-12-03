@@ -51,8 +51,7 @@ test("AI narration is committed through a scene-bound command without changing m
       rationale: "The character is reading the causeway and the waterline.",
       partialAllowed: true,
     },
-    providerModel: "test-model",
-  });
+      });
   assert.equal(response.allowed, true);
   const after = await service.load(campaignId);
   assert.deepEqual(after.state.rng, mechanicalSnapshot.rng);
@@ -61,7 +60,7 @@ test("AI narration is committed through a scene-bound command without changing m
   assert.deepEqual(after.state.resourceState, mechanicalSnapshot.resources);
   const entry = after.state.journal.find(row => row.id === response.journalId);
   assert.equal(entry.kind, "director");
-  assert.equal(entry.details.mode, "ai-provider");
+  assert.equal(entry.details.mode, "local-engine");
   assert.equal(entry.details.suggestedCheck.skill, "Navigation");
   assert.equal(entry.details.choices.length, 1);
   assert.equal(after.state.domainEvents.at(-1).type, "DirectorNarrationRecorded");
@@ -132,7 +131,7 @@ test("AI narration rejects stale scene, stale event sequence, invalid traits, an
   assert.equal(invalidTrait.allowed, false);
   assert.equal(invalidTrait.code, "invalid-director-check");
   loaded = await service.load(campaignId);
-  assert.equal(loaded.state.journal.some(entry => entry.kind === "director" && entry.details?.mode === "ai-provider"), false);
+  assert.equal(loaded.state.journal.some(entry => entry.kind === "director" && entry.details?.mode === "local-engine"), false);
 });
 
 test("delayed check can only target the latest un-resolved action in the current scene", async () => {
