@@ -443,7 +443,7 @@ function renderSocialPanel(s) {
 }
 
 function renderWorldEvidenceOptions(state, usedEvidenceIds = []) {
-  const accepted = new Set(["MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed", "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded", "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded", "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved"]);
+  const accepted = new Set(["MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed", "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded", "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded", "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved", "WorldSideQuestCompleted"]);
   const events = (state.domainEvents || []).filter(event =>
     accepted.has(event.type) && !usedEvidenceIds.includes(event.id) &&
     (event.type !== "MixedDiceCheckResolved" || ["success", "partial", "automatic"].includes(event.data?.outcome))
