@@ -78,6 +78,10 @@ test("Director world context includes only discovered locations and active quest
       {title:"The Sealed Name",summary:"A secret quest.",status:"undiscovered"},
     ],
     discoveries:[{type:"location",title:"Greyhaven",summary:"The starting settlement."}],
+    rumorLeads:[
+      {id:"known-rumor",title:"A road beneath the road",clue:"A witness heard movement below the old route.",sourceDisclosure:"Unidentified source",reliability:"unverified",status:"discovered",visibility:"discovered"},
+      {id:"hidden-rumor",title:"The buried warning",clue:"A private warning names the hidden vault.",sourceDisclosure:"A hidden NPC",reliability:"unverified",status:"hidden",visibility:"hidden"},
+    ],
   };
   const context=createDirectorContext(state);
   assert.equal(context.world.name,"Rivenwake");
@@ -85,10 +89,14 @@ test("Director world context includes only discovered locations and active quest
   assert.equal(context.world.knownLocations.length,1);
   assert.equal(context.world.mainStory.currentObjective,"Trace the signal to its first source.");
   assert.equal(context.world.activeSideQuests.length,1);
+  assert.equal(context.world.knownRumors.length,1);
+  assert.equal(context.world.knownRumors[0].title,"A road beneath the road");
   const serialized=JSON.stringify(context);
   assert.equal(serialized.includes("The Buried Crown"),false);
   assert.equal(serialized.includes("The Sealed Name"),false);
-  assert.equal(serialized.includes("hidden antagonist"),true);
+  assert.equal(serialized.includes("The buried warning"),false);
+  assert.equal(serialized.includes("hidden NPC"),false);
+  assert.equal(serialized.includes("hidden antagonist"),false);
 });
 
 test("Director narration uses the generated location atmosphere and current main-story thread",()=>{
