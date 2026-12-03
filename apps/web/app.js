@@ -1,4 +1,6 @@
 import { createCampaignState, ARCHETYPES } from "/packages/core/src/campaign-state.mjs";
+import { createCampaignSpecification, validateCampaignSpecification, approveCampaignSpecification, campaignSpecificationOverview } from "/packages/core/src/campaign-specification.mjs";
+import { generateProceduralWorld } from "/packages/core/src/procedural-world.mjs";
 import { CORE_SPELL_LIBRARY, MAGIC_TRADITIONS, MAGIC_SETTING_PROFILES, spellLearningCostAP, magicTraditionPurchaseCost, SPELLCASTING_RANK_BY_GRADE } from "/packages/core/src/magic.mjs";
 import { RpgCommandService } from "/packages/core/src/command-service.mjs";
 import { IndexedDbCampaignStore } from "/packages/persistence/src/indexeddb-campaign-store.mjs";
@@ -207,35 +209,135 @@ function renderHome() {
 }
 
 function renderCreateCampaign() {
+  let reviewedSpecification = null;
+  let reviewedSeed = null;
+  let reviewedFoundation = null;
   root.innerHTML = `
     <div class="form-page"><header class="simple-header"><button class="text-button" id="back-home">← Back to campaigns</button><div class="eyebrow">NEW CHRONICLE</div></header>
-      <section class="creation-panel"><div class="eyebrow gold">A SOLO ADVENTURE</div><h1>Who enters the story?</h1><p>Choose a starting profile. These are starting directions, not rigid classes; your character can develop beyond their archetype.</p>
+      <section class="creation-panel"><div class="eyebrow gold">A SOLO ADVENTURE</div><h1>Shape the world first.</h1><p>Describe an original world in your own words. Wandering Oath will show how it interpreted your concept before anything is saved. Hybrid and unusual settings are welcome.</p>
         <form id="create-form" class="creation-form">
           <label>Campaign name<input name="campaignName" maxlength="80" placeholder="The Meridian Engine" value="The Meridian Engine"></label>
           <label>Character name<input name="characterName" required maxlength="60" placeholder="Your character's name" autofocus></label>
           <label>Starting archetype<select name="archetype">${Object.entries(ARCHETYPES).map(([id, item]) => `<option value="${id}" ${selected(id,"scout")}>${escapeHtml(item.label)} — ${escapeHtml(item.description)}</option>`).join("")}</select></label>
-          <label>World concept / style<input name="setting" maxlength="100" value="High fantasy adventure" placeholder="Fantasy, science fiction, mystery, post-apocalyptic..."></label>
-          <div class="creation-note"><strong>Solo campaign rule</strong><span>Your campaign begins with exactly one PC. You can meet, recruit, and work with NPCs, but they keep their own motives, consent, and actions.</span></div>
-          <button class="button primary wide" type="submit">Create and enter campaign <span>↗</span></button>
+          <label>World concept / premise<textarea name="setting" maxlength="800" rows="4" placeholder="Describe the world, its premise, unusual combinations, and anything that must be true.">High fantasy adventure</textarea></label>
+          <div class="creation-note"><strong>Solo campaign rule</strong><span>Your campaign begins with exactly one PC. NPCs have their own motives and limits and do not automatically join or obey you.</span></div>
+          <details class="tool-details"><summary>Advanced campaign settings</summary>
+            <label>Tone<select name="tone"><option value="adventurous">Adventurous</option><option value="somber">Somber</option><option value="hopeful">Hopeful</option><option value="gritty">Gritty</option><option value="whimsical">Whimsical</option><option value="tense">Tense</option></select></label>
+            <label>Danger / difficulty<select name="difficulty"><option value="easy">Easy</option><option value="moderate" selected>Moderate</option><option value="difficult">Difficult</option><option value="extreme">Extreme</option></select></label>
+            <label>Campaign scale<select name="scale"><option value="local">Local</option><option value="regional" selected>Regional</option><option value="continental">Continental</option><option value="planetary">Planetary</option></select></label>
+            <label>Technology level<select name="technologyLevel"><option value="none">None</option><option value="low" selected>Low</option><option value="industrial">Industrial</option><option value="modern">Modern</option><option value="advanced">Advanced</option></select></label>
+            <label>Magic level<select name="magicLevel"><option value="none">None</option><option value="rare">Rare</option><option value="common" selected>Common</option><option value="ubiquitous">Ubiquitous</option></select></label>
+            <label>Requested themes (comma-separated)<input name="themes" maxlength="500" placeholder="ancient oaths, frontier survival, political intrigue"></label>
+            <label>Content boundaries (comma-separated)<input name="contentBoundaries" maxlength="500" placeholder="no graphic violence, no body horror"></label>
+            <label>Starting region preference (optional)<input name="startingRegion" maxlength="120" placeholder="coastal forest, orbital border station"></label>
+          </details>
+          <button class="button primary wide" type="submit">Review Campaign Specification <span>↗</span></button>
         </form>
+        <section id="campaign-spec-review" class="creation-note" hidden aria-live="polite"></section>
       </section>
     </div>`;
   document.getElementById("back-home").addEventListener("click", renderHome);
-  document.getElementById("create-form").addEventListener("submit", async event => {
-    event.preventDefault(); if (busy) return;
-    const data = new FormData(event.currentTarget);
-    const characterName = data.get("characterName").trim();
-    const campaignId = `campaign-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
-    const state = createCampaignState({ campaignId, campaignName: data.get("campaignName"), characterName, archetype: data.get("archetype"), setting: data.get("setting") });
-    busy = true;
-    try {
-      await service.createCampaign(state);
-      await loadCampaign(campaignId);
-    } catch (error) { errorMessage=error.message; renderCreateCampaign(); }
-    finally {
-      busy = false;
-      if (selectedState) renderGame();
+  const form = document.getElementById("create-form");
+  const review = document.getElementById("campaign-spec-review");
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(form);
+    const specification = createCampaignSpecification({
+      rawConcept: data.get("setting"),
+      tone: data.get("tone"),
+      difficulty: data.get("difficulty"),
+      scale: data.get("scale"),
+      technologyLevel: data.get("technologyLevel"),
+      magicLevel: data.get("magicLevel"),
+      themes: data.get("themes"),
+      contentBoundaries: data.get("contentBoundaries"),
+      startingRegion: data.get("startingRegion"),
+    });
+    const validation = validateCampaignSpecification(specification);
+    const seedWords = new Uint32Array(1);
+    crypto.getRandomValues(seedWords);
+    const seed = seedWords[0] || 0x6d2b79f5;
+    let foundation = null;
+    if (validation.valid) {
+      try {
+        foundation = generateProceduralWorld({
+          seed,
+          campaignName: data.get("campaignName"),
+          characterName: data.get("characterName"),
+          archetype: data.get("archetype"),
+          specification,
+        });
+      } catch (error) {
+        validation.valid = false;
+        validation.errors.push("The generated foundation failed validation: " + error.message);
+      }
     }
+    reviewedSpecification = validation.valid ? specification : null;
+    reviewedSeed = validation.valid ? seed : null;
+    reviewedFoundation = validation.valid ? foundation : null;
+    const overview = campaignSpecificationOverview(specification);
+    const errors = validation.errors.map(message => '<li>' + escapeHtml(message) + '</li>').join("");
+    const warnings = overview.warnings.map(message => '<li>' + escapeHtml(message) + '</li>').join("");
+    const genres = overview.genre.split(" + ").map(escapeHtml).join(" + ");
+    const preview = foundation ? `
+      <div class="creation-note"><strong>Generated foundation preview</strong>
+        <span><b>${escapeHtml(foundation.identity.name)}</b> · ${escapeHtml(foundation.identity.regionName)}</span>
+        <span>Opening: ${escapeHtml(foundation.openingScene.title)}</span>
+        <span>Six linked locations · three hidden factions · five hidden NPC dossiers · three side-quest leads · three rumor leads.</span>
+      </div>` : "";
+    review.hidden = false;
+    review.innerHTML = `
+      <h2>Review your Campaign Specification</h2>
+      <p><strong>Your original concept:</strong> ${escapeHtml(overview.concept)}</p>
+      <p><strong>Interpretation:</strong> ${escapeHtml(overview.interpretation)}</p>
+      <div class="crafting-workspace">
+        <strong>${genres}</strong>
+        <small>Tone: ${escapeHtml(overview.tone)} · Difficulty: ${escapeHtml(overview.difficulty)} · Scale: ${escapeHtml(overview.scale)}</small>
+        <small>Technology: ${escapeHtml(overview.technologyLevel)} · Magic: ${escapeHtml(overview.magicLevel)}</small>
+        <small>Themes: ${escapeHtml(overview.themes.join(", ") || "Interpreted from the premise")}</small>
+        <small>Boundaries: ${escapeHtml(overview.contentBoundaries.join(", ") || "No additional boundaries")}</small>
+        <small>Starting region: ${escapeHtml(overview.startingRegion)}</small>
+      </div>
+      ${warnings ? '<p><strong>Interpretation notes</strong></p><ul>' + warnings + '</ul>' : ""}
+      ${errors ? '<p><strong>Resolve these conflicts before creating the campaign</strong></p><ul>' + errors + '</ul>' : ""}
+      ${preview}
+      <p class="microcopy">This is a non-spoiler overview. Hidden faction/NPC dossiers, private knowledge, undiscovered rumors and quest details are not shown. Nothing has been saved yet.</p>
+      <div class="form-pair">
+        <button type="button" class="button subtle small" id="edit-campaign-specification">Edit specification</button>
+        <button type="button" class="button primary small" id="confirm-campaign-generation" ${validation.valid ? "" : "disabled"}>Confirm and create campaign</button>
+      </div>`;
+    form.querySelectorAll("input,select,textarea,button[type=submit]").forEach(control => { control.disabled = true; });
+    document.getElementById("edit-campaign-specification").addEventListener("click", () => {
+      form.querySelectorAll("input,select,textarea,button[type=submit]").forEach(control => { control.disabled = false; });
+      review.hidden = true;
+      form.querySelector('[name=setting]').focus();
+    });
+    document.getElementById("confirm-campaign-generation")?.addEventListener("click", async () => {
+      if (!reviewedSpecification || !reviewedFoundation || reviewedSeed == null || busy) return;
+      const campaignId = `campaign-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+      const approvedSpecification = approveCampaignSpecification(reviewedSpecification);
+      const campaignState = createCampaignState({
+        campaignId,
+        campaignName: data.get("campaignName"),
+        characterName: data.get("characterName"),
+        archetype: data.get("archetype"),
+        setting: approvedSpecification.rawConcept,
+        campaignSpecification: approvedSpecification,
+        seed: reviewedSeed,
+      });
+      busy = true;
+      try {
+        await service.createCampaign(campaignState);
+        await loadCampaign(campaignId);
+      } catch (error) {
+        errorMessage = error.message;
+        renderCreateCampaign();
+      } finally {
+        busy = false;
+        if (selectedState) renderGame();
+      }
+    });
   });
 }
 
