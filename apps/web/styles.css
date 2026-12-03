@@ -38,3 +38,12 @@
 .director-data-details p{margin:8px 0 0}
 .director-setup{margin:10px 0 0}
 .director-setup code{color:#e2c795;overflow-wrap:anywhere}
+
+
+.generated-world-panel{border:1px solid var(--line);background:var(--panel)}
+.generated-world-panel>.panel-heading h2{margin:.2rem 0;font-size:1.2rem}
+.world-discoveries{display:grid;gap:.65rem;margin-top:.8rem}
+.world-discovery{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:.75rem 0;border-top:1px solid var(--line)}
+.world-discovery p{margin:.35rem 0 0;color:var(--muted);font-size:.9rem}
+.world-discovery .button{flex-shrink:0}
+@media(max-width:560px){.world-discovery{flex-direction:column}.generated-world-panel .inline-form{display:grid;grid-template-columns:1fr}.generated-world-panel .inline-form button{width:100%}}
