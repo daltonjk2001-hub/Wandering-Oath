@@ -154,7 +154,8 @@ function recordNpcRelationshipEvent(state, payload) {
   if (!textOk(payload.event, 500) || !textOk(payload.reason, 300)) return NO("relationship-event-context-required", "Record what happened and why it meaningfully affects this relationship.");
   const attitudeDelta = payload.attitudeDelta ?? 0;
   const trustDelta = payload.trustDelta ?? 0;
-  if (!boundedInt(attitudeDelta, -4, 4) || !boundedInt(trustDelta, -3, 3) || (attitudeDelta === 0 && trustDelta === 0 && !payload.obligation && !payload.resolveObligationId && !payload.knowledge)) {
+  if (!optionalText(payload.addMotive, 240) || !optionalText(payload.addLimit, 240)) return NO("relationship-profile-change-invalid", "A new motive or limit must be a short, meaningful statement.");
+  if (!boundedInt(attitudeDelta, -4, 4) || !boundedInt(trustDelta, -3, 3) || (attitudeDelta === 0 && trustDelta === 0 && !payload.obligation && !payload.resolveObligationId && !payload.knowledge && !payload.addMotive && !payload.addLimit)) {
     return NO("relationship-change-invalid", "Record a bounded Attitude/Trust change, an obligation change, or new knowledge.");
   }
   const nextAttitude = row.attitude + attitudeDelta;
@@ -184,6 +185,8 @@ function recordNpcRelationshipEvent(state, payload) {
     obligation.status = "resolved";
     obligation.resolvedAt = new Date().toISOString();
   }
+  if (payload.addMotive) row.motives.push(payload.addMotive.trim());
+  if (payload.addLimit) row.limits.push(payload.addLimit.trim());
   if (payload.knowledge) row.knowledge.push({
     fact: payload.knowledge.fact.trim(), source: payload.knowledge.source.trim(),
     visibility: payload.knowledge.visibility ?? "private", learnedAt: new Date().toISOString(),
@@ -337,7 +340,7 @@ function createGoalClock(state, payload) {
     createdAt: new Date().toISOString(), completedAt: null,
   };
   state.clocks.push(clock);
-  if (faction) faction.goalClockIds.push(id);
+  if (faction) { faction.goalClockIds ??= []; faction.goalClockIds.push(id); }
   emit(state, "GoalClockCreated", `Goal clock created: ${clock.name}.`, { clockId: id, factionId: clock.factionId, segments: clock.segments });
   note(state, "world", `A ${clock.segments}-segment goal clock is now active: ${clock.goal}.`, { clockId: id });
   return OK("goal-clock-created", "Goal clock created.", { clock: clone(clock) });
@@ -421,18 +424,20 @@ function resolveSocialCheck(state, payload) {
   if (relationship?.limits?.length && !textOk(payload.limitsConcern, 300)) {
     return NO("social-limits-must-be-addressed", "Address the NPC's established limits before resolving an influence attempt.");
   }
+  const leverageIds = payload.leverageIds ?? [];
+  if (!Array.isArray(leverageIds) || new Set(leverageIds).size !== leverageIds.length) return NO("social-leverage-invalid", "Leverage references must be a unique list of recorded items.");
   const terms = JSON.stringify({
     approachKey: normalizeKey(payload.approachKey),
     request: normalizeKey(payload.request),
     offer: normalizeKey(payload.offer),
     riskThreat: normalizeKey(payload.riskThreat),
-    leverageIds: [...(payload.leverageIds ?? [])].sort(),
+    leverageIds: [...leverageIds].sort(),
   });
   const previousFailure = state.socialChecks.findLast(row => row.npcId === npc.id && row.terms === terms && row.outcome === "failure");
   if (previousFailure) return NO("social-approach-already-failed", "The same failed approach cannot be repeated. Change the offer, evidence, leverage, threat, or circumstances first.");
   if (payload.leverageIds && (!Array.isArray(payload.leverageIds) || payload.leverageIds.some(id => {
     const item = leverageById(state, id);
-    return !item || item.status !== "active" || item.targetId !== npc.id || item.targetType !== "npc";
+    return !item || item.status !== "active" || item.targetId !== npc.id || item.targetType !== "npc" || normalizeKey(item.supportedRequest) !== normalizeKey(payload.request);
   }))) return NO("social-leverage-invalid", "Every leverage item used in this NPC approach must be active and recognized by this NPC.");
   const pc = state.activeCharacter;
   const check = resolvePoolCheck({
