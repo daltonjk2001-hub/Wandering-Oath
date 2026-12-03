@@ -871,6 +871,20 @@ export function reduceCampaignCommand(state, command) {
       if (state.initialized) return no("campaign-already-initialized", "Campaign initialization has already been recorded.");
       state.initialized = true;
       pushEvent(state, "CampaignCreated", `Campaign ${state.meta.name} created.`, { characterId: state.activeCharacter.id, archetype: state.activeCharacter.archetype });
+      for (const generatedFaction of (state.world?.factions ?? [])) {
+        const createdFaction = reduceSocialCommand(state, "recordFaction", {
+          factionId: generatedFaction.id,
+          name: generatedFaction.name,
+          identity: generatedFaction.publicFace,
+          goals: generatedFaction.goal,
+          methods: generatedFaction.methods,
+          reach: "regional",
+          publicReputation: generatedFaction.publicFace,
+          constraints: generatedFaction.role === "opposition" ? ["Its members disagree about acceptable costs."] : ["Its influence depends on local trust and cooperation."],
+          vulnerabilities: ["Its public interests and private goals are not perfectly aligned."],
+        });
+        if (!createdFaction.allowed) return createdFaction;
+      }
       appendJournal(state, "system", `Your chronicle begins. ${state.activeCharacter.name} is the sole player character.`);
       return ok("campaign-created", "Campaign created.");
     case "generateWorldDiscovery": {
