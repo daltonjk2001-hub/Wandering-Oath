@@ -18,8 +18,8 @@ function sampleState() {
       ownedAbilities:["packProtocol"],knownSpells:[],strain:0,injuries:[],
     },
     npcRoster:[{id:"npc-1",name:"Mara Venn",role:"Ferryman",present:true,willing:true,capable:false}],
-    relationships:[{npcId:"npc-1",attitude:1,trust:2,motives:["Protect the ferry crew"],limits:["Will not abandon passengers"],obligations:["One safe crossing"]}],
-    factions:[{name:"Canal Guild",description:"Maintains the locks",standing:1,publicReputation:"Practical",constraints:["Avoids open violence"],vulnerabilities:["Short of provisions"]}],
+    relationships:[{npcId:"npc-1",attitude:1,trust:2,motives:["Protect the ferry crew"],limits:["Will not abandon passengers"],obligations:["One safe crossing"],knowledge:[{fact:"Mara saw the signal before it appeared.",source:"First-hand observation",visibility:"private"}]}],
+    factions:[{name:"Canal Guild",description:"Maintains the locks",identity:"A regional lockkeepers guild",goals:"Keep the canal open",methods:"Bargains and repair crews",standing:1,publicReputation:"Practical",constraints:["Avoids open violence"],vulnerabilities:["Short of provisions"]}],
     clocks:[{name:"Rising Tide",progress:3,segments:4,status:"active"}],
     resourceState:{
       inventories:{"pc-1":{ownerId:"pc-1",ownerName:"Ilyra",currency:3,items:[{name:"Field Kit",category:"tool",quantity:1,condition:"intact",tags:["repair"]}]}},
@@ -52,12 +52,68 @@ test("local Director context includes relevant campaign facts but excludes RNG, 
   assert.equal(context.resources.supplies.water,3);
   assert.equal(context.resources.fatigue,"fatigued");
   assert.equal(context.relationships[0].motives[0],"Protect the ferry crew");
+  assert.equal(context.relationships[0].knowledge[0].visibility,"private");
+  assert.equal(context.factions[0].goals,"Keep the canal open");
+  assert.equal(context.factions[0].methods,"Bargains and repair crews");
   assert.equal(context.clocks[0].progress,3);
   assert.equal(context.encounter.active,false);
   assert.equal("rng" in context,false);
   assert.equal("campaignId" in context,false);
   assert.equal("settings" in context,false);
   assert.equal(JSON.stringify(context).includes("must-not-be-read"),false);
+});
+
+test("Director world context includes only discovered locations and active quest facts",()=>{
+  const state=sampleState();
+  state.world={
+    identity:{name:"Rivenwake",premise:"A new fantasy story is unfolding.",style:"fantasy"},
+    locations:[
+      {id:"known-site",name:"Greyhaven",kind:"Settlement",summary:"A lived-in crossing.",atmosphere:"Rain taps against the shuttered windows.",discovered:true},
+      {id:"hidden-site",name:"The Buried Crown",kind:"Deep site",summary:"A secret vault.",atmosphere:"A hidden chamber waits.",discovered:false,status:"hidden"},
+    ],
+    currentLocationId:"known-site",
+    mainStory:{title:"The Unquiet Signal",premise:"A hidden antagonist directs the signal.",status:"active",currentActIndex:0,acts:[{title:"Follow the First Sign",objective:"Trace the signal to its first source.",status:"active"}]},
+    sideQuests:[
+      {title:"The Missing Store",summary:"Recover supplies.",status:"active"},
+      {title:"The Sealed Name",summary:"A secret quest.",status:"undiscovered"},
+    ],
+    discoveries:[{type:"location",title:"Greyhaven",summary:"The starting settlement."}],
+    rumorLeads:[
+      {id:"known-rumor",title:"A road beneath the road",clue:"A witness heard movement below the old route.",sourceDisclosure:"Unidentified source",reliability:"unverified",status:"discovered",visibility:"discovered"},
+      {id:"hidden-rumor",title:"The buried warning",clue:"A private warning names the hidden vault.",sourceDisclosure:"A hidden NPC",reliability:"unverified",status:"hidden",visibility:"hidden"},
+    ],
+  };
+  const context=createDirectorContext(state);
+  assert.equal(context.world.name,"Rivenwake");
+  assert.equal(context.world.currentLocation.name,"Greyhaven");
+  assert.equal(context.world.knownLocations.length,1);
+  assert.equal(context.world.mainStory.currentObjective,"Trace the signal to its first source.");
+  assert.equal(context.world.activeSideQuests.length,1);
+  assert.equal(context.world.knownRumors.length,1);
+  assert.equal(context.world.knownRumors[0].title,"A road beneath the road");
+  const serialized=JSON.stringify(context);
+  assert.equal(serialized.includes("The Buried Crown"),false);
+  assert.equal(serialized.includes("The Sealed Name"),false);
+  assert.equal(serialized.includes("The buried warning"),false);
+  assert.equal(serialized.includes("hidden NPC"),false);
+  assert.equal(serialized.includes("hidden antagonist"),false);
+});
+
+test("Director narration uses the generated location atmosphere and current main-story thread",()=>{
+  const state=sampleState();
+  state.world={
+    identity:{name:"Rivenwake",premise:"A generated world."},
+    locations:[{id:"site",name:"Greyhaven",summary:"A crossing.",atmosphere:"Rain taps against the shuttered windows.",discovered:true}],
+    currentLocationId:"site",
+    mainStory:{currentActIndex:0,acts:[{title:"Act I",objective:"Trace the signal to its first source."}]},
+    sideQuests:[],discoveries:[],
+  };
+  const response=generateLocalDirectorResponse({
+    context:createDirectorContext(state),
+    playerIntent:"I compare the old marks and search for a safe way forward.",
+  });
+  assert.ok(response.narration.includes("Rain taps against the shuttered windows."));
+  assert.ok(response.narration.includes("Trace the signal to its first source."));
 });
 
 test("different player approaches produce different skills, check recommendations, and approach plans",()=>{
