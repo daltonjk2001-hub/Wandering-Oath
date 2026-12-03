@@ -113,9 +113,21 @@ export function validateCampaignSpecification(specification) {
   if (!SCALES.has(settings.scale)) errors.push("The campaign scale is outside the supported range.");
   if (!TECHNOLOGY.has(settings.technologyLevel)) errors.push("The technology level is outside the supported range.");
   if (!MAGIC.has(settings.magicLevel)) errors.push("The magic level is outside the supported range.");
-  const contradictions = specification.validation?.blockingContradictions ?? [];
+  if (specification.rawConceptHash !== hashText(specification.rawConcept)) {
+    errors.push("The Campaign Specification raw-concept fingerprint does not match the preserved original concept.");
+  }
+  const expected = createCampaignSpecification({
+    rawConcept: specification.rawConcept,
+    ...settings,
+    playerReviewed: specification.playerReviewed === true
+  });
+  if (JSON.stringify(expected.genres) !== JSON.stringify(specification.genres)) {
+    errors.push("The selected genre profiles do not match the parsed original concept.");
+  }
+  if (expected.genreMode !== specification.genreMode) errors.push("The Campaign Specification genre mode is inconsistent.");
+  const contradictions = expected.validation?.blockingContradictions ?? [];
   for (const item of contradictions) errors.push(item.message);
-  return { valid: errors.length === 0, errors, warnings: specification.validation?.warnings ?? [] };
+  return { valid: errors.length === 0, errors, warnings: expected.validation?.warnings ?? [] };
 }
 
 export function approveCampaignSpecification(specification) {
