@@ -1,0 +1,759 @@
+import {
+  activateCoordinatedAssault,
+  activateFormationCommander,
+  activateBattlefieldMaestro,
+  reallocateGroupSupply,
+  designateSoloContingency,
+  executeSoloContingency,
+  beginGroupRitual,
+  resolveGroupRitualContribution,
+  beginSoloRitual,
+  recordCompletedRitualStage,
+  beginNextRitualStage,
+  protectRitualCheckpoint,
+  applyRitualInterruption,
+  endRitualInstance,
+} from "./ability-engine.mjs";
+
+export const EXECUTABLE_ABILITY_IDS = Object.freeze([
+  "combatReadiness", "battlefieldReader", "coordinatedAssault", "formationCommander", "battlefieldMaestro",
+  "packProtocol", "expeditionRoutine", "expeditionLogistics", "remoteOutfitter", "unchartedPassage",
+  "etiquette", "negotiationPivot", "networkedContact", "brokerNetwork", "coalitionArchitect",
+  "improviser", "diagnosticMind", "fieldEngineer", "masterworkPlanner", "grandInnovator",
+  "spellShaping", "magicalWard", "counterweave", "ritualAuthority", "arcaneArchitect",
+]);
+
+const WEAPON_PROFILES = Object.freeze({
+  light: { impact:1, damageType:"physical", range:"melee", attribute:"Agility", skill:"Melee Weapons" },
+  standard: { impact:2, damageType:"physical", range:"melee", attribute:"Might", skill:"Melee Weapons" },
+  heavy: { impact:3, damageType:"physical", range:"melee", attribute:"Might", skill:"Melee Weapons" },
+  bow: { impact:2, damageType:"physical", range:"ranged", attribute:"Agility", skill:"Ranged Weapons" },
+});
+const SUPPLY_TYPES = Object.freeze(["food", "water", "fuel", "medicine"]);
+const no = (code, message, extra = {}) => ({ allowed:false, code, message, ...extra });
+const ok = (code, message, extra = {}) => ({ allowed:true, code, message, ...extra });
+const safeText = (value, max = 300) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
+const clean = value => value.trim();
+const listOfText = (value, min = 1, max = 8, itemMax = 240) =>
+  Array.isArray(value) && value.length >= min && value.length <= max &&
+  value.every(item => safeText(item, itemMax));
+
+function abilityState(campaign) {
+  campaign.abilityState ??= {};
+  const state = campaign.abilityState;
+  state.ownedAbilities = [...(campaign.activeCharacter?.ownedAbilities ?? [])];
+  state.sessionId = campaign.chapter?.id ?? state.sessionId ?? null;
+  state.useLedger ??= { encounter:{}, travelLeg:{}, ritual:{}, session:{} };
+  state.characterAbilityUses ??= {};
+  return state;
+}
+
+function inventoryFor(campaign, ownerId = campaign.activeCharacter.id) {
+  const resources = campaign.resourceState ?? {};
+  resources.inventories ??= {};
+  resources.inventories[ownerId] ??= { ownerId, ownerName:ownerId === campaign.activeCharacter.id ? campaign.activeCharacter.name : ownerId, items:[], currency:0 };
+  resources.inventories[ownerId].items ??= [];
+  campaign.resourceState = resources;
+  return resources.inventories[ownerId];
+}
+
+function nextId(campaign, kind, length) {
+  return (campaign.campaignId || "campaign") + ":ability:" + kind + ":" + (length + 1);
+}
+
+function appendRecord(campaign, field, kind, value) {
+  campaign[field] ??= [];
+  const record = { id:nextId(campaign, kind, campaign[field].length), createdAt:new Date().toISOString(), ...value };
+  campaign[field].push(record);
+  return record;
+}
+
+function sceneId(campaign) {
+  return campaign.scene?.status === "active" ? campaign.scene.id : null;
+}
+
+function sessionId(campaign) {
+  return campaign.chapter?.active === true ? campaign.chapter.id : null;
+}
+
+function claimUse(campaign, abilityId, scope, token) {
+  if (!safeText(token, 160)) return no("ability-scope-unavailable", "The required scene, session, project, or campaign-arc boundary is not active or identified.");
+  const state = abilityState(campaign);
+  const ledger = state.characterAbilityUses;
+  ledger[abilityId] ??= {};
+  const key = scope + ":" + token;
+  if (ledger[abilityId][key]) return no("ability-use-already-spent", "This ability's use for the current " + scope + " has already been spent.", { priorUse:ledger[abilityId][key] });
+  ledger[abilityId][key] = { scope, token, usedAt:new Date().toISOString() };
+  return null;
+}
+
+function event(campaign, type, summary, data = {}) {
+  campaign.eventSequence = (campaign.eventSequence ?? 0) + 1;
+  const row = {
+    id:campaign.campaignId + ":event:" + campaign.eventSequence,
+    sequence:campaign.eventSequence, type, summary,
+    data:structuredClone(data), at:new Date().toISOString(),
+  };
+  campaign.domainEvents ??= [];
+  campaign.domainEvents.push(row);
+  if (campaign.meta) campaign.meta.updatedAt = row.at;
+  return row;
+}
+
+function journal(campaign, kind, text, details = {}) {
+  campaign.journal ??= [];
+  const row = {
+    id:campaign.campaignId + ":journal:" + (campaign.journal.length + 1),
+    kind, text, details:structuredClone(details), at:new Date().toISOString(),
+    sceneId:campaign.scene?.id ?? null, chapterId:campaign.chapter?.id ?? null,
+  };
+  campaign.journal.push(row);
+  if (campaign.journal.length > 1000) campaign.journal.splice(0, campaign.journal.length - 1000);
+  return row;
+}
+
+function npcById(campaign, id) {
+  return (campaign.npcRoster ?? []).find(npc => npc.id === id && npc.present !== false) ?? null;
+}
+function relationshipById(campaign, id) {
+  return (campaign.relationships ?? []).find(row => row.id === id && row.subjectId === campaign.activeCharacter.id) ?? null;
+}
+function factionById(campaign, id) {
+  return (campaign.factions ?? []).find(row => row.id === id) ?? null;
+}
+function useSession(campaign, abilityId) {
+  return claimUse(campaign, abilityId, "session", sessionId(campaign));
+}
+function useScene(campaign, abilityId) {
+  return claimUse(campaign, abilityId, "scene", sceneId(campaign));
+}
+function useArc(campaign, abilityId, request) {
+  const token = request.arcId ?? campaign.currentArcId ?? campaign.meta?.currentArcId;
+  return claimUse(campaign, abilityId, "campaign arc", token);
+}
+
+function legacyAbility(campaign, abilityId, request) {
+  const state = abilityState(campaign);
+  state.encounterId = campaign.encounter?.id ?? state.encounterId ?? null;
+  state.travelLegId = campaign.travel?.activeLeg?.id ?? state.travelLegId ?? null;
+  state.travelLegStarted = campaign.travel?.activeLeg?.started === true || campaign.travelLegStarted === true;
+  if (!Array.isArray(state.actors) || state.actors.length === 0) {
+    state.actors = (campaign.npcRoster ?? []).filter(npc => npc.present !== false).map(npc => ({
+      id:npc.id, willing:npc.willing === true, capable:npc.capable === true,
+      canActBeforeOpeningExpires:npc.canActBeforeOpeningExpires !== false,
+      actionAvailable:true, followingPlan:npc.followingPlan === true,
+      qualifications:Array.isArray(npc.qualifications) ? [...npc.qualifications] : [],
+    }));
+  }
+  switch (abilityId) {
+    case "coordinatedAssault":
+      return activateCoordinatedAssault(state, request);
+    case "formationCommander":
+      return activateFormationCommander(state, request);
+    case "battlefieldMaestro":
+      return activateBattlefieldMaestro(state, request);
+    case "expeditionLogistics":
+      if (request.action === "groupReallocation") return reallocateGroupSupply(state, request);
+      if (request.action === "designateSoloContingency") return designateSoloContingency(state, request);
+      if (request.action === "executeSoloContingency") return executeSoloContingency(state, request);
+      return no("ability-action-invalid", "Expedition Logistics action must be groupReallocation, designateSoloContingency, or executeSoloContingency.");
+    case "ritualAuthority":
+      switch (request.action) {
+        case "beginGroupRitual": return beginGroupRitual(state, request.ritual, request.participants, request.assignments);
+        case "resolveGroupContribution": return resolveGroupRitualContribution(state, request.ritual, request.contribution);
+        case "beginSoloRitual": return beginSoloRitual(state, request.ritual);
+        case "completeStage": return recordCompletedRitualStage(state, request.ritualId, request.stageId);
+        case "beginNextStage": return beginNextRitualStage(state, request.ritualId);
+        case "protectCheckpoint": return protectRitualCheckpoint(state, request.ritual, request.checkpoint);
+        case "applyInterruption": return applyRitualInterruption(state, request.ritual, request.interruption);
+        case "endRitual": return endRitualInstance(state, request.ritualId);
+        default: return no("ability-action-invalid", "Ritual Authority action is not a supported ritual lifecycle operation.");
+      }
+    default:
+      return null;
+  }
+}
+
+function activateCombatReadiness(campaign, request) {
+  if (campaign.encounter?.active) return no("combat-already-started", "Combat Readiness must be completed before the structured encounter begins.");
+  const inventory = inventoryFor(campaign);
+  const weapon = inventory.items.find(item => item.id === request.weaponItemId);
+  if (!weapon || weapon.category !== "weapon" || weapon.quantity < 1 || weapon.condition === "broken" || weapon.accessible === false) {
+    return no("carried-weapon-unavailable", "Choose an accessible, intact weapon with at least one carried unit.");
+  }
+  if (!Object.hasOwn(WEAPON_PROFILES, request.weaponProfile)) return no("weapon-profile-required", "Choose a supported Light, Standard, Heavy, or Bow weapon profile for the carried weapon.");
+  if (!safeText(request.stance, 80)) return no("ordinary-stance-required", "Record the ordinary prepared stance being adopted.");
+  const profile = WEAPON_PROFILES[request.weaponProfile];
+  campaign.activeCharacter.combatProfile ??= {};
+  campaign.activeCharacter.combatProfile.weapon = { ...profile, name:weapon.name, itemId:weapon.id };
+  campaign.activeCharacter.combatProfile.preparedStance = clean(request.stance);
+  campaign.activeCharacter.combatProfile.preparedWeaponItemId = weapon.id;
+  weapon.equipped = true;
+  const state = abilityState(campaign);
+  state.preparedCombat = {
+    sceneId:campaign.scene?.id ?? null, weaponItemId:weapon.id, weaponName:weapon.name,
+    weaponProfile:request.weaponProfile, stance:clean(request.stance),
+  };
+  return ok("combat-readiness-prepared", "The recorded carried weapon is readied and the ordinary stance is saved for the next encounter. No attack, bonus, or extra action is granted.", { preparedCombat:structuredClone(state.preparedCombat), weapon:structuredClone(campaign.activeCharacter.combatProfile.weapon) });
+}
+
+function activateBattlefieldReader(campaign, request) {
+  const encounter = campaign.encounter;
+  if (!encounter?.active) return no("encounter-required", "Battlefield Reader requires an active structured encounter.");
+  const target = (encounter.participants ?? []).find(actor => actor.id === request.targetId && actor.kind === "npc");
+  if (!target) return no("observed-opponent-required", "Choose a present opponent in the current encounter.");
+  const log = encounter.combatLog ?? [];
+  const targetActions = log.filter(row => row.attackerId === target.id || row.casterId === target.id);
+  const pcActions = log.filter(row => row.attackerId === campaign.activeCharacter.id || row.casterId === campaign.activeCharacter.id);
+  if (targetActions.length < 1 || pcActions.length < 1) return no("exchange-not-observed", "Observe at least one resolved opponent action and one resolved PC action before asking for a tactical tendency.");
+  const ranges = targetActions.map(row => row.weapon?.range ?? (row.type === "spell" ? "magical" : null)).filter(Boolean);
+  const rangeCounts = ranges.reduce((all, range) => ({ ...all, [range]:(all[range] ?? 0) + 1 }), {});
+  const repeatedRange = Object.entries(rangeCounts).sort((a,b) => b[1] - a[1])[0];
+  const targets = targetActions.map(row => row.targetName).filter(Boolean);
+  const repeatedTarget = targets.reduce((all, name) => ({ ...all, [name]:(all[name] ?? 0) + 1 }), {});
+  const focus = Object.entries(repeatedTarget).sort((a,b) => b[1] - a[1])[0];
+  let observation;
+  if (targetActions.length >= 2 && repeatedRange && repeatedRange[1] >= 2) {
+    observation = "Observed repeated " + repeatedRange[0] + " actions (" + repeatedRange[1] + " recorded instances).";
+  } else if (targetActions.length >= 2 && focus && focus[1] >= 2) {
+    observation = "Observed repeated pressure against " + focus[0] + " (" + focus[1] + " recorded instances).";
+  } else {
+    const latest = targetActions[targetActions.length - 1];
+    observation = latest.weapon?.name
+      ? "Most recent visible commitment: " + latest.weapon.name + (latest.weapon.range ? " (" + latest.weapon.range + ")" : "") + "."
+      : "Most recent visible commitment: " + (latest.spellName ?? latest.actionCost ?? "a resolved action") + ".";
+  }
+  const question = safeText(request.question, 240) ? clean(request.question) : "What visible tactical tendency or commitment is supported by these actions?";
+  const record = appendRecord(campaign, "battlefieldReadings", "battlefield-reading", {
+    abilityId:"battlefieldReader", encounterId:encounter.id, targetId:target.id, targetName:target.name,
+    observation, question, evidence:targetActions.map(row => ({
+      attackerId:row.attackerId ?? row.casterId, targetId:row.targetId ?? null,
+      weapon:row.weapon?.name ?? null, range:row.weapon?.range ?? null, spellName:row.spellName ?? null,
+    })),
+  });
+  return ok("battlefield-reading-recorded", observation, { reading:record, hiddenMotivesRevealed:false, exactStatisticsRevealed:false, futureActionsPredicted:false });
+}
+
+function activatePackProtocol(campaign, request) {
+  const state = abilityState(campaign);
+  const inventory = inventoryFor(campaign);
+  if (request.action === "prepare") {
+    if (!Array.isArray(request.itemIds) || request.itemIds.length < 1 || request.itemIds.length > 10 || new Set(request.itemIds).size !== request.itemIds.length) {
+      return no("quick-access-loadout-invalid", "Choose one to ten unique item IDs for the documented quick-access loadout.");
+    }
+    const items = request.itemIds.map(id => inventory.items.find(item => item.id === id));
+    if (items.some(item => !item || item.quantity < 1 || item.condition === "broken" || item.accessible === false)) {
+      return no("quick-access-item-unavailable", "Every loadout item must be carried, accessible, and usable.");
+    }
+    state.quickAccessLoadout = { ownerId:campaign.activeCharacter.id, itemIds:[...request.itemIds], preparedAt:new Date().toISOString() };
+    return ok("quick-access-loadout-prepared", "The carried items are recorded in a quick-access loadout. Inventory, Bulk, and capacity are unchanged.", { loadout:structuredClone(state.quickAccessLoadout) });
+  }
+  if (request.action === "retrieve") {
+    const loadout = state.quickAccessLoadout;
+    if (loadout?.ownerId !== campaign.activeCharacter.id || !loadout.itemIds?.includes(request.itemId)) return no("item-not-in-quick-access-loadout", "Prepare the item in your Pack Protocol loadout before retrieving it.");
+    const item = inventory.items.find(row => row.id === request.itemId);
+    if (!item || item.quantity - (item.reservedQuantity ?? 0) < 1 || item.condition === "broken" || item.accessible === false) return no("quick-access-item-unavailable", "The selected item is lost, inaccessible, reserved, or unusable.");
+    const used = useScene(campaign, "packProtocol");
+    if (used) return used;
+    state.lastQuickAccessRetrieval = { itemId:item.id, itemName:item.name, sceneId:campaign.scene.id, retrievedAt:new Date().toISOString() };
+    return ok("quick-access-item-retrieved", item.name + " is retrieved from the prepared loadout without a separate search step.", { item:structuredClone(item), inventoryChanged:false });
+  }
+  return no("ability-action-invalid", "Pack Protocol action must be prepare or retrieve.");
+}
+
+function metricValue(campaign, metric) {
+  const resources = campaign.resourceState ?? {};
+  const supplies = resources.expeditionSupplies ?? {};
+  if (SUPPLY_TYPES.includes(metric)) return Number.isFinite(supplies[metric]) ? supplies[metric] : 0;
+  if (metric === "equipmentWear") {
+    const inventory = resources.inventories?.[campaign.activeCharacter.id]?.items ?? [];
+    return inventory.reduce((sum,item) => sum + (item.condition === "broken" ? 2 : item.condition === "damaged" ? 1 : 0), 0);
+  }
+  if (metric === "exposure") {
+    if (Number.isFinite(resources.exposureScore)) return resources.exposureScore;
+    const hazards = campaign.travel?.activeLeg?.hazards ?? [];
+    return hazards.filter(row => row.status === "open").reduce((sum,row) => sum + (row.severity === "major" ? 2 : 1), 0);
+  }
+  return null;
+}
+
+function activateExpeditionRoutine(campaign, request) {
+  const state = abilityState(campaign);
+  const metrics = [...SUPPLY_TYPES, "equipmentWear", "exposure"];
+  if (!metrics.includes(request.metric)) return no("expedition-risk-unsupported", "Track one supported risk: food, water, fuel, medicine, equipmentWear, or recorded travel exposure.");
+  if (!Number.isInteger(request.threshold) || request.threshold < 0 || request.threshold > 10000) return no("expedition-threshold-invalid", "Set a whole-number threshold from 0 to 10000.");
+  const value = metricValue(campaign, request.metric);
+  if (value === null) return no("expedition-risk-not-recorded", "This campaign has no recorded value for the selected expedition risk yet.");
+  if (request.metric === "equipmentWear" || request.metric === "exposure") {
+    if (request.threshold < 1) return no("expedition-threshold-invalid", "Equipment wear and exposure thresholds must be at least one.");
+  }
+  state.expeditionRoutine = {
+    metric:request.metric, threshold:request.threshold,
+    direction:["equipmentWear","exposure"].includes(request.metric) ? "at-or-above" : "at-or-below",
+    establishedAt:new Date().toISOString(), warningActive:false, sourceSceneId:campaign.scene?.id ?? null,
+  };
+  return ok("expedition-routine-established", "The selected expedition risk is now monitored against its recorded threshold. The routine warns; it does not prevent the risk or replace checks.", { routine:structuredClone(state.expeditionRoutine), currentValue:value });
+}
+
+function activateRemoteOutfitter(campaign, request) {
+  if (request.settledRegion !== true || request.supplyNetworkKnown !== true) return no("supply-network-unavailable", "Remote Outfitter requires a settled region and an established ordinary supply network.");
+  if (!safeText(request.sourceName, 120) || !safeText(request.accessBasis, 240)) return no("supply-source-context-required", "Identify a plausible local source and the recorded basis for access.");
+  if (!Array.isArray(request.supplyTypes) || request.supplyTypes.length < 1 || request.supplyTypes.some(type => !SUPPLY_TYPES.includes(type)) || new Set(request.supplyTypes).size !== request.supplyTypes.length) {
+    return no("ordinary-supply-types-invalid", "Choose one or more unique ordinary supply types: food, water, fuel, or medicine.");
+  }
+  let contact = null;
+  if (request.sourceType === "contact") {
+    const relationship = relationshipById(campaign, request.relationshipId);
+    if (!relationship?.contact || relationship.contact.willingness === "unwilling") return no("outfitter-contact-unavailable", "A contact source must be an existing relationship with recorded access and must not be explicitly unwilling.");
+    contact = { relationshipId:relationship.id, npcId:relationship.npcId, npcName:relationship.npcName, access:relationship.contact.access, willingness:relationship.contact.willingness };
+  } else if (!["market","exchange"].includes(request.sourceType)) {
+    return no("supply-source-type-invalid", "Choose a market, contact, or exchange source.");
+  }
+  if (request.sourceType === "exchange" && !safeText(request.exchangeTerms, 240)) return no("exchange-terms-required", "Record the plausible goods, service, or obligation expected in exchange.");
+  if (request.sourceType === "market" && !safeText(request.localAvailabilityBasis, 120)) return no("market-evidence-required", "Record what establishes that this ordinary supply network exists locally.");
+  const record = appendRecord(campaign, "outfitterLeads", "outfitter-lead", {
+    abilityId:"remoteOutfitter", sourceName:clean(request.sourceName), sourceType:request.sourceType,
+    accessBasis:clean(request.accessBasis), supplyTypes:[...request.supplyTypes], contact,
+    exchangeTerms:safeText(request.exchangeTerms, 240) ? clean(request.exchangeTerms) : null,
+    availabilityBasis:safeText(request.localAvailabilityBasis, 120) ? clean(request.localAvailabilityBasis) : null,
+    status:"access-lead-recorded", purchaseCompleted:false, suppliesCreated:0,
+  });
+  return ok("outfitter-access-arranged", "A plausible ordinary-supply access lead is recorded. No stock, currency, rare goods, or free supplies are created; any purchase or exchange must still be resolved normally.", { lead:record });
+}
+
+function activateUnchartedPassage(campaign, request) {
+  const clues = request.clues;
+  if (!listOfText(clues, 1, 8, 240) || !safeText(request.approach, 300) || !safeText(request.uncertainty, 240)) {
+    return no("route-assessment-context-required", "Provide at least one meaningful recorded clue, one plausible approach, and the most important uncertainty to investigate.");
+  }
+  const used = useSession(campaign, "unchartedPassage");
+  if (used) return used;
+  const record = appendRecord(campaign, "routeAssessments", "route-assessment", {
+    abilityId:"unchartedPassage", clues:clues.map(clean), approach:clean(request.approach),
+    uncertainty:clean(request.uncertainty), status:"provisional-approach",
+    mapRevealed:false, safetyGuaranteed:false, hazardsNegated:false,
+  });
+  return ok("route-assessment-recorded", "One clue-grounded route approach and its main uncertainty are recorded for this session.", { assessment:record });
+}
+
+function activateEtiquette(campaign, request) {
+  if (!safeText(request.cultureOrInstitution, 160) || !safeText(request.protocol, 300) || !safeText(request.evidence, 300)) {
+    return no("etiquette-evidence-required", "Identify the encountered culture or institution, the protocol to observe, and the evidence already recorded in this campaign.");
+  }
+  const evidence = clean(request.evidence).toLowerCase();
+  const known = (campaign.journal ?? []).some(row => (row.text ?? "").toLowerCase().includes(evidence)) ||
+    (campaign.factions ?? []).some(row => (row.name + " " + row.identity).toLowerCase().includes(evidence)) ||
+    (campaign.relationships ?? []).some(row => (row.npcName + " " + (row.contact?.role ?? "")).toLowerCase().includes(evidence));
+  if (!known) return no("etiquette-evidence-not-recorded", "The encounter evidence must match an existing journal entry, faction, or recorded relationship; this ability does not invent cultural facts.");
+  const record = appendRecord(campaign, "socialProtocols", "social-protocol", {
+    abilityId:"etiquette", cultureOrInstitution:clean(request.cultureOrInstitution),
+    protocol:clean(request.protocol), evidence:clean(request.evidence),
+  });
+  return ok("social-protocol-recorded", "A basic form of address, audience protocol, or obvious breach is recorded from encountered evidence. Welcome and attitude remain unchanged.", { protocolRecord:record });
+}
+
+function activateNegotiationPivot(campaign, request) {
+  const check = (campaign.socialChecks ?? []).find(row => row.id === request.socialCheckId);
+  if (!check) return no("negotiation-objection-not-found", "Choose a recorded social check that states the other party's objection or concern.");
+  if (!safeText(request.alternativeTerm, 300) || !safeText(request.coreRequest, 300)) return no("alternative-term-required", "State one alternative term and the core request it preserves.");
+  if (check.outcome === "success") return no("negotiation-pivot-unneeded", "The recorded negotiation did not leave an unresolved objection; this ability requires a stated objection.");
+  if (!check.otherSideWants && !check.otherSideFears) return no("negotiation-objection-not-recorded", "The recorded check has no stated want or fear to address.");
+  const record = appendRecord(campaign, "negotiationPivots", "negotiation-pivot", {
+    abilityId:"negotiationPivot", socialCheckId:check.id, npcId:check.npcId,
+    objection:{ wants:check.otherSideWants, fears:check.otherSideFears },
+    coreRequest:clean(request.coreRequest), alternativeTerm:clean(request.alternativeTerm),
+    evaluation:"awaiting-normal-NPC-response",
+  });
+  return ok("negotiation-pivot-proposed", "One alternative term addressing the recorded objection is proposed. The NPC evaluates it normally; no concession or attitude change is automatic.", { pivot:record });
+}
+
+function activateNetworkedContact(campaign, request) {
+  if (!safeText(request.purpose, 240)) return no("contact-purpose-required", "State the concrete purpose for the contact lead.");
+  const relationship = relationshipById(campaign, request.relationshipId);
+  if (!relationship?.contact || relationship.contact.willingness === "unwilling") return no("network-contact-not-established", "Choose an existing recorded community relationship with a contact role and access that is not explicitly unwilling.");
+  const used = useSession(campaign, "networkedContact");
+  if (used) return used;
+  const record = appendRecord(campaign, "contactLeads", "contact-lead", {
+    abilityId:"networkedContact", purpose:clean(request.purpose),
+    relationshipId:relationship.id, npcId:relationship.npcId, npcName:relationship.npcName,
+    role:relationship.contact.role, access:relationship.contact.access,
+    willingness:relationship.contact.willingness, cost:relationship.contact.cost,
+    cooperationGuaranteed:false, informationGuaranteed:false,
+  });
+  return ok("network-contact-identified", relationship.npcName + " is recorded as a plausible intermediary for the stated purpose, within their existing access and limits.", { contactLead:record });
+}
+
+function activateBrokerNetwork(campaign, request) {
+  if (!Array.isArray(request.relationshipIds) || request.relationshipIds.length !== 2 || new Set(request.relationshipIds).size !== 2) {
+    return no("broker-parties-required", "Choose exactly two distinct recorded NPC relationships.");
+  }
+  if (!safeText(request.purpose, 240) || !safeText(request.sharedTerms, 300) || !safeText(request.firstPartyTerms, 240) || !safeText(request.secondPartyTerms, 240)) {
+    return no("broker-terms-required", "Record the purpose, common terms, and separate terms each party would need to consider the meeting or exchange.");
+  }
+  const relationships = request.relationshipIds.map(relationshipById.bind(null, campaign));
+  if (relationships.some(row => !row || !row.contact || row.contact.willingness === "unwilling")) {
+    return no("broker-party-not-receptive", "Both parties need an existing contact relationship and must be willing, cautious, or potentially receptive rather than explicitly unwilling.");
+  }
+  if (relationships[0].npcId === relationships[1].npcId) return no("broker-parties-not-distinct", "The two parties must be different NPCs.");
+  const used = useSession(campaign, "brokerNetwork");
+  if (used) return used;
+  const record = appendRecord(campaign, "brokeredMeetings", "brokered-meeting", {
+    abilityId:"brokerNetwork", purpose:clean(request.purpose), sharedTerms:clean(request.sharedTerms),
+    parties:relationships.map((row,index) => ({
+      relationshipId:row.id, npcId:row.npcId, npcName:row.npcName,
+      contactRole:row.contact.role, access:row.contact.access, willingness:row.contact.willingness,
+      termsNeeded:index === 0 ? clean(request.firstPartyTerms) : clean(request.secondPartyTerms),
+    })),
+    status:"terms-proposed", attendanceConfirmed:false, agreementConfirmed:false,
+  });
+  return ok("brokered-meeting-arranged", "A meeting or exchange proposal and each party's terms are recorded. Attendance, trust, agreement, and disclosure remain each party's choice.", { meeting:record });
+}
+
+function activateCoalitionArchitect(campaign, request) {
+  if (!Array.isArray(request.factionIds) || request.factionIds.length < 2 || request.factionIds.length > 3 || new Set(request.factionIds).size !== request.factionIds.length) {
+    return no("coalition-factions-invalid", "Choose two or three distinct recorded factions.");
+  }
+  if (!safeText(request.sharedObjective, 240) || !Array.isArray(request.evidenceByFaction) || request.evidenceByFaction.length !== request.factionIds.length) {
+    return no("coalition-objective-evidence-required", "Supply the shared objective and one recorded goal excerpt for each selected faction.");
+  }
+  const factions = request.factionIds.map(factionById.bind(null, campaign));
+  if (factions.some(row => !row)) return no("coalition-faction-not-found", "Every coalition member must be an existing campaign faction.");
+  for (const faction of factions) {
+    const evidence = request.evidenceByFaction.find(row => row.factionId === faction.id)?.evidence;
+    if (!safeText(evidence, 240) || !faction.goals.toLowerCase().includes(clean(evidence).toLowerCase())) {
+      return no("coalition-shared-goal-not-demonstrated", "Each faction needs an evidence excerpt that appears in its recorded goals; do not assume a shared objective.");
+    }
+  }
+  const used = useArc(campaign, "coalitionArchitect", request);
+  if (used) return used;
+  const conflicts = [];
+  for (const faction of factions) {
+    for (const rival of faction.rivalries ?? []) {
+      const other = factions.find(row => row.id !== faction.id && (rival.toLowerCase().includes(row.name.toLowerCase()) || rival.toLowerCase().includes(row.id.toLowerCase())));
+      if (other) conflicts.push({ factionId:faction.id, otherFactionId:other.id, recordedRivalry:rival });
+    }
+  }
+  const record = appendRecord(campaign, "coalitionProposals", "coalition-proposal", {
+    abilityId:"coalitionArchitect", arcId:request.arcId ?? campaign.currentArcId ?? campaign.meta?.currentArcId,
+    sharedObjective:clean(request.sharedObjective),
+    factions:factions.map(row => ({ factionId:row.id, name:row.name, evidence:clean(request.evidenceByFaction.find(item => item.factionId === row.id).evidence), constraints:[...(row.constraints ?? [])] })),
+    recordedConflicts:conflicts, status:"proposed-awaiting-faction-consent", consentByFaction:{},
+    factionResourcesGranted:false, standingChanged:false,
+  });
+  return ok("coalition-proposed", "A coalition proposal is recorded around evidence of shared goals. Each faction retains its own constraints, rivalry, resources, and consent.", { coalition:record });
+}
+
+function activateImproviser(campaign, request) {
+  if (!sceneId(campaign)) return no("active-scene-required", "Improviser is used in an active scene with nearby materials.");
+  if (!safeText(request.name, 100) || !safeText(request.function, 240) || !safeText(request.description, 300)) {
+    return no("improvised-aid-description-required", "Describe the simple temporary aid, its limited function, and how it is constructed.");
+  }
+  if (!Array.isArray(request.materials) || request.materials.length < 1 || request.materials.length > 4) return no("improvised-materials-required", "Select one to four recorded ordinary material or gear stacks.");
+  const inventory = inventoryFor(campaign);
+  const plan = [];
+  let bulk = 0;
+  for (const row of request.materials) {
+    if (!safeText(row.itemId, 120) || !Number.isInteger(row.quantity) || row.quantity < 1) return no("improvised-material-invalid", "Each material needs a valid item ID and positive whole quantity.");
+    const item = inventory.items.find(entry => entry.id === row.itemId);
+    const ordinary = item && ["material","gear","other"].includes(item.category) &&
+      (item.materialGrade === null || item.materialGrade === undefined || item.materialGrade === "Common") &&
+      item.condition !== "broken" && item.accessible !== false;
+    if (!ordinary || item.quantity - (item.reservedQuantity ?? 0) < row.quantity) return no("ordinary-material-unavailable", "Only available, ordinary, non-broken material, gear, or other items can be repurposed.");
+    plan.push({ item, quantity:row.quantity });
+    bulk += item.bulk * row.quantity;
+  }
+  const use = useScene(campaign, "improviser");
+  if (use) return use;
+  const spent = [];
+  for (const row of plan) {
+    row.item.quantity -= row.quantity;
+    spent.push({ itemId:row.item.id, name:row.item.name, quantity:row.quantity });
+  }
+  const createdId = nextId(campaign, "improvised-aid", (inventory.items ?? []).length);
+  const aid = {
+    id:createdId, name:clean(request.name), category:"gear", bulk, quantity:1, reservedQuantity:0,
+    equipped:false, quality:"Temporary", description:clean(request.description),
+    materialType:null, materialGrade:null, toolKind:null,
+    tags:["temporary","improvised",campaign.scene.id], condition:"intact",
+    temporaryFunction:clean(request.function), temporaryUntilSceneId:campaign.scene.id,
+    createdAt:new Date().toISOString(),
+  };
+  inventory.items.push(aid);
+  const record = appendRecord(campaign, "improvisedAids", "improvised-aid-record", {
+    abilityId:"improviser", sceneId:campaign.scene.id, itemId:aid.id, name:aid.name,
+    function:aid.temporaryFunction, materials:spent, expiresWithScene:true,
+    permanentUpgrade:false, newWeaponStatistics:false,
+  });
+  return ok("temporary-aid-created", "Ordinary carried materials are consumed and repurposed into one simple temporary aid. It has no weapon statistics or permanent upgrade.", { aid, record });
+}
+
+function resolveDiagnosticTarget(campaign, request) {
+  if (request.targetType === "item") return inventoryFor(campaign).items.find(row => row.id === request.targetId) ?? null;
+  if (request.targetType === "project") return (campaign.projects ?? []).find(row => row.id === request.targetId) ?? null;
+  if (request.targetType === "npc") return npcById(campaign, request.targetId);
+  if (request.targetType === "scene") return campaign.scene?.id === request.targetId ? campaign.scene : null;
+  return null;
+}
+
+function activateDiagnosticMind(campaign, request) {
+  const target = resolveDiagnosticTarget(campaign, request);
+  if (!target) return no("diagnostic-target-not-recorded", "Choose a recorded inventory item, project, present NPC, or current scene as the examination target.");
+  if (!listOfText(request.evidence, 1, 6, 240) || !safeText(request.question, 240)) {
+    return no("diagnostic-evidence-required", "Record one to six examined facts and one focused question about a likely failure point or next diagnostic step.");
+  }
+  const record = appendRecord(campaign, "diagnosticRequests", "diagnostic-request", {
+    abilityId:"diagnosticMind", targetType:request.targetType, targetId:request.targetId,
+    targetName:target.name ?? target.title ?? target.id, evidence:request.evidence.map(clean),
+    question:clean(request.question), answerStatus:"awaiting-evidence-bounded-adjudication",
+  });
+  return ok("diagnostic-question-recorded", "A focused diagnostic question is recorded with the examined evidence. It cannot reveal an unobserved fact or guarantee a repair.", { diagnostic:record, answerMustUseEvidenceOnly:true });
+}
+
+function activateFieldEngineer(campaign, request) {
+  if (!sceneId(campaign)) return no("active-scene-required", "Field Engineer requires an active scene.");
+  if (campaign.encounter?.active || campaign.travel?.activeLeg?.status === "in-progress" || campaign.magicState?.pendingCast || campaign.magicState?.pendingRitualId) {
+    return no("engineering-work-time-unavailable", "Field engineering requires a safe pause outside structured combat, active travel, and pending magic.");
+  }
+  if (request.magical === true || request.simpleNonmagical !== true) return no("nonmagical-simple-system-required", "Field Engineer only adapts a simple, known, nonmagical mechanism or practical system.");
+  if (!safeText(request.target, 160) || !safeText(request.adaptation, 300) || !safeText(request.limit, 240)) return no("engineering-scope-required", "Describe the target, temporary bypass/adaptation, and its explicit limit.");
+  if (!Number.isInteger(request.timeWatches) || request.timeWatches < 1 || request.timeWatches > 3) return no("engineering-time-required", "Record one to three actual four-hour Watches of work.");
+  if (!Array.isArray(request.toolItemIds) || request.toolItemIds.length < 1 || request.toolItemIds.length > 4) return no("engineering-tools-required", "Select one to four carried tools used for the work.");
+  const inventory = inventoryFor(campaign);
+  const tools = request.toolItemIds.map(id => inventory.items.find(item => item.id === id));
+  if (tools.some(item => !item || item.category !== "tool" || item.quantity < 1 || item.condition === "broken" || item.accessible === false)) return no("engineering-tool-unavailable", "Every selected tool must be carried, accessible, intact, and recorded as a tool.");
+  const record = appendRecord(campaign, "fieldAdaptations", "field-adaptation", {
+    abilityId:"fieldEngineer", target:clean(request.target), adaptation:clean(request.adaptation),
+    limit:clean(request.limit), toolItemIds:[...request.toolItemIds], timeWatches:request.timeWatches,
+    sceneId:campaign.scene.id, status:"temporary-adaptation", magical:false, securityBypass:false,
+  });
+  return ok("field-adaptation-created", "The temporary nonmagical adaptation is recorded. The required four-hour Watches must now elapse; this does not bypass complex security or create a permanent upgrade.", { adaptation:record, timeWatchesToAdvance:request.timeWatches });
+}
+
+function activateMasterworkPlanner(campaign, request) {
+  const project = (campaign.projects ?? []).find(row => row.id === request.projectId && row.ownerId === campaign.activeCharacter.id);
+  if (!project || !["prepared","in-progress"].includes(project.status) || project.projectClass !== "Complex") return no("complex-project-required", "Choose one of your prepared or active Complex projects.");
+  if (!listOfText(request.stages, 2, 12, 160) || !listOfText(request.criticalMaterials, 1, 12, 160) ||
+      !listOfText(request.failurePoints, 1, 10, 240) || !Array.isArray(request.dependencies) || request.dependencies.length > 20 ||
+      !request.dependencies.every(row => row && Number.isInteger(row.fromStage) && Number.isInteger(row.toStage) && row.fromStage >= 1 && row.toStage <= request.stages.length && row.fromStage < row.toStage && safeText(row.reason, 200))) {
+    return no("masterwork-plan-incomplete", "Provide ordered stages, explicit dependencies, critical materials, and likely failure points.");
+  }
+  if (project.masterworkPlan) return no("masterwork-plan-already-recorded", "This project already has a Masterwork Planner record; revise the existing plan through normal project notes.");
+  const plan = {
+    abilityId:"masterworkPlanner", stages:request.stages.map(clean),
+    dependencies:structuredClone(request.dependencies),
+    criticalMaterials:request.criticalMaterials.map(clean),
+    failurePoints:request.failurePoints.map(clean), createdAt:new Date().toISOString(),
+    followed:false, materialCostsUnchanged:true, qualityNotGuaranteed:true,
+  };
+  project.masterworkPlan = plan;
+  return ok("masterwork-plan-recorded", "The complex project now has a staged plan, dependencies, critical materials, and failure points. Fixed costs and quality requirements are unchanged.", { projectId:project.id, plan:structuredClone(plan) });
+}
+
+function activateGrandInnovator(campaign, request) {
+  if (request.action === "propose") {
+    if (!safeText(request.name, 120) || !safeText(request.function, 300) ||
+        !listOfText(request.materials, 1, 12, 160) || !listOfText(request.limits, 1, 10, 240) ||
+        !listOfText(request.risks, 1, 10, 240) || !listOfText(request.productionPath, 1, 12, 200)) {
+      return no("innovation-proposal-incomplete", "A proposal needs a design name, intended function, materials, limits, risks, and a bounded production path.");
+    }
+    const record = appendRecord(campaign, "innovationProposals", "innovation-proposal", {
+      abilityId:"grandInnovator", name:clean(request.name), intendedFunction:clean(request.function),
+      materials:request.materials.map(clean), limits:request.limits.map(clean),
+      risks:request.risks.map(clean), productionPath:request.productionPath.map(clean),
+      status:"proposed-awaiting-validation", validated:false, itemCreated:false, usable:false,
+    });
+    return ok("innovation-proposed", "The mundane design is recorded for rules and Director review. It is not an item, recipe, upgrade, or usable effect until separately validated and authored into crafting content.", { proposal:record });
+  }
+  if (request.action === "validate") {
+    const proposal = (campaign.innovationProposals ?? []).find(row => row.id === request.proposalId);
+    const review = request.review;
+    if (!proposal || proposal.status !== "proposed-awaiting-validation") return no("innovation-proposal-not-pending", "Choose an existing proposal that is awaiting validation.");
+    if (!review || review.materialsReviewed !== true || review.limitsReviewed !== true || review.risksReviewed !== true || review.productionPathReviewed !== true || !safeText(review.reviewerNote, 300)) {
+      return no("innovation-validation-incomplete", "A review must explicitly validate materials, limits, risks, production path, and include a reviewer note.");
+    }
+    proposal.status = "validated-pending-crafting-authoring";
+    proposal.validation = { ...structuredClone(review), validatedAt:new Date().toISOString() };
+    proposal.validated = true;
+    proposal.usable = false;
+    return ok("innovation-validated", "The proposal passes its recorded scope review but remains unusable until a bounded recipe is authored and added to the crafting catalogue.", { proposal:structuredClone(proposal) });
+  }
+  return no("ability-action-invalid", "Grand Innovator action must be propose or validate.");
+}
+
+function activateSpellShaping(campaign, request) {
+  const library = campaign.magicState?.spellLibrary ?? [];
+  const spell = library.find(row => row.id === request.spellId && (campaign.activeCharacter.knownSpells ?? []).includes(row.id));
+  if (!spell) return no("known-spell-required", "Spell Shaping only applies to a spell already recorded as known.");
+  if (!safeText(request.presentation, 200)) return no("spell-presentation-required", "Describe one cosmetic or presentation detail to customize.");
+  const forbidden = ["range","area","duration","target","damage","cost","strain","components","outcome","successes","difficulty","effect","grade"];
+  const requestedField = request.field ?? "presentation";
+  if (requestedField !== "presentation" || forbidden.includes(String(requestedField).toLowerCase())) return no("mechanical-spell-change-forbidden", "Spell Shaping can only change a cosmetic presentation detail; spell mechanics are immutable.");
+  const pc = campaign.activeCharacter;
+  pc.spellPresentations ??= {};
+  pc.spellPresentations[spell.id] ??= [];
+  const record = { detail:clean(request.presentation), createdAt:new Date().toISOString(), mechanicalImpact:false };
+  pc.spellPresentations[spell.id].push(record);
+  return ok("spell-presentation-shaped", "A cosmetic presentation detail is saved for the known spell. Its range, area, duration, target, damage, cost, components, and outcome are unchanged.", { spellId:spell.id, presentation:record, spellMechanicsChanged:false });
+}
+
+function magicalDispatch(campaign, request, abilityId) {
+  const library = campaign.magicState?.spellLibrary ?? [];
+  if (abilityId === "magicalWard") {
+    const spell = library.find(row => row.id === request.spellId && (campaign.activeCharacter.knownSpells ?? []).includes(row.id));
+    if (!spell || spell.effect?.type !== "ward") return no("known-ward-spell-required", "Choose a known spell whose authored effect is a ward. Magical Ward does not create a free or custom spell.");
+    return ok("magical-ward-delegated", "The known ward spell is sent through the standard spell-casting procedure; its normal Strain, components, time, duration, and counter rules apply.", {
+      magicDispatch:{ type:"beginSpellCast", payload:{
+        casterId:campaign.activeCharacter.id, spellId:spell.id, targetId:request.targetId ?? campaign.activeCharacter.id,
+        injuryId:request.injuryId, defenseMode:request.defenseMode, availableComponents:request.availableComponents ?? [],
+        stakes:request.stakes, authorizationConfirmed:request.authorizationConfirmed === true,
+        exceptionConfirmed:request.exceptionConfirmed === true, authorityRecord:request.authorityRecord,
+      }},
+    });
+  }
+  const pending = campaign.magicState?.pendingCast;
+  const counterSpell = library.find(row => row.id === request.counterSpellId && (campaign.activeCharacter.knownSpells ?? []).includes(row.id));
+  if (!pending || !counterSpell || counterSpell.effect?.type !== "counter") return no("counterweave-target-required", "Counterweave requires a visible pending spell and a known authored counter-magic spell.");
+  return ok("counterweave-delegated", "The proposed counter is sent through the standard Counterspell reaction, range, component, tradition, and resolution checks.", {
+    magicDispatch:{ type:"counterSpell", payload:{
+      countererId:campaign.activeCharacter.id, spellId:counterSpell.id,
+      availableComponents:request.availableComponents ?? [],
+      authorizationConfirmed:request.authorizationConfirmed === true,
+      exceptionConfirmed:request.exceptionConfirmed === true, authorityRecord:request.authorityRecord,
+    }},
+  });
+}
+
+function activateArcaneArchitect(campaign, request) {
+  if (request.action === "propose") {
+    if (!safeText(request.name, 120) || !safeText(request.scope, 300) || !listOfText(request.components, 1, 12, 160) ||
+        !Number.isInteger(request.durationHours) || request.durationHours < 1 || request.durationHours > 240 ||
+        !Number.isInteger(request.strain) || request.strain < 0 || request.strain > 20 ||
+        !listOfText(request.risks, 1, 10, 240) || !listOfText(request.participantRequirements, 1, 10, 200) ||
+        !listOfText(request.stages, 1, 12, 200) || !listOfText(request.interruptionTags, 1, 10, 80) ||
+        !listOfText(request.counters, 1, 10, 200)) {
+      return no("ritual-framework-incomplete", "A ritual framework needs a bounded scope, components, time, Strain, risks, participant requirements, stages, interruption tags, and counters.");
+    }
+    const record = appendRecord(campaign, "ritualFrameworkProposals", "ritual-framework-proposal", {
+      abilityId:"arcaneArchitect", name:clean(request.name), scope:clean(request.scope),
+      components:request.components.map(clean), durationHours:request.durationHours, strain:request.strain,
+      risks:request.risks.map(clean), participantRequirements:request.participantRequirements.map(clean),
+      stages:request.stages.map(clean), interruptionTags:request.interruptionTags.map(clean),
+      counters:request.counters.map(clean), status:"proposed-awaiting-validation",
+      validated:false, operational:false, ritualContinuityEligible:false,
+    });
+    return ok("ritual-framework-proposed", "A bounded ritual framework is recorded for review. It cannot be cast or qualify for Ritual Continuity until reviewed and entered in the campaign ritual catalogue.", { proposal:record });
+  }
+  if (request.action === "validate") {
+    const proposal = (campaign.ritualFrameworkProposals ?? []).find(row => row.id === request.proposalId);
+    const review = request.review;
+    if (!proposal || proposal.status !== "proposed-awaiting-validation") return no("ritual-framework-not-pending", "Choose an existing ritual framework awaiting validation.");
+    if (!review || review.scopeApproved !== true || review.costsApproved !== true || review.componentsApproved !== true ||
+        review.risksApproved !== true || review.countersApproved !== true || !safeText(review.reviewerNote, 300)) {
+      return no("ritual-framework-validation-incomplete", "Review must explicitly approve scope, costs, components, risks, counters, and include a reviewer note.");
+    }
+    proposal.status = "validated-awaiting-catalogue-entry";
+    proposal.validation = { ...structuredClone(review), validatedAt:new Date().toISOString() };
+    proposal.validated = true;
+    return ok("ritual-framework-validated", "The framework has passed its recorded review and is eligible for an explicit ritual-catalogue entry. This review does not itself make the ritual operational.", { proposal:structuredClone(proposal) });
+  }
+  if (request.action === "enterCatalogue") {
+    const proposal = (campaign.ritualFrameworkProposals ?? []).find(row => row.id === request.proposalId);
+    if (!proposal || proposal.status !== "validated-awaiting-catalogue-entry" || request.confirmCatalogueEntry !== true) {
+      return no("ritual-catalogue-entry-not-authorized", "Only a validated framework can be entered, and the player must explicitly confirm the catalogue entry.");
+    }
+    const catalogue = campaign.magicState?.ritualCatalogue ?? (campaign.magicState.ritualCatalogue = []);
+    if (catalogue.some(row => row.sourceProposalId === proposal.id)) return no("ritual-already-in-catalogue", "This proposal already has a catalogue entry.");
+    const entry = {
+      id:proposal.id, sourceProposalId:proposal.id, name:proposal.name, scope:proposal.scope,
+      components:[...proposal.components], durationHours:proposal.durationHours, strain:proposal.strain,
+      risks:[...proposal.risks], participantRequirements:[...proposal.participantRequirements],
+      stages:[...proposal.stages], interruptionTags:[...proposal.interruptionTags],
+      counters:[...proposal.counters], singleCasterEligible:false, catalogueStatus:"approved-framework",
+      operational:false, createdAt:new Date().toISOString(),
+    };
+    catalogue.push(entry);
+    proposal.status = "catalogued-framework";
+    proposal.operational = false;
+    proposal.ritualContinuityEligible = false;
+    return ok("ritual-framework-catalogued", "The reviewed framework is now listed in the campaign ritual catalogue. It remains a framework only; no spell effect is granted, and single-caster continuity is not inferred.", { entry:structuredClone(entry) });
+  }
+  return no("ability-action-invalid", "Arcane Architect action must be propose, validate, or enterCatalogue.");
+}
+
+/**
+ * The single execution boundary for all twenty-five purchased character abilities.
+ * It records only bounded permissions and delegates all rolls, time, magic, inventory,
+ * crafting, social, encounter, and ritual mechanics to their established subsystem.
+ */
+export function activateCharacterAbility(campaign, payload = {}) {
+  if (!campaign?.activeCharacter) return no("campaign-character-missing", "A canonical active character is required.");
+  const abilityId = payload.abilityId;
+  const request = payload.request ?? {};
+  if (!EXECUTABLE_ABILITY_IDS.includes(abilityId)) return no("unknown-ability", "Choose an ability from the authoritative twenty-five-ability catalogue.");
+  if (!(campaign.activeCharacter.ownedAbilities ?? []).includes(abilityId)) return no("ability-not-owned", "This character must purchase the ability before activating it.");
+  const state = abilityState(campaign);
+  const delegated = legacyAbility(campaign, abilityId, request);
+  if (delegated) return delegated;
+  switch (abilityId) {
+    case "combatReadiness": return activateCombatReadiness(campaign, request);
+    case "battlefieldReader": return activateBattlefieldReader(campaign, request);
+    case "packProtocol": return activatePackProtocol(campaign, request);
+    case "expeditionRoutine": return activateExpeditionRoutine(campaign, request);
+    case "remoteOutfitter": return activateRemoteOutfitter(campaign, request);
+    case "unchartedPassage": return activateUnchartedPassage(campaign, request);
+    case "etiquette": return activateEtiquette(campaign, request);
+    case "negotiationPivot": return activateNegotiationPivot(campaign, request);
+    case "networkedContact": return activateNetworkedContact(campaign, request);
+    case "brokerNetwork": return activateBrokerNetwork(campaign, request);
+    case "coalitionArchitect": return activateCoalitionArchitect(campaign, request);
+    case "improviser": return activateImproviser(campaign, request);
+    case "diagnosticMind": return activateDiagnosticMind(campaign, request);
+    case "fieldEngineer": return activateFieldEngineer(campaign, request);
+    case "masterworkPlanner": return activateMasterworkPlanner(campaign, request);
+    case "grandInnovator": return activateGrandInnovator(campaign, request);
+    case "spellShaping": return activateSpellShaping(campaign, request);
+    case "magicalWard": return magicalDispatch(campaign, request, abilityId);
+    case "counterweave": return magicalDispatch(campaign, request, abilityId);
+    case "arcaneArchitect": return activateArcaneArchitect(campaign, request);
+    case "coordinatedAssault":
+    case "formationCommander":
+    case "battlefieldMaestro":
+    case "expeditionLogistics":
+    case "ritualAuthority":
+      return no("ability-dispatch-failed", "The existing subsystem did not accept this ability action.");
+    default: return no("ability-dispatch-failed", "No executable effect is registered for this ability.");
+  }
+}
+
+function currentMetricWarning(campaign, routine) {
+  const current = metricValue(campaign, routine.metric);
+  if (current === null) return null;
+  const crossed = routine.direction === "at-or-above" ? current >= routine.threshold : current <= routine.threshold;
+  return crossed ? { current, crossed:true } : { current, crossed:false };
+}
+
+/** Called after successful campaign commands so an established Expedition Routine can warn on real ledger changes. */
+export function evaluateCharacterAbilityMonitors(campaign, cause = "campaign-change") {
+  const routine = campaign?.abilityState?.expeditionRoutine;
+  if (!routine) return null;
+  const result = currentMetricWarning(campaign, routine);
+  if (!result) return null;
+  if (!result.crossed) {
+    routine.warningActive = false;
+    routine.lastObservedValue = result.current;
+    return null;
+  }
+  if (routine.warningActive) {
+    routine.lastObservedValue = result.current;
+    return null;
+  }
+  routine.warningActive = true;
+  routine.lastObservedValue = result.current;
+  const warning = {
+    metric:routine.metric, threshold:routine.threshold, currentValue:result.current,
+    cause, at:new Date().toISOString(), actionRequired:"Review supplies, equipment, or the recorded exposure; the ability does not prevent the risk.",
+  };
+  const eventRow = event(campaign, "ExpeditionRoutineWarning", "Expedition Routine warning: " + routine.metric + " reached its threshold.", warning);
+  journal(campaign, "system", "Expedition Routine warning: " + routine.metric + " is " + result.current + " (threshold " + routine.threshold + "). Review the recorded risk.", { ...warning, eventId:eventRow.id });
+  return warning;
+}
