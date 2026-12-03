@@ -901,8 +901,16 @@ export function reduceCampaignCommand(state, command) {
       } catch (error) {
         return no("world-discovery-invalid", error.message);
       }
-      if (discovery.type === "location") state.world.locations.push(structuredClone(discovery.location));
-      if (discovery.type === "sideQuest") state.world.sideQuests.push(structuredClone(discovery.quest));
+      if (discovery.type === "location") {
+        const existingIndex = state.world.locations.findIndex(row => row.id === discovery.location.id);
+        if (existingIndex >= 0) state.world.locations[existingIndex] = structuredClone(discovery.location);
+        else state.world.locations.push(structuredClone(discovery.location));
+      }
+      if (discovery.type === "sideQuest") {
+        const existingIndex = state.world.sideQuests.findIndex(row => row.id === discovery.quest.id);
+        if (existingIndex >= 0) state.world.sideQuests[existingIndex] = structuredClone(discovery.quest);
+        else state.world.sideQuests.push(structuredClone(discovery.quest));
+      }
       if (discovery.type === "treasure") state.world.treasureCaches.push(structuredClone(discovery.cache));
       if (discovery.type === "encounter") {
         const profile = normalizeNpcCombatProfile({
