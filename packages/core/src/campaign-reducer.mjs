@@ -13,6 +13,10 @@ import { initializeResourceState, reduceResourceCommand, resourceCheckModifier, 
 import { reduceCraftingCommand } from "./crafting-engine.mjs";
 import { reduceSocialCommand } from "./social-engine.mjs";
 import { activateCharacterAbility } from "../../abilities/src/character-abilities.mjs";
+import {
+  applySpecializationDieUpgrade, buildCharacterCapabilityProfile, commitSkillTechniqueUse,
+  commitSpecializationPurchase, findApplicableSpecialization, validateSkillTechniqueSelection, validateSkillTechniqueUse,
+} from "./character-capabilities.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -120,12 +124,29 @@ function resolveAction(state, payload) {
   const injuryModifier = injuryModifierForSkill(character.injuries, skill);
   if (injuryModifier.blocked && !safeText(payload.workaround, 400)) return no("injury-action-restricted", injuryModifier.reason, { skill });
   const resourceModifier = resourceCheckModifier(state, skill, payload);
+  const techniqueValidation = validateSkillTechniqueUse(character, skill, payload.check.skillTechniqueId, state);
+  if (!techniqueValidation.allowed) return no(techniqueValidation.code, techniqueValidation.message);
   const baseSkillDice = SKILL_DICE_BY_RANK[skillRank];
-  const adjustedSkillDice = injuryModifier.downgradeOneDie || resourceModifier.downgradeOneDie ? skillDiceAfterSeriousInjury(baseSkillDice) : [...baseSkillDice];
+  let adjustedSkillDice = injuryModifier.downgradeOneDie || resourceModifier.downgradeOneDie
+    ? skillDiceAfterSeriousInjury(baseSkillDice) : [...baseSkillDice];
+  let specializationRecord = null;
+  const specializationChoice = findApplicableSpecialization(character,skill,action,payload.check.specializationId);
+  if (!specializationChoice.allowed) return no(specializationChoice.code,specializationChoice.message,{choices:specializationChoice.choices??[]});
+  if (specializationChoice.specialization) {
+    const specialization = applySpecializationDieUpgrade({
+      character, skill, specializationId:specializationChoice.specialization.id,
+      skillDice:adjustedSkillDice, scopeEvidence:action,
+    });
+    if (!specialization.allowed) return no(specialization.code,specialization.message);
+    adjustedSkillDice = specialization.skillDice;
+    specializationRecord = specialization.specialization;
+  }
   const magicBenefit = (state.magicState?.actionBenefits??[]).find(row=>row.status==="available"&&row.recipientId===character.id&&row.sceneId===state.scene.id&&row.skill===skill);
   if(magicBenefit)adjustedSkillDice.push(Number(String(magicBenefit.bonusDie).slice(1)));
-  const skillDiceOverride = magicBenefit||injuryModifier.downgradeOneDie||resourceModifier.downgradeOneDie ? adjustedSkillDice : undefined;
+  const skillDiceOverride = magicBenefit||injuryModifier.downgradeOneDie||resourceModifier.downgradeOneDie||specializationRecord ? adjustedSkillDice : undefined;
   const result = resolvePoolCheck({ attributeRank, skillRank, difficulty, partialAllowed, rngState: state.rng.state, skillDiceOverride });
+  const techniqueUse = result.possible && result.outcome !== "impossible"
+    ? commitSkillTechniqueUse(state,techniqueValidation,result,action) : null;
   if (result.possible && result.outcome !== "automatic") {
     state.rng.state = result.rngState;
     state.rng.drawCount += result.rolls.length;
@@ -150,8 +171,14 @@ function resolveAction(state, payload) {
     resourceModifier: resourceModifier.downgradeOneDie ? structuredClone(resourceModifier) : null,
     workaround: safeText(payload.workaround,400) ? payload.workaround.trim() : null,
     magicBenefit:magicBenefit&&result.possible?{spellId:magicBenefit.spellId,spellName:magicBenefit.spellName,bonusDie:magicBenefit.bonusDie,skill}:null,
+    specialization:specializationRecord,
+    skillTechnique:techniqueUse,
   };
   checkRecord.actionId = playerEntry.id;
+  if (techniqueUse) {
+    pushEvent(state,"SkillTechniqueUsed",`${techniqueUse.name}: ${techniqueUse.status}.`,techniqueUse);
+    appendJournal(state,"system",`${techniqueUse.name} is recorded for Director adjudication: ${techniqueUse.status.replaceAll("-"," ")}.`,techniqueUse);
+  }
   pushEvent(state, "MixedDiceCheckResolved", `${skill} check: ${result.outcome}.`, checkRecord);
   appendJournal(state, "roll", `${skill} (${attribute}) — ${result.outcome.toUpperCase()}: ${result.successes}/${result.targetSuccesses} successes${result.surgePoints ? `, ${result.surgePoints} Surge Point(s)` : ""}.`, checkRecord);
   if (result.possible) playerEntry.details = { ...(playerEntry.details ?? {}), checkResolved: true, checkOutcome: result.outcome };
@@ -181,6 +208,20 @@ function recordDirectorNarration(state, payload) {
     return { label: choice.label.trim(), approach: choice.approach.trim(), risk: safeText(choice.risk, 240) ? choice.risk.trim() : "" };
   });
   if (choices.some(choice => choice === null)) return no("invalid-director-choices", "A Director choice is incomplete or too long.");
+  const capabilityProfile = buildCharacterCapabilityProfile(state.activeCharacter);
+  const capabilityById = new Map(capabilityProfile.capabilities.map(row => [row.id,row]));
+  if (!Array.isArray(payload.capabilityHints ?? []) || (payload.capabilityHints ?? []).length > 4) {
+    return no("invalid-director-capability-hints","The Director may reference at most four available character capabilities.");
+  }
+  const capabilityHints = (payload.capabilityHints ?? []).map(hint => {
+    if (!hint || typeof hint !== "object" || Array.isArray(hint) ||
+        Object.keys(hint).some(key=>!["id","reason"].includes(key)) ||
+        !safeText(hint.id,180) || !capabilityById.has(hint.id) ||
+        (hint.reason !== undefined && !safeText(hint.reason,240))) return null;
+    const row = capabilityById.get(hint.id);
+    return { id:row.id, name:row.name, type:row.type, skill:row.skill ?? null, reason:hint.reason ?? "" };
+  });
+  if (capabilityHints.some(row=>row===null)) return no("invalid-director-capability-hints","The Director referenced a capability the active character does not own.");
   let suggestedCheck = null;
   if (payload.suggestedCheck !== undefined && payload.suggestedCheck !== null) {
     const suggestion = payload.suggestedCheck;
@@ -191,23 +232,27 @@ function recordDirectorNarration(state, payload) {
         !difficulties.includes(suggestion.difficulty) ||
         !safeText(suggestion.stakes, 600) ||
         (suggestion.rationale !== undefined && !safeText(suggestion.rationale, 500)) ||
+        (suggestion.specializationId !== undefined && capabilityById.get(suggestion.specializationId)?.type !== "specialization") ||
         typeof suggestion.partialAllowed !== "boolean") {
       return no("invalid-director-check", "The Director suggested an unavailable trait or an incomplete check.");
     }
-    if (Object.keys(suggestion).some(key => !["attribute", "skill", "difficulty", "stakes", "rationale", "partialAllowed"].includes(key))) {
+    if (Object.keys(suggestion).some(key => !["attribute", "skill", "difficulty", "stakes", "rationale", "partialAllowed", "specializationId"].includes(key))) {
       return no("invalid-director-check", "The Director check contains unsupported fields.");
     }
     if (latestPlayerEntry.details?.checkResolved === true) return no("action-already-resolved", "The action already has a resolved check.");
+    if (suggestion.specializationId && (capabilityById.get(suggestion.specializationId)?.type !== "specialization" || capabilityById.get(suggestion.specializationId)?.skill !== suggestion.skill)) {
+      return no("invalid-director-check","The suggested Specialization does not govern the suggested Skill.");
+    }
     suggestedCheck = { ...suggestion, rationale: suggestion.rationale ?? "" };
   }
   const journalEntry = appendJournal(state, "director", payload.narration.trim(), {
     mode: "local-engine", sceneId: state.scene.id, sceneFocus: sceneFocus.trim(),
-    choices, suggestedCheck, engine: "Wandering Oath Local Director v1",
+    choices, suggestedCheck, capabilityHints, engine: "Wandering Oath Local Director v1",
     basedOnActionId: latestPlayerEntry.id, basedOnEventSequence: payload.basedOnEventSequence,
   });
   pushEvent(state, "DirectorNarrationRecorded", "Local Director narration recorded for the current scene.", {
     journalId: journalEntry.id, sceneId: state.scene.id, actionId: latestPlayerEntry.id,
-    engine: "Wandering Oath Local Director v1", choiceCount: choices.length, hasSuggestedCheck: Boolean(suggestedCheck),
+    engine: "Wandering Oath Local Director v1", choiceCount: choices.length, hasSuggestedCheck: Boolean(suggestedCheck), capabilityHintCount:capabilityHints.length,
   });
   return ok("director-narration-recorded", "Local Director narration saved to the campaign journal.", { journalId: journalEntry.id });
 }
@@ -417,16 +462,38 @@ function resolveCombatAttack(state,payload) {
     const defenseRank=defender.attributes?.[defenseAttribute];
     const defenseSkillRank=defender.skills?.Defense ?? 0;
     if(!Number.isInteger(defenseRank)) return no("defense-attribute-missing","The defender has no valid Defense Attribute.");
-    const defenseDice=defenseModifier.downgradeOneDie||defenseResource.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[defenseSkillRank]):undefined;
+    let defenseDice=defenseModifier.downgradeOneDie||defenseResource.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[defenseSkillRank]):[...SKILL_DICE_BY_RANK[defenseSkillRank]];
+    let defenseSpecializationRecord=null;
+    if(defender.kind==="pc"&&(state.activeCharacter.combatProfile?.shieldGuardBonus??0)>0){
+      const defenseSpecialization=findApplicableSpecialization(state.activeCharacter,"Defense","shield block cover");
+      if(!defenseSpecialization.allowed)return no(defenseSpecialization.code,defenseSpecialization.message);
+      if(defenseSpecialization.specialization){
+        const applied=applySpecializationDieUpgrade({character:state.activeCharacter,skill:"Defense",specializationId:defenseSpecialization.specialization.id,skillDice:defenseDice,scopeEvidence:"shield block cover"});
+        if(!applied.allowed)return no(applied.code,applied.message);
+        defenseDice=applied.skillDice;defenseSpecializationRecord=applied.specialization;
+      }
+    }
     defenseRoll=resolvePoolCheck({attributeRank:defenseRank,skillRank:defenseSkillRank,targetSuccesses:1,rngState:state.rng.state,skillDiceOverride:defenseDice});
+    if(defenseSpecializationRecord)defenseRoll.specialization=defenseSpecializationRecord;
     if(defenseRoll.possible&&defenseRoll.outcome!=="automatic"){
       state.rng.state=defenseRoll.rngState; state.rng.drawCount+=defenseRoll.rolls.length;
     }
     defenseValue=defenseRoll.successes+(defender.magicalGuardBonus??0);
   }
   const targetSuccesses=defenseValue+1;
-  const skillDice=attackerInjury.downgradeOneDie||attackerResource.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[skillRank]):undefined;
+  let skillDice=attackerInjury.downgradeOneDie||attackerResource.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[skillRank]):[...SKILL_DICE_BY_RANK[skillRank]];
+  let attackSpecializationRecord=null;
+  if(attacker.kind==="pc"&&(payload.specializationId||safeText(payload.scopeEvidence,300))){
+    const specializationChoice=findApplicableSpecialization(state.activeCharacter,skill,payload.scopeEvidence??"",payload.specializationId??null);
+    if(!specializationChoice.allowed)return no(specializationChoice.code,specializationChoice.message,{choices:specializationChoice.choices??[]});
+    if(specializationChoice.specialization){
+      const applied=applySpecializationDieUpgrade({character:state.activeCharacter,skill,specializationId:specializationChoice.specialization.id,skillDice,scopeEvidence:payload.scopeEvidence??""});
+      if(!applied.allowed)return no(applied.code,applied.message);
+      skillDice=applied.skillDice;attackSpecializationRecord=applied.specialization;
+    }
+  }
   const attackRoll=resolvePoolCheck({attributeRank,skillRank,targetSuccesses,rngState:state.rng.state,skillDiceOverride:skillDice});
+  if(attackSpecializationRecord)attackRoll.specialization=attackSpecializationRecord;
   if(!attackRoll.possible) return no("attack-mathematically-impossible","The attacker cannot exceed this defense with the declared pool; no turn slot or Reaction is spent.",{maximumPossibleSuccesses:attackRoll.maximumPossibleSuccesses,targetSuccesses});
   if(attackRoll.outcome!=="automatic"){
     state.rng.state=attackRoll.rngState; state.rng.drawCount+=attackRoll.rolls.length;
@@ -475,7 +542,7 @@ function resolveCombatAttack(state,payload) {
     attackerId:attacker.id,attackerName:attacker.name,targetId:defender.id,targetName:defender.name,
     actionCost:"Main Action",attribute,skill,attributeRank,skillRank,weapon:{...weapon,damageType,range},rangeBand,stakes:payload.stakes.trim(),
     defenseMode,defenseValue,defenseRoll: defenseRoll ? {successes:defenseRoll.successes,rolls:defenseRoll.rolls,dice:defenseRoll.dice} : null,
-    attackRoll:{possible:attackRoll.possible,outcome:attackRoll.outcome,successes:attackRoll.successes,targetSuccesses:attackRoll.targetSuccesses,rolls:attackRoll.rolls,dice:attackRoll.dice,surgePoints:attackRoll.surgePoints},
+    attackRoll:{possible:attackRoll.possible,outcome:attackRoll.outcome,successes:attackRoll.successes,targetSuccesses:attackRoll.targetSuccesses,rolls:attackRoll.rolls,dice:attackRoll.dice,surgePoints:attackRoll.surgePoints,specialization:attackSpecializationRecord},
     hit,margin,impactBonus,armorProtection,harm,injuryId:injury?.id??null,resourceModifier:attackerResource.downgradeOneDie?attackerResource:null,ammunitionUse,
     surgePointsExpired:attackRoll.surgePoints??0,automaticCritical:false,
   };
@@ -536,7 +603,18 @@ function treatInjury(state,payload) {
   const skillRank=treatingActor.skills.Medicine ?? 0;
   const modifier=injuryModifierForSkill(treatingActor.injuries,"Medicine");
   if(modifier.blocked&&!safeText(payload.workaround,400)) return no("medical-action-restricted",modifier.reason);
-  const skillDice=modifier.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[skillRank]):undefined;
+  let skillDice=modifier.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[skillRank]):[...SKILL_DICE_BY_RANK[skillRank]];
+  let specializationRecord=null;
+  if(treatingActor.id===state.activeCharacter.id){
+    const evidence=["injury",injury.severity,injury.bodyArea,injury.cause??"",...(injury.tags??[]),payload.scopeEvidence??"",payload.stakes??""].join(" ");
+    const choice=findApplicableSpecialization(state.activeCharacter,"Medicine",evidence,payload.specializationId??null);
+    if(!choice.allowed)return no(choice.code,choice.message,{choices:choice.choices??[]});
+    if(choice.specialization){
+      const applied=applySpecializationDieUpgrade({character:state.activeCharacter,skill:"Medicine",specializationId:choice.specialization.id,skillDice,scopeEvidence:evidence});
+      if(!applied.allowed)return no(applied.code,applied.message);
+      skillDice=applied.skillDice;specializationRecord=applied.specialization;
+    }
+  }
   const result=resolvePoolCheck({attributeRank,skillRank,targetSuccesses:target,partialAllowed:true,rngState:state.rng.state,skillDiceOverride:skillDice});
   if(result.possible&&result.outcome!=="automatic") { state.rng.state=result.rngState; state.rng.drawCount+=result.rolls.length; }
   if(encounter?.active) actor.actions.mainActionAvailable=false;
@@ -565,7 +643,7 @@ function treatInjury(state,payload) {
     }
     treatmentResult="failed-under-active-danger";
   }
-  const record={injuryId:injury.id,targetId,targetName,severity:injury.severity,attribute,skill:"Medicine",attributeRank,skillRank,targetSuccesses:target,outcome:result.outcome,successes:result.successes,rolls:result.rolls,toolsAvailable:true,stakes:payload.stakes.trim(),treatmentResult,recoveryPoints:injury.treatment.recoveryPoints};
+  const record={injuryId:injury.id,targetId,targetName,severity:injury.severity,attribute,skill:"Medicine",attributeRank,skillRank,targetSuccesses:target,outcome:result.outcome,successes:result.successes,rolls:result.rolls,toolsAvailable:true,stakes:payload.stakes.trim(),treatmentResult,recoveryPoints:injury.treatment.recoveryPoints,specialization:specializationRecord};
   pushEvent(state,"InjuryTreatmentAttempted",`${treatingActor.name} attempts treatment on ${targetName}: ${treatmentResult}.`,{actorId:treatingActor.id,...record});
   appendJournal(state,"roll",`${treatingActor.name} uses Medicine — ${result.outcome.toUpperCase()}: ${treatmentResult.replaceAll("-"," ")}.`,record);
   return ok("injury-treatment-resolved",`Treatment result: ${treatmentResult}.`,{treatment:record});
@@ -662,14 +740,25 @@ function applyMedicineRecovery(state,payload) {
   const attributeRank=state.activeCharacter.attributes[attribute];
   const modifier=injuryModifierForSkill(state.activeCharacter.injuries,"Medicine");
   if(modifier.blocked&&!safeText(payload.workaround,400)) return no("medical-action-restricted",modifier.reason);
-  const skillDice=modifier.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[skillRank]):undefined;
+  let skillDice=modifier.downgradeOneDie?skillDiceAfterSeriousInjury(SKILL_DICE_BY_RANK[skillRank]):[...SKILL_DICE_BY_RANK[skillRank]];
+  let specializationRecord=null;
+  if(targetId===state.activeCharacter.id){
+    const evidence=["injury",injury.severity,injury.bodyArea,injury.cause??"",...(injury.tags??[]),payload.scopeEvidence??""].join(" ");
+    const choice=findApplicableSpecialization(state.activeCharacter,"Medicine",evidence,payload.specializationId??null);
+    if(!choice.allowed)return no(choice.code,choice.message,{choices:choice.choices??[]});
+    if(choice.specialization){
+      const applied=applySpecializationDieUpgrade({character:state.activeCharacter,skill:"Medicine",specializationId:choice.specialization.id,skillDice,scopeEvidence:evidence});
+      if(!applied.allowed)return no(applied.code,applied.message);
+      skillDice=applied.skillDice;specializationRecord=applied.specialization;
+    }
+  }
   const result=resolvePoolCheck({attributeRank,skillRank,difficulty:"moderate",rngState:state.rng.state,skillDiceOverride:skillDice});
   if(result.possible&&result.outcome!=="automatic"){state.rng.state=result.rngState;state.rng.drawCount+=result.rolls.length;}
   ledger.medicine=true;injury.treatment.recoveryLedger[day]=ledger;
   if(result.outcome==="success"){
     const recovery=addRecoveryPoint(injury,1,state.worldTime.day);
     if(recovery.healed&&targetId===state.activeCharacter.id) syncPcIncapacitation(state);
-    pushEvent(state,"MedicineRecoveryApplied",`${state.activeCharacter.name} completes additional medical care for ${target.name}.`,{targetId,injuryId:injury.id,day,successes:result.successes,...recovery});
+    pushEvent(state,"MedicineRecoveryApplied",`${state.activeCharacter.name} completes additional medical care for ${target.name}.`,{targetId,injuryId:injury.id,day,successes:result.successes,specialization:specializationRecord,...recovery});
     appendJournal(state,"roll",`Daily Medicine recovery succeeds: ${recovery.recoveryPoints}/${injury.treatment.requiredRecoveryPoints} Recovery Points.`,{targetId,injuryId:injury.id,rolls:result.rolls,successes:result.successes});
     return ok("medicine-recovery-applied","One additional Recovery Point applied.",recovery);
   }
@@ -862,6 +951,8 @@ export function reduceCampaignCommand(state, command) {
       if (!Number.isInteger(current) || cost === undefined || current >= 6) return no("skill-at-maximum", "The Skill is invalid or already at Rank 6.");
       const nextRank = current + 1;
       if ((nextRank === 4 || nextRank === 6) && !safeText(payload.techniqueChoice, 160)) return no("skill-technique-required", `Choose the Skill's ${nextRank === 4 ? "Expert" : "Master"} Technique before spending AP.`);
+      const techniqueSelection = validateSkillTechniqueSelection(name,nextRank,payload.techniqueChoice);
+      if (!techniqueSelection.allowed) return no(techniqueSelection.code,techniqueSelection.message);
       if (state.activeCharacter.ap < cost) return no("insufficient-ap", `This Skill increase costs ${cost} AP.`);
       state.activeCharacter.ap -= cost;
       state.activeCharacter.skills[name] = nextRank;
@@ -871,9 +962,16 @@ export function reduceCampaignCommand(state, command) {
         state.activeCharacter.skillTechniques[name] ??= {};
         state.activeCharacter.skillTechniques[name][nextRank] = payload.techniqueChoice.trim();
       }
-      pushEvent(state, "SkillAdvanced", `${name} advances to Rank ${nextRank}.`, { name, from:current, to:nextRank, costAP:cost, technique:payload.techniqueChoice ?? null });
-      appendJournal(state, "system", `${name} advances to Rank ${nextRank}${payload.techniqueChoice ? `; selected technique: ${payload.techniqueChoice.trim()}` : ""}. ${cost} AP spent.`);
+      pushEvent(state, "SkillAdvanced", `${name} advances to Rank ${nextRank}.`, { name, from:current, to:nextRank, costAP:cost, technique:techniqueSelection.technique?.name ?? null, techniqueId:techniqueSelection.technique?.id ?? null });
+      appendJournal(state, "system", `${name} advances to Rank ${nextRank}${techniqueSelection.technique ? `; selected ${techniqueSelection.technique.tier} Technique: ${techniqueSelection.technique.name}` : ""}. ${cost} AP spent.`);
       return ok("skill-advanced", `${name} is now Rank ${nextRank}.`, { remainingAP:state.activeCharacter.ap });
+    }
+    case "purchaseSpecialization": {
+      const result = commitSpecializationPurchase(state.activeCharacter,payload.specializationId);
+      if (!result.allowed) return result;
+      pushEvent(state,"SpecializationPurchased",result.message,{specializationId:result.specialization.id,skill:result.specialization.skill,costAP:result.costAP});
+      appendJournal(state,"system",`${result.message} Its focused die upgrade and ${result.specialization.techniqueName} technique apply only within ${result.specialization.scope}`);
+      return result;
     }
     case "purchaseGeneralAbility": {
       const result = commitGeneralAbilityPurchase(state.activeCharacter, payload.abilityId);

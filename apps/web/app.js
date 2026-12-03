@@ -7,6 +7,7 @@ import {
   buildRitualAuthorityDisclosure, buildArcaneArchitectDisclosure,
 } from "/packages/abilities/src/ability-engine.mjs";
 import { ABILITY_CATALOGUE, previewGeneralAbilityPurchase } from "/packages/core/src/progression.mjs";
+import { SKILL_TECHNIQUE_CATALOGUE, SPECIALIZATION_CATALOGUE, characterCapabilitySummary } from "/packages/core/src/character-capabilities.mjs";
 import { CRAFTING_RECIPES, craftingView } from "/packages/core/src/crafting-engine.mjs";
 import { socialView } from "/packages/core/src/social-engine.mjs";
 import { createLocalDirectorContext, generateLocalDirectorResponse } from "/packages/ai-director/src/local-director.mjs";
@@ -79,6 +80,7 @@ async function askDirectorForLatestAction() {
       sceneFocus: output.sceneFocus,
       choices: output.choices,
       suggestedCheck: output.suggestedCheck,
+      capabilityHints: output.capabilityHints,
     }, latest.revision);
     if (!saved.allowed) throw new Error(saved.message ?? saved.code ?? "Local Director narration was not accepted.");
     const refreshed = await service.load(selectedCampaignId);
@@ -106,10 +108,17 @@ function applyDirectorSuggestedCheck() {
       skill:suggestion.skill,
       difficulty:suggestion.difficulty,
       partialAllowed:suggestion.partialAllowed,
+      ...(suggestion.specializationId ? {specializationId:suggestion.specializationId} : {}),
     },
   });
 }
 
+function renderCapabilityHints(state,response) {
+  const profile = characterCapabilitySummary(state.activeCharacter).capabilities;
+  const hints = (response?.details?.capabilityHints ?? []).map(hint=>({hint,row:profile.find(capability=>capability.id===hint.id)})).filter(item=>item.row);
+  if (!hints.length) return "";
+  return "<div class=\"director-capability-hints\"><strong>Relevant character capabilities</strong>" + hints.map(({hint,row})=>"<article><b>"+escapeHtml(row.name)+"</b><small>"+escapeHtml(hint.reason)+"</small><p>"+escapeHtml(row.rulesText??row.techniqueText??row.scope??"")+"</p></article>").join("") + "</div>";
+}
 function renderDirectorPanel(state) {
   const current = latestDirectorAction(state);
   const canRequest = Boolean(current.action && state.chapter.active && state.scene?.status === "active");
@@ -130,6 +139,7 @@ function renderDirectorPanel(state) {
       ${response.details?.choices?.length ? `<div class="director-choices"><strong>Possible approaches</strong>${response.details.choices.map((choice,index)=>`<button type="button" class="director-choice" data-director-choice="${index}"><b>${escapeHtml(choice.label)}</b><span>${escapeHtml(choice.approach)}</span>${choice.risk?`<small>Risk: ${escapeHtml(choice.risk)}</small>`:""}</button>`).join("")}</div>` : ""}
       ${suggestion ? `<div class="director-check"><strong>Suggested check</strong><span>${escapeHtml(suggestion.attribute)} + ${escapeHtml(suggestion.skill)} · ${escapeHtml(label(suggestion.difficulty))}</span><small>${escapeHtml(suggestion.rationale)}</small><p>Stakes: ${escapeHtml(suggestion.stakes)}</p>${suggestionReady ? `<button type="button" id="apply-director-check" class="button subtle small" ${busy ? "disabled" : ""}>Resolve this action with suggested check</button>` : `<small class="director-applied">This action already has a resolved check.</small>`}</div>` : ""}
     </div>` : current.action ? `<p class="small-muted">Latest action: “${escapeHtml(current.action.text.slice(0,180))}${current.action.text.length>180?"…":""}”</p>` : `<p class="small-muted">Record an action in an active scene to give the Director something to evaluate.</p>`}
+    ${renderCapabilityHints(state,response)}
     <details class="director-data-details"><summary>How the local Director works</summary>
       <p>All evaluation happens in this app. The Director considers the current scene objective and pressure, your character's Attributes and Skills, injuries and Strain, recorded inventory and expedition supplies, present NPCs and their recorded motives and limits, faction standing, active clocks, and recent campaign events.</p>
       <p>It classifies the approach, compares relevant skills, suggests an appropriate check when one is needed, and interprets only results already produced by the rules engine. It never rolls dice, invents equipment or spells, changes campaign facts, or sends campaign data to an outside service.</p>
@@ -239,6 +249,8 @@ function renderJournal(entries) {
 
 function renderCombatPanel(state) {
   const pc=state.activeCharacter;
+  const combatCapabilities=characterCapabilitySummary(pc);
+  const combatSpecializations=combatCapabilities.specializations.filter(row=>row.skill==="Melee Weapons");
   const combat=state.encounter?.active?state.encounter:null;
   const pcCombat=pc.combatProfile??{};
   const declaredAmmo=(state.resourceState?.inventories?.[pc.id]?.items??[]).filter(x=>x.category==="ammunition");
@@ -269,6 +281,7 @@ function renderCombatPanel(state) {
       <div class="form-pair"><label>Weapon<select name="weaponProfile"><option value="light">Light · Impact 1</option><option value="standard" selected>Standard · Impact 2</option><option value="heavy">Heavy · Impact 3</option><option value="bow">Bow · Impact 2 · Ranged</option></select></label><label>Defense<select name="defenseMode"><option value="passive">Passive Guard</option><option value="active">Active Defense (Reaction)</option></select></label></div>
        ${declaredAmmo.length?`<label>Ammunition<select name="ammunitionItemId">${availableAmmo.length?availableAmmo.map(item=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} · ${item.quantity} remaining</option>`).join(""):`<option value="">No ammunition available</option>`}</select></label>`:""}
       <div class="form-pair"><label>Attribute<select name="attribute">${optionList(Object.keys(pc.attributes),"Might")}</select></label><label>Skill<select name="skill">${optionList(Object.keys(pc.skills),"Melee Weapons")}</select></label></div>
+      ${combatSpecializations.length?`<div class="form-pair"><label>Melee Specialization<select name="specializationId"><option value="">None</option>${combatSpecializations.map(row=>`<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join("")}</select></label><label>Weapon approach<input name="scopeEvidence" maxlength="300" placeholder="e.g. a controlled sword thrust"></label></div>`:""}
       <div class="form-pair"><label>Body area<select name="bodyArea"><option>torso</option><option>head</option><option>arm</option><option>leg</option><option>hand</option></select></label><label>Defense Attribute<select name="defenseAttribute"><option>Agility</option><option>Might</option></select></label></div>
       <label>What is at risk?<input name="stakes" required maxlength="600" placeholder="A miss may leave me exposed to a counterattack."></label>
       <label>Injury tags (comma-separated)<input name="injuryTags" maxlength="160" placeholder="bleeding, impaired grip"></label><label>Affected Skills (comma-separated)<input name="affectedSkills" maxlength="240" placeholder="Melee Weapons, Athletics"></label><label>Possible deterioration cause (only matters for Life-Threatening harm)<input name="deteriorationMechanism" maxlength="160" placeholder="e.g. uncontrolled bleeding"></label>
@@ -436,6 +449,9 @@ function renderGame() {
   const firstSkill = skills[0] ?? "Investigation";
   const journal = s.journal ?? [];
   const owned = pc.ownedAbilities ?? [];
+  const capabilityProfile = characterCapabilitySummary(pc);
+  const ownedSpecializations = capabilityProfile.specializations;
+  const ownedSkillTechniques = capabilityProfile.skillTechniques;
   const active = s.chapter.active;
   const encounter = s.encounter?.active;
   const pcCombatant = encounter ? s.encounter.participants.find(actor=>actor.id===pc.id) : null;
@@ -457,7 +473,7 @@ function renderGame() {
           <div class="scene-brief"><div><span class="brief-label">IMMEDIATE OBJECTIVE</span><p>${escapeHtml(s.scene.objective)}</p></div>${s.scene.pressure ? `<div><span class="brief-label">PRESSURE</span><p>${escapeHtml(s.scene.pressure)}</p></div>` : ""}</div>
           <div class="play-actions">${active ? btn("end-session","End chapter","subtle") : btn("start-session","Begin chapter","primary")}${btn("new-scene-toggle","New scene","subtle")}${encounter ? btn("end-encounter","End encounter","subtle") : btn("start-encounter","Start structured encounter","subtle")}</div>
           <details id="new-scene-details" class="tool-details"><summary>Set up a new scene</summary><form id="scene-form" class="inline-form"><label>Scene title<input name="title" required maxlength="140" placeholder="A Place to Stand"></label><label>Location<input name="location" maxlength="140" value="${escapeHtml(s.scene.location)}"></label><label>Immediate objective<input name="objective" required maxlength="500" placeholder="What is the immediate situation?" ></label><label>Pressure / stakes<input name="pressure" maxlength="500" placeholder="What makes this situation urgent?"></label><button class="button small primary">Begin scene</button></form></details>
-          <section class="action-panel"><div class="panel-heading"><div><div class="eyebrow">PLAYER INTENT</div><h2>What do you do?</h2></div><span class="free-action-tag">Freeform actions</span></div><form id="action-form"><textarea name="action" required maxlength="3000" rows="3" placeholder="Describe exactly what your character attempts. You are not limited to suggested actions."></textarea><label class="stakes-field">What is at risk if this check fails?<input name="stakes" maxlength="600" placeholder="Time is running out; the tide may erase the trail."></label><div class="roll-controls"><label>Attribute<select name="attribute">${optionList(Object.keys(pc.attributes),"Awareness")}</select></label><label>Skill<select name="skill">${optionList(Object.keys(pc.skills),firstSkill)}</select></label><label>Difficulty<select name="difficulty">${DIFFICULTIES.map(x=>`<option value="${x}" ${selected(x,"moderate")}>${label(x)}</option>`).join("")}</select></label><label class="check-option"><input type="checkbox" name="partialAllowed"> Allow declared one-below partial result</label></div><div class="form-actions"><button type="button" id="record-action" class="button subtle" ${active && pcCanUseMainAction ? "" : "disabled"}>Record without a roll</button><button type="submit" class="button primary" ${active && pcCanUseMainAction ? "" : "disabled"}>Resolve check and save <span>↗</span></button></div><p class="microcopy">One Attribute Core Die + one Skill pool. The engine checks whether the target is mathematically possible before rolling. Stakes and partial outcomes should be established first.</p></form></section>
+          <section class="action-panel"><div class="panel-heading"><div><div class="eyebrow">PLAYER INTENT</div><h2>What do you do?</h2></div><span class="free-action-tag">Freeform actions</span></div><form id="action-form"><textarea name="action" required maxlength="3000" rows="3" placeholder="Describe exactly what your character attempts. You are not limited to suggested actions."></textarea><label class="stakes-field">What is at risk if this check fails?<input name="stakes" maxlength="600" placeholder="Time is running out; the tide may erase the trail."></label><div class="roll-controls"><label>Attribute<select name="attribute">${optionList(Object.keys(pc.attributes),"Awareness")}</select></label><label>Skill<select name="skill">${optionList(Object.keys(pc.skills),firstSkill)}</select></label><label>Difficulty<select name="difficulty">${DIFFICULTIES.map(x=>`<option value="${x}" ${selected(x,"moderate")}>${label(x)}</option>`).join("")}</select></label><label class="check-option"><input type="checkbox" name="partialAllowed"> Allow declared one-below partial result</label></div><div class="form-pair"><label>Specialization<select name="specializationId"><option value="">None</option>${ownedSpecializations.map(row=>"<option value=\""+escapeHtml(row.id)+"\">"+escapeHtml(row.name)+" · "+escapeHtml(row.skill)+"</option>").join("")}</select></label><label>Skill Technique<select name="skillTechniqueId"><option value="">None</option>${ownedSkillTechniques.map(row=>"<option value=\""+escapeHtml(row.id)+"\">"+escapeHtml(row.tier)+" · "+escapeHtml(row.name)+" ("+escapeHtml(row.skill)+")</option>").join("")}</select></label></div><div class="form-actions"><button type="button" id="record-action" class="button subtle" ${active && pcCanUseMainAction ? "" : "disabled"}>Record without a roll</button><button type="submit" class="button primary" ${active && pcCanUseMainAction ? "" : "disabled"}>Resolve check and save <span>↗</span></button></div><p class="microcopy">One Attribute Core Die + one Skill pool. The engine checks whether the target is mathematically possible before rolling. Stakes and partial outcomes should be established first.</p></form></section>
           ${renderCombatPanel(s)}
            ${renderMagicPanel(s)}
           <section class="journal-panel"><div class="panel-heading"><div><div class="eyebrow">CANONICAL CAMPAIGN JOURNAL</div><h2>What has happened</h2></div><span class="entry-count">${journal.length} entries</span></div><div class="journal-list">${renderJournal(journal)}</div></section>
@@ -475,7 +491,7 @@ function renderGame() {
           ${renderSocialPanel(s)}
           <section class="side-panel"><div class="panel-heading"><h3>Progression & abilities</h3><span>${pc.ap} AP available</span></div>
             <div class="small-muted">Starting package: <strong>${escapeHtml(pc.startingAbility)}</strong></div><div class="owned-abilities">${owned.length ? owned.map(x=>`<span>${escapeHtml(label(x))}</span>`).join("") : `<span>None purchased</span>`}</div>
-            <details class="progress-details"><summary>Advance an Attribute or Skill</summary><form id="advance-attribute-form" class="hidden-form visible"><label>Attribute<select name="attribute">${optionList(ATTRIBUTES, "Might")}</select></label><label>New feature choice (required at Rank 3–5)<input name="featureChoice" maxlength="160" placeholder="Select a published feature"></label><button class="button small primary">Advance Attribute</button></form><form id="advance-skill-form" class="hidden-form visible"><label>Skill<select name="skill">${optionList(Object.keys(pc.skills), firstSkill)}</select></label><label>Technique choice (required at Rank 4 and 6)<input name="techniqueChoice" maxlength="160" placeholder="Select a published technique"></label><button class="button small primary">Advance Skill</button></form></details>
+            <details class="progress-details"><summary>Advance an Attribute or Skill</summary><form id="advance-attribute-form" class="hidden-form visible"><label>Attribute<select name="attribute">${optionList(ATTRIBUTES, "Might")}</select></label><label>New feature choice (required at Rank 3–5)<input name="featureChoice" maxlength="160" placeholder="Select a published feature"></label><button class="button small primary">Advance Attribute</button></form><form id="advance-skill-form" class="hidden-form visible"><label>Skill<select name="skill">${optionList(Object.keys(pc.skills), firstSkill)}</select></label><label>Technique choice (required at Rank 4 and 6)<select name="techniqueChoice"><option value="">Choose a published Rank 4/6 technique</option>${SKILL_TECHNIQUE_CATALOGUE.map(row=>"<option value=\""+escapeHtml(row.name)+"\">"+escapeHtml(row.skill)+" · "+escapeHtml(row.tier)+" · "+escapeHtml(row.name)+"</option>").join("")}</select></label><button class="button small primary">Advance Skill</button></form></details><form id="specialization-buy-form" class="hidden-form visible"><label>New Specialization · 4 AP<select name="specializationId">${SPECIALIZATION_CATALOGUE.filter(row=>!ownedSpecializations.some(ownedRow=>ownedRow.id===row.id)).map(row=>"<option value=\""+escapeHtml(row.id)+"\" "+(pc.skills[row.skill]<1?"disabled":"")+">"+escapeHtml(row.name)+" · "+escapeHtml(row.skill)+(pc.skills[row.skill]<1?" · requires Rank 1":"")+"</option>").join("")}</select></label><button class="button subtle small">Purchase Specialization</button></form><details class="progress-details"><summary>Character capabilities · ${capabilityProfile.total} recorded</summary><div class="small-muted"><b>Attribute Features</b>${capabilityProfile.attributeFeatures.map(row=>"<p>"+escapeHtml(row.attribute)+" "+row.rank+" · "+escapeHtml(row.name)+"</p>").join("")}<b>Skill Techniques</b>${ownedSkillTechniques.map(row=>"<p>"+escapeHtml(row.skill)+" · "+escapeHtml(row.tier)+" · "+escapeHtml(row.name)+"</p>").join("")}<b>Specializations</b>${ownedSpecializations.map(row=>"<p>"+escapeHtml(row.name)+" · "+escapeHtml(row.skill)+"<small>"+escapeHtml(row.scope)+" Die upgrade capped at d12; distinct technique: "+escapeHtml(row.techniqueName)+"</small></p>").join("")}</div></details>
             <div class="ability-buy"><label for="ability-choice">Ability catalogue</label><select id="ability-choice">${ABILITY_CATALOGUE.map(item=>`<option value="${item.id}">${escapeHtml(item.name)} · Tier ${item.tier} · ${item.costAP} AP</option>`).join("")}</select><button id="preview-ability" class="button subtle wide small">Review requirements</button><div id="ability-purchase-preview"></div></div>
             ${owned.includes("coordinatedAssault") && encounter ? `<div class="tool-inline"><label>Existing feature<select id="feature-kind"><option value="lever">Lever</option><option value="barrier">Barrier</option><option value="obstruction">Obstruction</option><option value="line_of_sight">Line of sight</option><option value="other_environmental">Other environmental feature</option></select></label>${btn("activate-coordinated","Use Solo Tempo Follow-Through","subtle wide")}</div>` : ""}
           </section>
@@ -582,6 +598,7 @@ function bindGameEvents() {
     runCommand("combatAttack",{
       attackerId:selectedState.encounter.activeActorId,targetId:d.get("targetId"),weapon:profiles[d.get("weaponProfile")],
       attribute:d.get("attribute"),skill:d.get("skill"),defenseMode:d.get("defenseMode"),defenseAttribute:d.get("defenseAttribute"),
+      specializationId:d.get("specializationId")||undefined,scopeEvidence:d.get("scopeEvidence")||undefined,
       bodyArea:d.get("bodyArea"),injuryTags:d.get("injuryTags").split(",").map(x=>x.trim()).filter(Boolean),affectedSkills:d.get("affectedSkills").split(",").map(x=>x.trim()).filter(Boolean),stakes:d.get("stakes"),deteriorationMechanism:d.get("deteriorationMechanism"),
       lethalStakesAcknowledged:d.has("lethalStakesAcknowledged"),
       ammunitionItemId:d.get("ammunitionItemId")||undefined,ammunitionOperationId:d.get("ammunitionItemId")?crypto.randomUUID():undefined,
@@ -729,7 +746,11 @@ function bindGameEvents() {
   });
   document.getElementById("advance-skill-form")?.addEventListener("submit", event => {
     event.preventDefault(); const d = new FormData(event.currentTarget);
-    runCommand("advanceSkill", { skill:d.get("skill"), techniqueChoice:d.get("techniqueChoice") });
+    runCommand("advanceSkill", { skill:d.get("skill"), ...(d.get("techniqueChoice") ? {techniqueChoice:d.get("techniqueChoice")} : {}) });
+  });
+  document.getElementById("specialization-buy-form")?.addEventListener("submit",event=>{
+    event.preventDefault();const d=new FormData(event.currentTarget);
+    runCommand("purchaseSpecialization",{specializationId:d.get("specializationId")});
   });
   document.getElementById("preview-ability")?.addEventListener("click", previewAbilityForPurchase);
   document.getElementById("character-ability-form")?.addEventListener("submit", event => {
@@ -754,7 +775,7 @@ function togglePanel(id) {
 }
 function runAction(data, withCheck) {
   const payload = { action: data.get("action"), stakes: data.get("stakes") };
-  if (withCheck) payload.check = { attribute:data.get("attribute"), skill:data.get("skill"), difficulty:data.get("difficulty"), partialAllowed:data.has("partialAllowed") };
+  if (withCheck) payload.check = { attribute:data.get("attribute"), skill:data.get("skill"), difficulty:data.get("difficulty"), partialAllowed:data.has("partialAllowed"), ...(data.get("specializationId")?{specializationId:data.get("specializationId")}:{ }), ...(data.get("skillTechniqueId")?{skillTechniqueId:data.get("skillTechniqueId")}:{ }) };
   runCommand("submitPlayerAction", payload);
 }
 

@@ -1,4 +1,5 @@
-import { DIFFICULTY_TARGETS, resolvePoolCheck } from "./dice.mjs";
+import { DIFFICULTY_TARGETS, resolvePoolCheck, SKILL_DICE_BY_RANK } from "./dice.mjs";
+import { applySpecializationDieUpgrade, findApplicableSpecialization } from "./character-capabilities.mjs";
 
 const OK = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const NO = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -495,12 +496,23 @@ function resolveSocialCheck(state, payload) {
     return !item || item.status !== "active" || item.targetId !== npc.id || item.targetType !== "npc" || normalizeKey(item.supportedRequest) !== normalizeKey(payload.request);
   }))) return NO("social-leverage-invalid", "Every leverage item used in this NPC approach must be active and recognized by this NPC.");
   const pc = state.activeCharacter;
+  const skillRank=pc.skills[payload.skill];
+  let skillDice=[...(SKILL_DICE_BY_RANK[skillRank]??[])], specializationRecord=null;
+  const scopeEvidence=[payload.approachKey,payload.request,payload.offer,payload.otherSideWants,payload.otherSideFears,payload.scopeEvidence??""].join(" ");
+  const specializationChoice=findApplicableSpecialization(pc,payload.skill,scopeEvidence,payload.specializationId??null);
+  if(!specializationChoice.allowed)return NO(specializationChoice.code,specializationChoice.message,{choices:specializationChoice.choices??[]});
+  if(specializationChoice.specialization){
+    const applied=applySpecializationDieUpgrade({character:pc,skill:payload.skill,specializationId:specializationChoice.specialization.id,skillDice,scopeEvidence});
+    if(!applied.allowed)return NO(applied.code,applied.message);
+    skillDice=applied.skillDice;specializationRecord=applied.specialization;
+  }
   const check = resolvePoolCheck({
     attributeRank: pc.attributes[payload.attribute],
-    skillRank: pc.skills[payload.skill],
+    skillRank,
     difficulty: payload.difficulty,
     partialAllowed: payload.partialAllowed === true,
     rngState: state.rng.state,
+    skillDiceOverride:specializationRecord?skillDice:undefined,
   });
   if (check.possible && check.outcome !== "automatic") {
     state.rng.state = check.rngState;
@@ -541,7 +553,7 @@ function resolveSocialCheck(state, payload) {
     coreLimitConflict: violatesLimit, resultScope, opposed, partialAllowed: payload.partialAllowed === true,
     rolls: clone(check.rolls), successes: check.successes, targetSuccesses: check.targetSuccesses,
     outcome, approachKey: payload.approachKey.trim(), terms,
-    leverageIds: clone(payload.leverageIds ?? []), at: new Date().toISOString(),
+    leverageIds: clone(payload.leverageIds ?? []), specialization:specializationRecord, at: new Date().toISOString(),
   };
   state.socialChecks.push(row);
   emit(state, "SocialCheckResolved", `${npc.name}: ${outcome} social outcome.`, { socialCheckId: row.id, npcId: npc.id, outcome, successes: row.successes, targetSuccesses: row.targetSuccesses, resultScope });

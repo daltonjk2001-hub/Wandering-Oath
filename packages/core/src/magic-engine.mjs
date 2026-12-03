@@ -1,4 +1,5 @@
 import { resolvePoolCheck, buildPool, SKILL_DICE_BY_RANK } from "./dice.mjs";
+import { applySpecializationDieUpgrade, findApplicableSpecialization } from "./character-capabilities.mjs";
 import { advanceResourceHours } from "./resource-engine.mjs";
 import { beginSoloRitual, recordCompletedRitualStage, beginNextRitualStage, protectRitualCheckpoint, applyRitualInterruption, endRitualInstance } from "../../abilities/src/ability-engine.mjs";
 import {
@@ -185,15 +186,25 @@ function casterPool(state,caster,spell) {
   if(!Number.isInteger(attributeRank)||!Number.isInteger(skillRank)||!Number.isInteger(resolveRank))return {allowed:false,code:"spellcasting-traits-missing",message:"Valid Attribute, Resolve, and Spellcasting ranks are required."};
   const injury=injuryModifierForSkill(caster.injuries,"Spellcasting");
   if(injury.blocked)return {allowed:false,code:"spellcasting-injury-restricted",message:injury.reason};
-  let dice=[...SKILL_DICE_BY_RANK[skillRank]];
+  let dice=[...SKILL_DICE_BY_RANK[skillRank]],specializationRecord=null;
   if(injury.downgradeOneDie)dice=skillDiceAfterSeriousInjury(dice);
+  if(caster.id===state.activeCharacter.id){
+    const evidence=[spell.name,spell.description,spell.tradition,spell.effect?.element,spell.effect?.type,Array.isArray(spell.tags)?spell.tags.join(" "):spell.tags??""].join(" ");
+    const choice=findApplicableSpecialization(caster,"Spellcasting",evidence);
+    if(!choice.allowed)return {allowed:false,code:choice.code,message:choice.message};
+    if(choice.specialization){
+      const applied=applySpecializationDieUpgrade({character:caster,skill:"Spellcasting",specializationId:choice.specialization.id,skillDice:dice,scopeEvidence:evidence});
+      if(!applied.allowed)return {allowed:false,code:applied.code,message:applied.message};
+      dice=applied.skillDice;specializationRecord=applied.specialization;
+    }
+  }
   const capacity=strainCapacityForResolve(resolveRank),threshold=overextendedThreshold(resolveRank),strain=caster.strain??0;
   const overextended=strain>threshold&&strain<capacity;
   if(overextended) {
     if(!dice.length)return {allowed:false,code:"overextended-without-skill-die",message:"Strain is above the Overextended threshold, but no Spellcasting Skill Die can be downgraded. Recover Strain or wait before casting."};
     dice=skillDiceAfterSeriousInjury(dice);
   }
-  return {allowed:true,attributeRank,skillRank,skillDice:dice,capacity,threshold,overextended};
+  return {allowed:true,attributeRank,skillRank,skillDice:dice,capacity,threshold,overextended,specialization:specializationRecord};
 }
 function payStrain(state,caster,spell) {
   caster.strain=(caster.strain??0)+spell.strainCost;
@@ -641,14 +652,25 @@ function completeSpellRitualStage(state,payload) {
     if(!Number.isInteger(attributeRank)||!Number.isInteger(skillRank))return no("ritual-check-traits-missing","The caster lacks a valid Attribute or Skill rank for this ritual stage.");
     const injury=injuryModifierForSkill(caster.injuries,skillName);
     if(injury.blocked)return no("ritual-check-injury-restricted",injury.reason);
-    let skillDice=[...SKILL_DICE_BY_RANK[skillRank]];
+    let skillDice=[...SKILL_DICE_BY_RANK[skillRank]],researchSpecialization=null;
     if(injury.downgradeOneDie)skillDice=skillDiceAfterSeriousInjury(skillDice);
+    if(stage==="research"&&caster.id===state.activeCharacter.id){
+      const evidence=[record.spell.name,record.spell.description,record.spell.tradition,JSON.stringify(record.spell.effect??{})].join(" ");
+      const choice=findApplicableSpecialization(caster,"Arcane Lore",evidence);
+      if(!choice.allowed)return no(choice.code,choice.message);
+      if(choice.specialization){
+        const applied=applySpecializationDieUpgrade({character:caster,skill:"Arcane Lore",specializationId:choice.specialization.id,skillDice,scopeEvidence:evidence});
+        if(!applied.allowed)return no(applied.code,applied.message);
+        skillDice=applied.skillDice;researchSpecialization=applied.specialization;
+      }
+    }
     if(stage==="invocation") {
       const pool=casterPool(state,caster,record.spell);
       if(!pool.allowed)return no(pool.code,pool.message);
       skillDice=pool.skillDice;
     }
     roll=resolvePoolCheck({attributeRank,skillRank,targetSuccesses:record.spell.requiredSuccesses,rngState:state.rng.state,skillDiceOverride:skillDice});
+    if(researchSpecialization)roll.specialization=researchSpecialization;
     if(!roll.possible)return no("ritual-stage-mathematically-impossible","The current ritual stage cannot reach its recorded target; no time or RNG is spent.",{stage,maximumPossibleSuccesses:roll.maximumPossibleSuccesses,targetSuccesses:record.spell.requiredSuccesses});
   }
   const hours=record.spell.ritualPlan.stageHours[stage];
