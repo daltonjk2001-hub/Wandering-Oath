@@ -64,24 +64,24 @@ Every command is scoped by campaign ID and unique command ID. Stage 22 commits a
 
 `packages/core/src/social-engine.mjs` is the sole mutation authority for the Stage 32 social-world subsystem. Its commands are routed through `reduceCampaignCommand`, then use the existing Stage 22 receipt/outbox/revision transaction.
 
-- NPC Attitude (-2 to +2) and Trust (0–3) are independent. Motives, limits, obligations, sourced knowledge, contact access, and relationship history are stored separately for each NPC/PC relationship.
+- NPC Attitude (-2 to +2) and Trust (0–3) are independent. Motives, limits, obligations, sourced knowledge, contact access, and relationship history are stored separately for each NPC/PC relationship. Private motives/limits remain outside player-facing Director context until explicitly disclosed; only `knownMotives` and `knownLimits` with reveal metadata are projected.
 - Faction Standing (-3 to +3) is collective disposition and never overwrites a leader's personal relationship. A change must cite a prior campaign event; changes greater than one step require an explicitly extraordinary event, and a source event cannot be reused for repeated Standing changes.
 - Leverage is an individually identified bargaining asset with a source event, recognized target, visibility, and one exact supported request. Application is rejected when the request falls outside that scope.
 - Faction and world goal clocks use 4, 6, or 8 segments. Advancement requires an existing campaign event as its trigger; two-segment advances require a major-breakthrough declaration; duplicate event triggers and overflow are rejected.
-- Faction strategic turns are recorded once per faction and named downtime interval. No automatic daily ticking or arbitrary advancement occurs.
+- NPC relationship changes require a new eligible recorded campaign source event. Faction strategic turns require a new eligible source event and the canonical current `day:<day>:watch:<watch>` interval; a faction can act only once in that interval. No freeform rationale substitutes for source evidence.
 - Social checks use the canonical mixed-dice resolver and declared stakes/consequences. A failed approach cannot be repeated with the same terms. A social result does not automatically alter Attitude, Trust, or faction Standing; a success that conflicts with a stated core limit remains bounded and cannot compel the forbidden action.
 
 The subsystem records deterministic check results and event references. It provides the mechanics and interface, not an autonomous AI faction simulator. The AI Director may describe, suggest approaches, and recommend checks, but cannot bypass these rules.
 
 ## Mixed-dice resolution
 
-One Attribute Core Die is rolled with one Skill pool. Attribute rank 1–5 maps to d4/d6/d8/d10/d12. Skill rank 0–6 maps to no Skill dice, 1d4, 1d6, 2d6, 2d8, 3d8, and 3d10. A normal success is one success. A Surge is two successes plus one Surge Point. The normal pool soft maximum is twelve dice. A target above twice the dice count is rejected as mathematically impossible before consuming RNG state.
+One Attribute Core Die is rolled with one Skill pool. Attribute rank 1–5 maps to d4/d6/d8/d10/d12. Skill rank 0–6 maps to no Skill dice, 1d4, 1d6, 2d6, 2d8, 3d8, and 3d10. A normal success is one success. A Surge is two successes plus one Surge Point. The normal pool soft maximum is twelve dice. A target above the exact face-rule maximum is rejected before consuming RNG state. The maximum is the sum, for each die, of its success-face count plus twice its Surge-face count; d4 has no Surge face and can contribute at most one success.
 
 The campaign RNG is an explicit Xorshift32 stream stored in canonical campaign state. A successful command commits its updated checkpoint with the roll record. Failed/blocked commands do not commit RNG advancement. Domain events are retained in campaign order; the UI journal is a separate display-oriented history capped at 1,000 entries.
 
 ## Persistence and recovery
 
-The browser store uses IndexedDB database `ai-dungeon-master-rpg`, campaign records, command receipts, and a pending command outbox. A campaign command commits its candidate state and receipt in one campaign-store transaction. The original command is queued in the outbox first and acknowledged only after the campaign transaction returns. The store is per browser origin/device profile. It does not synchronize multiple devices or provide multiplayer authority. The JSON-file store is used only by Node integration tests. A separate immutable event-ledger store, compaction/snapshots, backup/export, and cross-device sync remain future persistence hardening work.
+The browser store uses IndexedDB database `ai-dungeon-master-rpg`, campaign records, command receipts, and a pending command outbox. A campaign command commits its candidate state and receipt in one campaign-store transaction. The original command is queued in the outbox first and acknowledged only after the campaign transaction returns. The store is per browser origin/device profile. It does not synchronize multiple devices or provide multiplayer authority. The JSON-file store is used only by Node integration tests. Portable campaign export/import, backup/restore, integrity manifests, migration snapshots, and recovery UX remain unimplemented and are a tracked I-17 product-invariant gap (Stage 47). IndexedDB remains browser-origin/device-profile local; no cross-device sync is implied.
 
 ## Stage 34 native AI Director
 
