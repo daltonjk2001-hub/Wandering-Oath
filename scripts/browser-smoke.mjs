@@ -254,7 +254,12 @@ async function main() {
     const rumorState=(await readCampaignRecords(devtools))[0].state;
     assert(rumorState.world.rumorLeads.some(row=>row.visibility==="discovered"&&row.status==="discovered"), "Rumor discovery changes only the selected lead to discovered");
     assert(rumorState.world.generationManifest.discoveryRecords.some(row=>row.type==="rumor"), "Rumor discovery is recorded in the generation manifest");
-    assert(await devtools.evaluate(`document.body.innerText.includes('Rumor leads:')`), "Player sees only the newly discovered rumor lead");
+    await devtools.evaluate(`(() => { const detail=[...document.querySelectorAll(".generated-world-panel details")].find(row=>row.querySelector("summary")?.innerText.includes("Known places and side quests")); if(detail) detail.open=true; })()`);
+    const visibleRumors=rumorState.world.rumorLeads.filter(row=>row.visibility==="discovered"&&row.status==="discovered");
+    const hiddenRumors=rumorState.world.rumorLeads.filter(row=>row.visibility==="hidden"&&row.status==="hidden");
+    const worldPanelText=await devtools.evaluate(`document.querySelector(".generated-world-panel")?.innerText||""`);
+    assert(worldPanelText.includes("Rumor leads:")&&visibleRumors.every(row=>worldPanelText.includes(row.title)), "Player sees the discovered rumor clue in the expanded world panel");
+    assert(hiddenRumors.every(row=>!worldPanelText.includes(row.title)), "Undiscovered rumor leads stay hidden from the player");
     assert(await devtools.evaluate(`document.querySelector('#director-status')?.innerText === 'Local engine ready'`), "AI Director reports the native offline engine as ready");
     assert(await devtools.evaluate(`document.querySelector('.ai-panel')?.innerText.includes('NO EXTERNAL PROVIDER')`), "AI Director clearly discloses that it runs locally without an external provider");
 
