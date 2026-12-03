@@ -70,7 +70,7 @@ test("the world concept selects setting-specific generation vocabulary without l
 test("campaign-seeded hidden locations and side-quest leads are revealed before new records are added", () => {
   const world = generateProceduralWorld({ seed: 8181, setting: "High fantasy" });
   const startingLocationCount = world.locations.length;
-  for (let sequence = 1; sequence <= 6; sequence += 1) {
+  for (let sequence = 1; sequence <= 5; sequence += 1) {
     const discovery = generateProceduralDiscovery({ world, sequence, type: "location" });
     const index = world.locations.findIndex(row => row.id === discovery.location.id);
     if (index >= 0) world.locations[index] = discovery.location;
@@ -78,7 +78,7 @@ test("campaign-seeded hidden locations and side-quest leads are revealed before 
   }
   assert.equal(world.locations.length, startingLocationCount);
   assert.equal(world.locations.every(row => row.discovered), true);
-  const extraLocation = generateProceduralDiscovery({ world, sequence: 7, type: "location" });
+  const extraLocation = generateProceduralDiscovery({ world, sequence: 6, type: "location" });
   assert.equal(extraLocation.location.id, extraLocation.id);
   assert.equal(extraLocation.location.discovered, true);
 
