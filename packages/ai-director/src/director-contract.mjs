@@ -25,6 +25,55 @@ export function createDirectorContext(state) {
   return {
     schemaVersion: 1,
     eventSequence: Number.isInteger(state.eventSequence) ? state.eventSequence : 0,
+    world: (() => {
+      const source = state.world;
+      if (!isRecord(source) || !isRecord(source.identity)) return null;
+      const current = (source.locations ?? []).find(row => row.id === (state.scene?.locationId ?? source.currentLocationId));
+      const main = source.mainStory ?? {};
+      const act = (main.acts ?? [])[main.currentActIndex ?? 0];
+      return {
+        name: pickText(source.identity.name, 120),
+        premise: pickText(source.identity.premise, 600),
+        style: pickText(source.identity.style, 40),
+        campaignSettings: (() => {
+          const settings = source.campaignSpecification?.settings ?? {};
+          return {
+            genres: Array.isArray(source.campaignSpecification?.genres) ? source.campaignSpecification.genres.slice(0, 5) : [],
+            tone: pickText(settings.tone, 30),
+            difficulty: pickText(settings.difficulty, 30),
+            scale: pickText(settings.scale, 30),
+            technologyLevel: pickText(settings.technologyLevel, 30),
+            magicLevel: pickText(settings.magicLevel, 30),
+            themes: shortList(settings.themes, item => pickText(item, 100), 8),
+            contentBoundaries: shortList(settings.contentBoundaries, item => pickText(item, 100), 8),
+          };
+        })(),
+        currentLocation: current ? {
+          name: pickText(current.name, 120),
+          summary: pickText(current.summary, 320),
+          atmosphere: pickText(current.atmosphere, 240),
+        } : null,
+        knownLocations: shortList((source.locations ?? []).filter(row => row.discovered === true || row.status === "discovered"), row => ({
+          name: pickText(row.name, 120), kind: pickText(row.kind, 60), summary: pickText(row.summary, 240),
+        }), 8),
+        mainStory: {
+          title: pickText(main.title, 140),
+          status: pickText(main.status, 30),
+          currentActTitle: pickText(act?.title, 140),
+          currentObjective: pickText(act?.objective, 400),
+        },
+        activeSideQuests: shortList((source.sideQuests ?? []).filter(row => row.status === "active"), row => ({
+          title: pickText(row.title, 140), summary: pickText(row.summary, 240), status: "active",
+        }), 5),
+        knownRumors: shortList((source.rumorLeads ?? []).filter(row => row.status === "discovered" && row.visibility === "discovered"), row => ({
+          title: pickText(row.title, 140), clue: pickText(row.clue, 360),
+          sourceDisclosure: pickText(row.sourceDisclosure, 120), reliability: pickText(row.reliability, 30),
+        }), 8),
+        recentDiscoveries: shortList(source.discoveries, row => ({
+          type: pickText(row.type, 30), title: pickText(row.title, 140), summary: pickText(row.summary, 240),
+        }), 5),
+      };
+    })(),
     campaign: {
       name: pickText(state.meta?.name, 120),
       setting: pickText(state.meta?.setting, 160),
@@ -78,10 +127,13 @@ export function createDirectorContext(state) {
       motives: shortList(relationship.motives, item => pickText(item, 160), 5),
       limits: shortList(relationship.limits, item => pickText(item, 160), 5),
       obligations: shortList(relationship.obligations, item => pickText(item.description ?? item, 180), 5),
+      knowledge: shortList(relationship.knowledge, item => ({ fact: pickText(item.fact, 300), source: pickText(item.source, 180), visibility: pickText(item.visibility, 20) }), 8),
     }), 12),
     factions: shortList(state.factions, faction => ({
       name: pickText(faction.name, 120),
-      description: pickText(faction.description, 300),
+      description: pickText(faction.description ?? faction.identity, 300),
+      goals: pickText(faction.goals, 420),
+      methods: pickText(faction.methods, 320),
       publicReputation: pickText(faction.publicReputation, 220),
       standing: Number.isInteger(faction.standing) ? faction.standing : null,
       constraints: shortList(faction.constraints, item => pickText(item, 160), 5),
