@@ -77,6 +77,11 @@ test("different player approaches produce different skills, check recommendation
     assert.ok(Object.hasOwn(context.playerCharacter.skills,output.suggestedCheck.skill));
   }
   assert.ok(social.choices.some(choice=>choice.label.includes("Mara")));
+  const declaredStakes="The guard may notice me and raise the alarm.";
+  const preserving=generateLocalDirectorResponse({
+    context,playerIntent:"I sneak across the broken causeway under cover.",declaredStakes,
+  });
+  assert.equal(preserving.suggestedCheck.stakes,declaredStakes);
 });
 
 test("skill ranks and active pressure influence proposed difficulty without rolling dice",()=>{
