@@ -241,6 +241,8 @@ function actionFrame(context, intentId, playerIntent, check, checkUnavailable = 
     : `The scene objective remains: ${context.scene.objective || "make meaningful progress"}.`;
   const focus = context.scene.objective || context.scene.title;
   const character = context.playerCharacter.name || "You";
+  const atmosphere = context.world?.currentLocation?.atmosphere ? " " + context.world.currentLocation.atmosphere : "";
+  const storyThread = context.world?.mainStory?.currentObjective ? " The larger story continues: " + context.world.mainStory.currentObjective : "";
   const intros = {
     combat:`${character}, this is a tactical decision at ${place}. The Director will not invent an enemy turn, damage, or position change; use the combat rules for those.`,
     magic:"Magic is governed by the recorded spell catalogue, tradition, grade, Strain, and casting rules. The Director can help frame the situation, but cannot create a spell or bypass those rules.",
@@ -262,7 +264,7 @@ function actionFrame(context, intentId, playerIntent, check, checkUnavailable = 
       ? "The available Attribute and Skill pools cannot reach this task's target. No dice are rolled and no impossible check is suggested. Change the approach, find leverage, or improve the circumstances first."
       : "No check is recommended yet; resolve this as a straightforward interaction or choose a more specific approach.";
   return {
-    narration:`${intros[intentId] ?? intros.general} You attempt: “${action}” ${pressure} ${uncertainty}`,
+    narration:`${intros[intentId] ?? intros.general} You attempt: “${action}” ${pressure} ${uncertainty}${atmosphere}${storyThread}`,
     sceneFocus:focus || place,
   };
 }
