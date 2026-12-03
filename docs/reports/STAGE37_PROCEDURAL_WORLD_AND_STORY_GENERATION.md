@@ -45,3 +45,18 @@ Stage 37 replaces the pack-oriented proposal with player-concept-driven, seeded 
 ## Implementation boundary
 
 The generator is a deterministic local grammar/composition engine, not a trained language model. It does not depend on content packs or external AI services. Main-story and side-quest completion remain explicit player-confirmed reducer commands backed by distinct recorded campaign evidence; they are not autonomously inferred from freeform text. Fully adaptive long-form narration, deeper branching consequences, autonomous NPC schedules/actions, autonomous world turns and co-op remain future work.
+
+
+## Integrity remediation — PR #16
+
+The follow-up remediation closes gaps between the original Stage 37 test coverage and the Master Plan's acceptance details:
+
+- A versioned generation profile applies tone, difficulty, scale, technology level, magic level, themes and supported content boundaries to generated material.
+- Content boundaries apply to initial and later discoveries. Nonviolent campaigns cannot generate combat encounters. Existing v1.1 saves remain supported for later discovery generation.
+- Quest objective evidence is checked against both the quest-wide and active-objective allowlists. Each evidence event is reserved once across campaign progression, including legacy quest/story event ledgers.
+- Manual AP awards and major milestones require a fresh eligible source event. Automatic quest/story AP rewards retain their originating source event IDs.
+- Purchased-ability ownership is checked in both the canonical command path and the direct persistence dispatcher, covering all Ritual Authority lifecycle operations.
+- Director NPC knowledge is limited to explicitly public, discovered, revealed or player-known facts.
+- The browser smoke test exercises manual AP awards by selecting unique eligible source events through the actual UI.
+
+**Verification on PR #16 branch head `afa602903486cf7164efe52a698eaf751b174e63`:** workflow [#606](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47225410684) succeeded: **300/300 Node tests**, **64/64 Stage 21 regressions**, production build passed, **101/101 Chromium assertions**, and **0 uncaught browser runtime errors** (Chromium 158.0.8127.107). PR #16 remains the live authority for review/merge state; this report does not imply it is merged.
