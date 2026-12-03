@@ -74,7 +74,8 @@ docs/reports/              build, syntax and validation reports
 
 ## Verification
 
-- `npm run verify` runs the integrated Node test suite (including Stage 34 provider/HTTP and campaign-command tests), the independent 64-case Stage 20/21 deterministic ability regression, and the production build.
-- `npm run test:browser` runs the real-browser solo campaign workflow, including Stage 34 local-only Director status and fallback behavior. GitHub Actions installs Chrome and reports browser runtime errors.
+- `npm run verify` runs the integrated Node test suite (including Stage 34 provider/HTTP and campaign-command tests), the independent 64-case Stage 20/21 deterministic ability regression, and the production build. Stage 34 PR verification: **236/236 Node tests**, **64/64 ability regression cases**, and build passed.
+- `npm run test:browser` runs the real-browser solo campaign workflow, including Stage 34 local-only Director status and fallback behavior. Stage 34 PR verification: **76/76 Chromium assertions**, Chrome 158.0.8127.107, zero uncaught browser runtime errors.
+- [Stage 34 verification run A](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47030063454) · [Stage 34 verification run B](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47030038539).
 
 See the [Stage 34 AI Director integration report](docs/reports/STAGE34_AI_DIRECTOR_INTEGRATION_AND_TESTING.md), the [Stage 23 browser/save validation report](docs/reports/STAGE23_BROWSER_AND_SAVE_VALIDATION.md), the [Stage 24 canonical archetype report](docs/reports/STAGE24_CANONICAL_ARCHETYPE_RECONCILIATION.md), the [Stage 32 social/faction implementation report](docs/reports/STAGE32_NPC_RELATIONSHIPS_FACTIONS_LEVERAGE_WORLD_CLOCKS.md), the [Stage 33 full cross-subsystem campaign testing report](docs/reports/STAGE33_FULL_CROSS_SUBSYSTEM_CAMPAIGN_TESTING.md), and the [Stage 33 implementation verification run](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47026848683).

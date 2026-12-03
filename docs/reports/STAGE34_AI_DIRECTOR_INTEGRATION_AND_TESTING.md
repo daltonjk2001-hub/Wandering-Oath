@@ -1,6 +1,6 @@
 # Stage 34 — AI Director Integration and Testing
 
-**Status:** IMPLEMENTED ON BRANCH — automated verification pending.
+**Status:** IMPLEMENTED ON BRANCH — automated Node, regression, build, and Chromium verification passed.
 **Branch:** stage-34-ai-director-integration
 **Baseline:** Stage 33 merge commit 1642f7f93aaeb7f2ca48671fafa3344e6cd709a3
 
@@ -53,7 +53,24 @@ A suggested check can only be accepted by the player. The normal submitPlayerAct
 - Campaign reducer integration for narrative-only persistence, stale response rejection, player-confirmed suggested checks, same-action resolution, and duplicate/stale action rejection.
 - Browser smoke coverage for local-only status and continued game operation without AI credentials.
 
-Automated test totals and production/browser results will be recorded after CI completes.
+### Verified CI results
+
+Two corrected GitHub Actions workflow runs completed successfully on the final Stage 34 implementation commit:
+
+| Verification | Result |
+|---|---:|
+| Integrated Node test suite | **236/236 passed** |
+| Stage 20/21 deterministic ability regression | **64/64 passed** |
+| Production build | **Passed** |
+| Chromium browser smoke | **76/76 passed** |
+| Chromium version | 158.0.8127.107 |
+| Uncaught browser runtime errors | **0** |
+
+- [Workflow run A](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47030063454)
+- [Workflow run B](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47030038539)
+
+The 236 integrated Node tests include the new AI Director provider/HTTP and campaign-command coverage. The browser run adds three Stage 34 local-only assertions to the prior 73-assertion suite.
+
 
 ## 5. Configuration and limitations
 
@@ -71,4 +88,4 @@ The app may still be hosted without an AI server; in that case it remains in loc
 
 ## 6. Completion boundary
 
-Stage 34 implementation and CI verification are in progress. This report does not claim a live provider integration has been tested with a real key.
+Stage 34 code and automated verification are implemented on the Stage 34 branch and exposed in draft PR #10. The CI uses mock provider responses and tests local-only mode. A live network call to a configured external provider has not been run because no provider key/model credentials were supplied. This PR is intentionally still draft and is not merged to main.
