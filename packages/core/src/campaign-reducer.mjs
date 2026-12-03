@@ -13,6 +13,8 @@ import { initializeResourceState, reduceResourceCommand, resourceCheckModifier, 
 import { reduceCraftingCommand } from "./crafting-engine.mjs";
 import { reduceSocialCommand } from "./social-engine.mjs";
 import { activateCharacterAbility } from "../../abilities/src/character-abilities.mjs";
+import { generateProceduralDiscovery } from "./procedural-world.mjs";
+import { validateGeneratedDiscovery } from "./world-validation.mjs";
 import {
   applySpecializationDieUpgrade, buildCharacterCapabilityProfile, commitSkillTechniqueUse,
   commitSpecializationPurchase, findApplicableSpecialization, validateSkillTechniqueSelection, validateSkillTechniqueUse,
@@ -21,6 +23,20 @@ import {
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
 const safeText = (value, max = 2000) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
+
+const WORLD_PROGRESS_EVIDENCE_TYPES = new Set([
+  "MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed",
+  "TravelLegCompleted", "NpcRelationshipCreated", "NpcRelationshipEventRecorded",
+  "FactionStandingChanged", "CraftingProjectCompleted", "EncounterEnded",
+  "MajorMilestoneRecorded", "MagicCastResolved", "SpellCastResolved", "WorldSideQuestCompleted",
+]);
+function worldProgressEvidence(state, eventId, usedIds = []) {
+  if (!safeText(eventId, 180) || usedIds.includes(eventId)) return null;
+  const event = (state.domainEvents ?? []).find(row => row.id === eventId);
+  if (!event || !WORLD_PROGRESS_EVIDENCE_TYPES.has(event.type)) return null;
+  if (event.type === "MixedDiceCheckResolved" && !["success", "partial", "automatic"].includes(event.data?.outcome)) return null;
+  return event;
+}
 
 function pushEvent(state, type, summary, data = {}) {
   state.eventSequence = (state.eventSequence ?? 0) + 1;
@@ -74,7 +90,10 @@ function beginScene(state, payload) {
   if (state.scene) state.scene.endedAt = new Date().toISOString();
   advanceMagicScene(state);
   const number = (state.scene?.number ?? 0) + 1;
-  state.scene = { id: `${state.campaignId}:scene:${number}`, number, title: payload.title.trim(), location: (payload.location ?? "Unspecified location").trim(), objective: payload.objective.trim(), pressure: (payload.pressure ?? "").trim(), status: "active", startedAt: new Date().toISOString(), endedAt: null };
+  const location = (payload.location ?? "Unspecified location").trim();
+  const worldLocation = (state.world?.locations ?? []).find(row => row.name.toLowerCase() === location.toLowerCase());
+  state.scene = { id: state.campaignId + ":scene:" + number, number, title: payload.title.trim(), location, locationId: worldLocation?.id ?? null, objective: payload.objective.trim(), pressure: (payload.pressure ?? "").trim(), status: "active", startedAt: new Date().toISOString(), endedAt: null };
+  if (state.world) state.world.currentLocationId = worldLocation?.id ?? null;
   pushEvent(state, "SceneStarted", `Scene ${number}: ${state.scene.title}`, { scene: state.scene });
   appendJournal(state, "system", `New scene: ${state.scene.title}. Objective: ${state.scene.objective}`);
   return ok("scene-started", "A genuine new scene has begun.", { sceneId: state.scene.id });
@@ -855,6 +874,283 @@ export function reduceCampaignCommand(state, command) {
       pushEvent(state, "CampaignCreated", `Campaign ${state.meta.name} created.`, { characterId: state.activeCharacter.id, archetype: state.activeCharacter.archetype });
       appendJournal(state, "system", `Your chronicle begins. ${state.activeCharacter.name} is the sole player character.`);
       return ok("campaign-created", "Campaign created.");
+    case "generateWorldDiscovery": {
+      if (!state.world?.identity || !state.world.generatorVersion) return no("procedural-world-not-found", "This campaign does not contain a generated world.");
+      if (!state.chapter.active) return no("session-not-active", "Start a chapter before discovering new world content.");
+      if (state.encounter?.active) return no("encounter-active", "Resolve the active encounter before generating another discovery.");
+      const sequence = (state.world.discoverySequence ?? 0) + 1;
+      let discovery;
+      try {
+        discovery = generateProceduralDiscovery({
+          world: state.world, type: payload.type, sequence,
+          anchorLocationId: state.scene?.locationId ?? state.world.currentLocationId,
+        });
+      } catch (error) {
+        return no("world-discovery-invalid", error.message);
+      }
+      const discoveryValidation = validateGeneratedDiscovery(state.world, discovery);
+      if (!discoveryValidation.valid) {
+        return no("world-discovery-invalid", discoveryValidation.errors.join(" "), { validationReport: discoveryValidation });
+      }
+      if (discovery.type === "location") {
+        const existingIndex = state.world.locations.findIndex(row => row.id === discovery.location.id);
+        if (existingIndex >= 0) state.world.locations[existingIndex] = structuredClone(discovery.location);
+        else {
+          state.world.locations.push(structuredClone(discovery.location));
+          const anchor = state.world.locations.find(row => row.id === discovery.locationId);
+          if (anchor) {
+            anchor.connections ??= [];
+            anchor.exits ??= [];
+            if (!anchor.connections.includes(discovery.location.id)) anchor.connections.push(discovery.location.id);
+            if (!anchor.exits.includes(discovery.location.id)) anchor.exits.push(discovery.location.id);
+          }
+        }
+      }
+      if (discovery.type === "rumor") {
+        const existingIndex = state.world.rumorLeads.findIndex(row => row.id === discovery.rumor.id);
+        if (existingIndex >= 0) state.world.rumorLeads[existingIndex] = structuredClone(discovery.rumor);
+        else state.world.rumorLeads.push(structuredClone(discovery.rumor));
+      }
+      if (discovery.type === "sideQuest") {
+        const existingIndex = state.world.sideQuests.findIndex(row => row.id === discovery.quest.id);
+        if (existingIndex >= 0) state.world.sideQuests[existingIndex] = structuredClone(discovery.quest);
+        else state.world.sideQuests.push(structuredClone(discovery.quest));
+      }
+      if (discovery.type === "faction") {
+        const generated = discovery.faction;
+        const existing = state.factions.find(row => row.id === generated.id);
+        if (!existing) {
+          const createdFaction = reduceSocialCommand(state, "recordFaction", {
+            factionId: generated.id,
+            name: generated.name,
+            identity: generated.publicFace,
+            goals: generated.goal,
+            methods: generated.methods,
+            reach: "regional",
+            publicReputation: generated.publicFace,
+            constraints: generated.role === "opposition" ? ["Its members disagree about acceptable costs."] : ["Its influence depends on local trust and cooperation."],
+            vulnerabilities: ["Its public interests and private goals are not perfectly aligned."],
+          });
+          if (!createdFaction.allowed) return createdFaction;
+        }
+        const index = state.world.factions.findIndex(row => row.id === generated.id);
+        if (index >= 0) state.world.factions[index] = structuredClone(generated);
+        else state.world.factions.push(structuredClone(generated));
+      }
+      if (discovery.type === "treasure") state.world.treasureCaches.push(structuredClone(discovery.cache));
+      if (discovery.type === "encounter") {
+        const profile = normalizeNpcCombatProfile({
+          attributes: { Might: 2, Agility: 2, Endurance: 2, Awareness: 2, Resolve: 2 },
+          skills: { "Melee Weapons": 2, "Ranged Weapons": 1, Defense: 1, Stealth: 1 },
+          passiveGuard: 1, armorProtection: 0, behavior: "aggressive",
+        });
+        const opponent = {
+          id: state.campaignId + ":generated-threat:" + discovery.id,
+          name: discovery.encounter.threat,
+          role: "Generated encounter threat",
+          present: false, willing: false, capable: true,
+          canActBeforeOpeningExpires: true, followingPlan: false, qualifications: [],
+          injuries: [],
+          magicAuthorization: { authorizationConfirmed: false, exceptionConfirmed: false, authorityRecord: null },
+          attributes: structuredClone(profile.attributes), skills: structuredClone(profile.skills), combat: profile,
+        };
+        addNpcMagicFields(state, opponent, []);
+        state.npcRoster.push(opponent);
+        discovery.encounter.opponentNpcId = opponent.id;
+        discovery.encounter.status = "prepared";
+        state.world.encounters.push(structuredClone(discovery.encounter));
+      }
+      const generatedNpc = discovery.type === "npc" ? discovery.npc : discovery.giverNpc;
+      if (generatedNpc) {
+        const generated = generatedNpc;
+        const profile = normalizeNpcCombatProfile({});
+        const existingNpc = state.npcRoster.find(row => row.id === generated.id);
+        if (!existingNpc) {
+          const npc = {
+            id: generated.id, name: generated.name, role: generated.role,
+            present: true, willing: false, capable: false, canActBeforeOpeningExpires: true,
+            followingPlan: false, qualifications: [], injuries: [],
+            magicAuthorization: { authorizationConfirmed: false, exceptionConfirmed: false, authorityRecord: null },
+            attributes: structuredClone(profile.attributes), skills: structuredClone(profile.skills), combat: null,
+          };
+          addNpcMagicFields(state, npc, []);
+          state.npcRoster.push(npc);
+          const knowledge = [
+            ...(generated.knowledge ?? []),
+            ...(generated.secret ? [{ fact: generated.secret, source: "NPC private history", visibility: "private" }] : []),
+          ];
+          const relationship = reduceSocialCommand(state, "createNpcRelationship", {
+            npcId: npc.id, attitude: 0, trust: 0,
+            motives: generated.motives, limits: generated.limits, knowledge,
+          });
+          if (!relationship.allowed) {
+            state.npcRoster.pop();
+            return relationship;
+          }
+        }
+        const dossierIndex = state.world.npcs.findIndex(row => row.id === generated.id);
+        if (dossierIndex >= 0) state.world.npcs[dossierIndex] = structuredClone(generated);
+        else state.world.npcs.push(structuredClone(generated));
+      }
+      state.world.discoverySequence = sequence;
+      state.world.discoveries ??= [];
+      state.world.discoveries.push(structuredClone(discovery));
+      state.world.generationManifest ??= { discoveryRecords: [] };
+      state.world.generationManifest.discoveryRecords ??= [];
+      const recordProvenance = discovery.rumor?.provenance ?? discovery.location?.provenance ??
+        discovery.quest?.provenance ?? discovery.npc?.provenance ?? discovery.faction?.provenance ??
+        discovery.cache?.provenance ?? discovery.encounter?.provenance ?? null;
+      state.world.generationManifest.discoveryRecords.push({
+        id: discovery.id, type: discovery.type, locationId: discovery.locationId ?? null,
+        provenance: structuredClone(recordProvenance), validationReport: structuredClone(discoveryValidation)
+      });
+      if (state.generationManifest) {
+        state.generationManifest.discoveryRecords ??= [];
+        state.generationManifest.discoveryRecords.push({
+          id: discovery.id, type: discovery.type, locationId: discovery.locationId ?? null,
+          provenance: structuredClone(recordProvenance), validationReport: structuredClone(discoveryValidation)
+        });
+      }
+      pushEvent(state, "WorldDiscoveryGenerated", discovery.title + " was generated and recorded.", {
+        discoveryId: discovery.id, discoveryType: discovery.type, locationId: discovery.locationId,
+        validationStatus: discoveryValidation.status
+      });
+      appendJournal(state, "world", discovery.title + ": " + discovery.summary, {
+        discoveryId: discovery.id, discoveryType: discovery.type,
+      });
+      return ok("world-discovery-generated", "A new campaign discovery was created.", { discovery });
+    }
+    case "acceptWorldQuest": {
+      const quest = (state.world?.sideQuests ?? []).find(row => row.id === payload.questId);
+      if (!quest) return no("world-quest-not-found", "That generated side quest is not in this campaign.");
+      if (quest.status !== "discovered") return no("world-quest-not-available", "Only a discovered side quest can be accepted.");
+      quest.status = "active";
+      const questDiscovery = (state.world.discoveries ?? []).find(row => row.type === "sideQuest" && row.quest?.id === quest.id);
+      if (questDiscovery?.quest) questDiscovery.quest.status = "active";
+      pushEvent(state, "WorldSideQuestAccepted", quest.title + " accepted.", { questId: quest.id });
+      appendJournal(state, "world", "Side quest accepted: " + quest.title + ".");
+      return ok("world-quest-accepted", "Side quest accepted.", { quest: structuredClone(quest) });
+    }
+    case "completeWorldQuestObjective": {
+      if (!state.chapter.active) return no("session-not-active", "Start a chapter before completing a side-quest objective.");
+      if (payload.confirmed !== true || !safeText(payload.resolution, 500)) return no("quest-objective-confirmation-required", "Confirm the objective result and explain how the recorded evidence resolves it.");
+      const quest = (state.world?.sideQuests ?? []).find(row => row.id === payload.questId);
+      if (!quest || quest.status !== "active") return no("world-quest-not-active", "Choose an active side quest in this campaign.");
+      const objective = (quest.objectives ?? []).find(row => row.id === payload.objectiveId);
+      if (!objective || objective.status !== "active") return no("quest-objective-not-active", "Only the currently active objective can be completed.");
+      quest.usedEvidenceEventIds ??= [];
+      const evidence = worldProgressEvidence(state, payload.evidenceEventId, quest.usedEvidenceEventIds);
+      if (!evidence) return no("quest-evidence-invalid", "Use a new, recorded success, discovery, completed journey, or other meaningful campaign event as evidence.");
+      objective.status = "completed";
+      objective.completedAt = new Date().toISOString();
+      objective.evidenceEventId = evidence.id;
+      objective.resolution = payload.resolution.trim();
+      quest.usedEvidenceEventIds.push(evidence.id);
+      const nextObjective = (quest.objectives ?? []).find(row => row.status === "locked");
+      if (nextObjective) {
+        nextObjective.status = "active";
+      } else {
+        quest.status = "completed";
+        quest.completedAt = new Date().toISOString();
+        const reward = Math.max(1, Math.min(3, Number(quest.rewardIntent?.advancementPoints) || 1));
+        state.activeCharacter.ap += reward;
+        state.activeCharacter.earnedAP += reward;
+        pushEvent(state, "WorldSideQuestCompleted", quest.title + " completed.", {
+          questId: quest.id, rewardAP: reward, evidenceEventId: evidence.id,
+        });
+        appendJournal(state, "world", "Side quest completed: " + quest.title + ". " + reward + " AP awarded.");
+      }
+      if (quest.status !== "completed") {
+        pushEvent(state, "WorldQuestObjectiveCompleted", quest.title + ": " + objective.description, {
+          questId: quest.id, objectiveId: objective.id, evidenceEventId: evidence.id,
+        });
+        appendJournal(state, "world", "Objective completed: " + objective.description + ". " + payload.resolution.trim());
+      }
+      return ok("world-quest-objective-completed", quest.status === "completed" ? "Side quest completed and its AP reward was awarded." : "Objective completed; the next side-quest objective is now active.", {
+        quest: structuredClone(quest), ap: state.activeCharacter.ap,
+      });
+    }
+    case "advanceMainStory": {
+      if (!state.chapter.active) return no("session-not-active", "Start a chapter before advancing the main story.");
+      if (payload.confirmed !== true || !safeText(payload.resolution, 500)) return no("main-story-confirmation-required", "Confirm the story milestone and explain how the recorded evidence resolves the current act.");
+      const main = state.world?.mainStory;
+      if (!main || main.status !== "active") return no("main-story-not-active", "There is no active main story to advance.");
+      const act = (main.acts ?? [])[main.currentActIndex ?? 0];
+      if (!act || act.status !== "active") return no("main-story-act-not-active", "There is no active main-story act.");
+      main.usedEvidenceEventIds ??= [];
+      const evidence = worldProgressEvidence(state, payload.evidenceEventId, main.usedEvidenceEventIds);
+      if (!evidence) return no("main-story-evidence-invalid", "Use a new, recorded success, discovery, completed journey, or other meaningful campaign event as evidence.");
+      const finalAct = main.currentActIndex === main.acts.length - 1;
+      if (finalAct && !main.endingPaths.includes(payload.endingPath)) return no("main-story-ending-required", "Choose one of the generated story's available ending paths.");
+      if (!finalAct && payload.endingPath !== undefined) return no("main-story-ending-too-early", "The main story ending can only be chosen in its final act.");
+      act.status = "completed";
+      act.completedAt = new Date().toISOString();
+      act.evidenceEventId = evidence.id;
+      act.resolution = payload.resolution.trim();
+      main.usedEvidenceEventIds.push(evidence.id);
+      const reward = 1;
+      state.activeCharacter.ap += reward;
+      state.activeCharacter.earnedAP += reward;
+      if (finalAct) {
+        main.status = "completed";
+        main.completedAt = new Date().toISOString();
+        main.endingPath = payload.endingPath;
+      } else {
+        main.currentActIndex += 1;
+        main.acts[main.currentActIndex].status = "active";
+      }
+      pushEvent(state, finalAct ? "MainStoryCompleted" : "MainStoryActCompleted", finalAct ? main.title + " completed." : act.title + " completed.", {
+        mainStoryId: main.id, actId: act.id, evidenceEventId: evidence.id,
+        endingPath: finalAct ? main.endingPath : null, rewardAP: reward,
+      });
+      appendJournal(state, "world", (finalAct ? "Main story completed: " : "Main-story act completed: ") + act.title + ". " + payload.resolution.trim() + " " + reward + " AP awarded.");
+      return ok("main-story-advanced", finalAct ? "The generated campaign's main story is complete. The chosen ending is now part of its history." : "Main-story act completed; the next act is now active.", {
+        mainStory: structuredClone(main), ap: state.activeCharacter.ap,
+      });
+    }
+    case "startWorldEncounter": {
+      if (!state.chapter.active) return no("session-not-active", "Start a chapter before entering a generated encounter.");
+      if (state.encounter?.active) return no("encounter-already-active", "Resolve the active encounter before starting another.");
+      const generated = (state.world?.encounters ?? []).find(row => row.id === payload.encounterId);
+      if (!generated || generated.status !== "prepared") return no("generated-encounter-unavailable", "That generated encounter is missing or has already been started.");
+      const currentLocationId = state.scene?.locationId ?? state.world.currentLocationId;
+      if (generated.locationId !== currentLocationId) return no("generated-encounter-not-at-location", "Travel to the encounter location before starting it.");
+      const opponent = state.npcRoster.find(row => row.id === generated.opponentNpcId);
+      if (!opponent || opponent.capable !== true) return no("generated-encounter-opponent-missing", "The prepared encounter has no valid combatant.");
+      opponent.present = true;
+      const result = startEncounter(state, { encounterId: state.campaignId + ":world-encounter:" + generated.id, pcInitiativeApproach: "aware" });
+      if (!result.allowed) {
+        opponent.present = false;
+        return result;
+      }
+      generated.status = "active";
+      generated.initiated = true;
+      generated.startedEncounterId = result.encounterId;
+      generated.startedAt = new Date().toISOString();
+      pushEvent(state, "GeneratedEncounterStarted", generated.title + " begins.", { discoveryId: generated.id, encounterId: result.encounterId });
+      return ok("generated-encounter-started", "The prepared encounter is now active.", { encounterId: result.encounterId, discoveryId: generated.id });
+    }
+    case "claimWorldTreasure": {
+      const cache = (state.world?.treasureCaches ?? []).find(row => row.id === payload.discoveryId);
+      if (!cache || cache.status !== "available") return no("treasure-unavailable", "That treasure cache is missing or has already been claimed.");
+      const currentLocationId = state.scene?.locationId ?? state.world.currentLocationId;
+      if (cache.locationId !== currentLocationId) return no("treasure-not-at-location", "Travel to the recorded discovery location before collecting this cache.");
+      const item = cache.item;
+      const added = reduceResourceCommand(state, "addInventoryItem", {
+        itemId: state.campaignId + ":world:" + cache.id, ownerId: state.activeCharacter.id,
+        name: item.name, category: item.category, bulk: item.bulk, quantity: item.quantity,
+        quality: item.quality, description: item.description, materialType: item.materialType,
+        materialGrade: item.materialGrade, toolKind: item.toolKind, tags: item.tags, condition: item.condition,
+      });
+      if (!added.allowed) return added;
+      cache.status = "claimed";
+      cache.claimedBy = state.activeCharacter.id;
+      const treasureDiscovery = (state.world.discoveries ?? []).find(row => row.type === "treasure" && row.cache?.id === cache.id);
+      if (treasureDiscovery) treasureDiscovery.status = "claimed";
+      pushEvent(state, "WorldTreasureClaimed", cache.name + " was collected.", { discoveryId: cache.id, itemId: added.item?.id ?? null });
+      appendJournal(state, "world", "Collected " + cache.name + " from the generated world.");
+      return ok("world-treasure-claimed", "Treasure was added through the inventory system.", { cache: structuredClone(cache), item: added.item });
+    }
     case "startSession": return startSession(state);
     case "endSession": return endSession(state);
     case "beginScene": return beginScene(state, payload);
@@ -905,10 +1201,33 @@ export function reduceCampaignCommand(state, command) {
     case "applyRestRecovery": return applyRestRecovery(state, payload);
     case "applyMedicineRecovery": return applyMedicineRecovery(state, payload);
     case "createOpening": return createOpening(state, payload);
-    case "endEncounter": return endEncounter(state);
+    case "endEncounter": {
+      const endedEncounterId = state.encounter?.id ?? null;
+      const result = endEncounter(state);
+      if (result.allowed && endedEncounterId) {
+        const generated = (state.world?.encounters ?? []).find(row => row.startedEncounterId === endedEncounterId);
+        if (generated) {
+          generated.status = "resolved";
+          generated.resolvedAt = new Date().toISOString();
+          const opponent = state.npcRoster.find(row => row.id === generated.opponentNpcId);
+          if (opponent) opponent.present = false;
+          pushEvent(state, "GeneratedEncounterResolved", generated.title + " resolved.", { discoveryId: generated.id, encounterId: endedEncounterId });
+        }
+      }
+      return result;
+    }
     case "prepareTravelLeg": case "startTravelLeg": case "advanceTravelWatch": case "resolveTravelCheck": case "recordTravelHazard": case "resolveTravelComplication": case "interruptTravel": case "resumeTravel": case "completeTravelLeg":
-    case "addInventoryItem": case "consumeInventoryItem": case "setInventoryItemEquipped": case "adjustCurrency": case "adjustExpeditionSupply":
-      return reduceResourceCommand(state,command.type,payload);
+    case "addInventoryItem": case "consumeInventoryItem": case "setInventoryItemEquipped": case "adjustCurrency": case "adjustExpeditionSupply": {
+      const result = reduceResourceCommand(state, command.type, payload);
+      if (result.allowed && command.type === "completeTravelLeg" && result.travelLeg) {
+        const destination = result.travelLeg.destination;
+        const location = (state.world?.locations ?? []).find(row => row.name.toLowerCase() === String(destination).toLowerCase());
+        state.scene.location = destination;
+        state.scene.locationId = location?.id ?? null;
+        if (state.world) state.world.currentLocationId = location?.id ?? null;
+      }
+      return result;
+    }
     case "takeRest": return takeRest(state,payload);
     case "createNpcRelationship": case "recordNpcRelationshipEvent": case "recordFaction": case "updateFactionProfile": case "setFactionStanding":
     case "recordLeverage": case "applyLeverage": case "createGoalClock": case "advanceGoalClock":
