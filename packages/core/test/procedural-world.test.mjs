@@ -4,7 +4,7 @@ import { createCampaignState } from "../src/campaign-state.mjs";
 import { generateProceduralWorld, generateProceduralDiscovery, PROCEDURAL_WORLD_VERSION } from "../src/procedural-world.mjs";
 import { dispatchRpgCommand } from "../src/command-service.mjs";
 import { createCampaignSpecification, validateCampaignSpecification, approveCampaignSpecification } from "../src/campaign-specification.mjs";
-import { validateGeneratedWorld, WORLD_SCHEMA_VERSION, GENERATION_MANIFEST_VERSION } from "../src/world-validation.mjs";
+import { validateGeneratedWorld, validateGenerationManifest, WORLD_SCHEMA_VERSION, GENERATION_MANIFEST_VERSION } from "../src/world-validation.mjs";
 
 function campaign(seed, overrides = {}) {
   return createCampaignState({
@@ -43,6 +43,8 @@ test("new campaigns receive a generated world, main story, and linked opening sc
   assert.equal(state.campaignSpecification.playerReviewed, true);
   assert.equal(state.generationManifest.manifestVersion, GENERATION_MANIFEST_VERSION);
   assert.equal(state.generationManifest.validationReport.status, "passed");
+  assert.equal(state.generationManifest.manifestValidation.status, "passed");
+  assert.equal(state.world.generationManifest.manifestValidation.status, "passed");
   assert.equal(state.generationManifest.promptHash, state.campaignSpecification.rawConceptHash);
   assert.equal("rawConcept" in state.generationManifest, false);
   assert.equal(validateGeneratedWorld(world, state.campaignSpecification).valid, true);
@@ -121,6 +123,43 @@ test("generation manifest pins campaign seed, versions, inputs and stable initia
   assert.equal(manifest.validationReport.status, "passed");
   assert.equal(manifest.promptHash, state.campaignSpecification.rawConceptHash);
   assert.equal(JSON.stringify(manifest).includes(state.campaignSpecification.rawConcept), false);
+});
+
+test("manifest validator rejects changed seed, initial record IDs and prompt fingerprint", () => {
+  const state = campaign(7171);
+  const manifest = state.world.generationManifest;
+  assert.equal(validateGenerationManifest(manifest, state.world, state.campaignSpecification).valid, true);
+  const badSeed = structuredClone(manifest);
+  badSeed.seed += 1;
+  assert.equal(validateGenerationManifest(badSeed, state.world, state.campaignSpecification).valid, false);
+  const badIds = structuredClone(manifest);
+  badIds.initialRecordIds.rumors.pop();
+  assert.equal(validateGenerationManifest(badIds, state.world, state.campaignSpecification).valid, false);
+  const badHash = structuredClone(manifest);
+  badHash.promptHash = "00000000";
+  assert.equal(validateGenerationManifest(badHash, state.world, state.campaignSpecification).valid, false);
+});
+
+test("Campaign Specification detects technology contradictions and rejects a forged concept hash", () => {
+  const spec = createCampaignSpecification({ rawConcept: "A science fiction starship campaign", technologyLevel: "none" });
+  assert.equal(validateCampaignSpecification(spec).valid, false);
+  const valid = createCampaignSpecification({ rawConcept: "A modern detective mystery", playerReviewed: true });
+  valid.rawConceptHash = "tampered";
+  assert.equal(validateCampaignSpecification(valid).valid, false);
+});
+
+test("player-selected starting region and hybrid settings are pinned into the generated foundation", () => {
+  const spec = approveCampaignSpecification(createCampaignSpecification({
+    rawConcept: "A fantasy science fiction frontier",
+    startingRegion: "The Glass Marshes",
+    technologyLevel: "advanced",
+    magicLevel: "rare",
+  }));
+  const world = generateProceduralWorld({ seed: 81818, specification: spec });
+  assert.equal(world.identity.regionName, "The Glass Marshes");
+  assert.equal(world.identity.style, "hybrid");
+  assert.deepEqual(world.identity.genres, ["fantasy", "scienceFiction"]);
+  assert.equal(world.generationManifest.settings.startingRegion, "The Glass Marshes");
 });
 
 test("the same seed reproduces the same world and a new seed produces a different campaign", () => {
@@ -328,6 +367,22 @@ test("generated encounters start only on player choice and resolve their generat
   assert.equal(ended.allowed, true, ended.message);
   assert.equal(state.world.encounters.find(row => row.id === generated.id).status, "resolved");
   assert.equal(opponent.present, false);
+});
+
+test("new side-quest generation after the initial leads are exhausted creates a real sourced NPC giver", () => {
+  const state = campaign(91919);
+  assert.equal(command(state, "startSession").allowed, true);
+  for (let i = 0; i < 3; i++) {
+    const result = command(state, "generateWorldDiscovery", { type: "sideQuest" });
+    assert.equal(result.allowed, true, result.message);
+    assert.ok(state.npcRoster.some(row => row.id === result.discovery.quest.giverNpcId));
+  }
+  const extra = command(state, "generateWorldDiscovery", { type: "sideQuest" });
+  assert.equal(extra.allowed, true, extra.message);
+  assert.ok(extra.discovery.giverNpc);
+  assert.equal(extra.discovery.quest.giverNpcId, extra.discovery.giverNpc.id);
+  assert.ok(state.npcRoster.some(row => row.id === extra.discovery.giverNpc.id));
+  assert.ok(state.relationships.some(row => row.npcId === extra.discovery.giverNpc.id));
 });
 
 test("discovery is blocked outside an active chapter and encounters are never auto-started", () => {
