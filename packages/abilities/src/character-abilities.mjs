@@ -537,18 +537,24 @@ function activateFieldEngineer(campaign, request) {
     return no("engineering-work-time-unavailable", "Field engineering requires a safe pause outside structured combat, active travel, and pending magic.");
   }
   if (request.magical === true || request.simpleNonmagical !== true) return no("nonmagical-simple-system-required", "Field Engineer only adapts a simple, known, nonmagical mechanism or practical system.");
-  if (!safeText(request.target, 160) || !safeText(request.adaptation, 300) || !safeText(request.limit, 240)) return no("engineering-scope-required", "Describe the target, temporary bypass/adaptation, and its explicit limit.");
+  if (!safeText(request.adaptation, 300) || !safeText(request.limit, 240)) return no("engineering-scope-required", "Describe the temporary bypass/adaptation and its explicit limit.");
+  const target = resolveDiagnosticTarget(campaign, request);
+  if (!target) return no("engineering-target-not-recorded", "Choose a recorded carried item, project, present NPC, or current scene as the target.");
   if (!Number.isInteger(request.timeWatches) || request.timeWatches < 1 || request.timeWatches > 3) return no("engineering-time-required", "Record one to three actual four-hour Watches of work.");
   if (!Array.isArray(request.toolItemIds) || request.toolItemIds.length < 1 || request.toolItemIds.length > 4) return no("engineering-tools-required", "Select one to four carried tools used for the work.");
   const inventory = inventoryFor(campaign);
   const tools = request.toolItemIds.map(id => inventory.items.find(item => item.id === id));
   if (tools.some(item => !item || item.category !== "tool" || item.quantity < 1 || item.condition === "broken" || item.accessible === false)) return no("engineering-tool-unavailable", "Every selected tool must be carried, accessible, intact, and recorded as a tool.");
   const record = appendRecord(campaign, "fieldAdaptations", "field-adaptation", {
-    abilityId:"fieldEngineer", target:clean(request.target), adaptation:clean(request.adaptation),
-    limit:clean(request.limit), toolItemIds:[...request.toolItemIds], timeWatches:request.timeWatches,
+    abilityId:"fieldEngineer", targetType:request.targetType, targetId:request.targetId,
+    targetName:target.name ?? target.title ?? target.id,
+    adaptation:clean(request.adaptation), limit:clean(request.limit),
+    toolItemIds:[...request.toolItemIds], timeWatches:request.timeWatches,
     sceneId:campaign.scene.id, status:"temporary-adaptation", magical:false, securityBypass:false,
   });
-  return ok("field-adaptation-created", "The temporary nonmagical adaptation is recorded. The required four-hour Watches must now elapse; this does not bypass complex security or create a permanent upgrade.", { adaptation:record, timeWatchesToAdvance:request.timeWatches });
+  target.fieldAdaptations ??= [];
+  target.fieldAdaptations.push({ recordId:record.id, adaptation:record.adaptation, limit:record.limit, status:"temporary" });
+  return ok("field-adaptation-created", "The temporary nonmagical adaptation is attached to the recorded target. The required four-hour Watches must now elapse; this does not bypass complex security or create a permanent upgrade.", { adaptation:record, timeWatchesToAdvance:request.timeWatches });
 }
 
 function activateMasterworkPlanner(campaign, request) {
