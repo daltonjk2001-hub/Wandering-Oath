@@ -30,7 +30,7 @@ The browser test requires Chrome or Chromium. Set `CHROME_PATH` if its executabl
 - Stage 21 ability engine as the single shared ability authority.
 - Stage 22 persistence service, IndexedDB campaign store, command receipts/fingerprints, revision checks, durable pending command outbox, and replay on startup.
 - Stage 32 social-world engine: NPC Attitude and Trust, motives, limits, obligations, sourced knowledge, contact access, faction profiles and Standing, narrowly scoped leverage, 4/6/8-segment faction/world goal clocks, strategic faction turns, and mixed-dice social/contested checks. These records use the same deterministic reducer, campaign event history, command receipt, and IndexedDB persistence path.
-- Stage 20's original 64 fixtures and Stage 21/22 regression tests, application-level campaign tests, a five-profile Stage 13 canonical seed fixture, and a real-Chrome browser smoke suite.
+- Stage 20's original 64 fixtures and Stage 21/22 regression tests, application-level campaign tests, a five-profile Stage 13 canonical seed fixture, and two Stage 33 cross-subsystem campaign arcs: a five-archetype social/faction expedition through travel, supplies, crafting and repairs, plus a magic/combat/injury/rest/recovery campaign.
 - Design/rules documentation preserved under `docs/rules/`.
 
 ## Commands and persistence
@@ -62,7 +62,7 @@ docs/reports/              build, syntax and validation reports
 
 ## Verification
 
-- `npm run verify` runs the integrated Node test suite, the independent 64-case Stage 20/21 deterministic ability regression, and the production build. Latest Stage 32 verified run: **219/219 Node tests**, **64/64 ability regression cases**, and production build passed.
-- `npm run test:browser` runs **73 real-browser assertions** in headless Chrome, covering the solo campaign workflow and the integrated UI paths through Stage 32. The latest run used Chrome 158.0.8127.107 and reported zero uncaught browser runtime errors.
+- `npm run verify` runs the integrated Node test suite, the independent 64-case Stage 20/21 deterministic ability regression, and the production build. Latest Stage 33 verified run: **221/221 Node tests**, **64/64 ability regression cases**, and production build passed.
+- `npm run test:browser` runs **73 real-browser assertions** in headless Chrome, covering the solo campaign workflow and the integrated UI paths through Stage 32. The latest Stage 33 run used Chrome 158.0.8127.107 and reported zero uncaught browser runtime errors.
 
-See the [Stage 23 browser/save validation report](docs/reports/STAGE23_BROWSER_AND_SAVE_VALIDATION.md), the [Stage 24 canonical archetype report](docs/reports/STAGE24_CANONICAL_ARCHETYPE_RECONCILIATION.md), the [Stage 32 social/faction implementation report](docs/reports/STAGE32_NPC_RELATIONSHIPS_FACTIONS_LEVERAGE_WORLD_CLOCKS.md), and the [Stage 32 implementation verification run](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47024830820).
+See the [Stage 23 browser/save validation report](docs/reports/STAGE23_BROWSER_AND_SAVE_VALIDATION.md), the [Stage 24 canonical archetype report](docs/reports/STAGE24_CANONICAL_ARCHETYPE_RECONCILIATION.md), the [Stage 32 social/faction implementation report](docs/reports/STAGE32_NPC_RELATIONSHIPS_FACTIONS_LEVERAGE_WORLD_CLOCKS.md), the [Stage 33 full cross-subsystem campaign testing report](docs/reports/STAGE33_FULL_CROSS_SUBSYSTEM_CAMPAIGN_TESTING.md), and the [Stage 33 implementation verification run](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47026848683).
