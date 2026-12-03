@@ -658,36 +658,93 @@ function magicalDispatch(campaign, request, abilityId) {
 
 function activateArcaneArchitect(campaign, request) {
   if (request.action === "propose") {
-    if (!safeText(request.name, 120) || !safeText(request.scope, 300) || !listOfText(request.components, 1, 12, 160) ||
+    const stages = request.stages;
+    const roles = request.roles;
+    const tags = request.interruptionTags;
+    if (!safeText(request.name, 120) || !safeText(request.scope, 300) ||
+        !listOfText(request.components, 1, 12, 160) ||
         !Number.isInteger(request.durationHours) || request.durationHours < 1 || request.durationHours > 240 ||
         !Number.isInteger(request.strain) || request.strain < 0 || request.strain > 20 ||
-        !listOfText(request.risks, 1, 10, 240) || !listOfText(request.participantRequirements, 1, 10, 200) ||
-        !listOfText(request.stages, 1, 12, 200) || !listOfText(request.interruptionTags, 1, 10, 80) ||
+        !Number.isInteger(request.materialCosts) || request.materialCosts < 0 || request.materialCosts > 1000 ||
+        !Number.isInteger(request.targetSuccesses) || request.targetSuccesses < 1 || request.targetSuccesses > 10 ||
+        !["Easy","Moderate","Difficult","Very Difficult","Extreme","Legendary"].includes(request.difficulty) ||
+        !safeText(request.effect, 300) ||
+        !listOfText(request.risks, 1, 10, 240) ||
+        !listOfText(request.participantRequirements, 1, 10, 200) ||
+        !listOfText(stages, 2, 12, 200) ||
+        !Array.isArray(roles) || roles.length < 2 || roles.length > 5 ||
+        !listOfText(tags, 1, 10, 80) ||
+        !request.stageLossByTag || typeof request.stageLossByTag !== "object" ||
         !listOfText(request.counters, 1, 10, 200)) {
-      return no("ritual-framework-incomplete", "A ritual framework needs a bounded scope, components, time, Strain, risks, participant requirements, stages, interruption tags, and counters.");
+      return no("ritual-framework-incomplete", "A ritual framework needs scope, components, time, Strain, material costs, target, difficulty, effect, risks, participants, ordered stages, distinct roles, interruption tags, stage-loss metadata, and counters.");
+    }
+    const stageIds = stages.map((_, index) => "stage-" + (index + 1));
+    const roleIds = new Set();
+    const normalizedRoles = [];
+    for (const role of roles) {
+      if (!role || !safeText(role.id, 80) || roleIds.has(clean(role.id)) ||
+          !safeText(role.requiredContribution, 200) ||
+          !Array.isArray(role.stageOrder) || role.stageOrder.length < 1 ||
+          !role.stageOrder.every(id => stageIds.includes(id)) ||
+          (role.qualification !== undefined && !safeText(role.qualification, 100))) {
+        return no("ritual-role-definition-invalid", "Every ritual role needs a unique ID, contribution, qualification, and one or more valid stage IDs.");
+      }
+      roleIds.add(clean(role.id));
+      normalizedRoles.push({
+        id:clean(role.id), mandatory:role.mandatory !== false,
+        qualification:role.qualification ? clean(role.qualification) : null,
+        requiredContribution:clean(role.requiredContribution),
+        stageOrder:[...role.stageOrder],
+        handoffTiming:safeText(role.handoffTiming, 160) ? clean(role.handoffTiming) : null,
+        handoffAfterRoles:Array.isArray(role.handoffAfterRoles) ? [...role.handoffAfterRoles] : [],
+      });
+    }
+    if (normalizedRoles.filter(role => role.mandatory).length < 2) {
+      return no("ritual-needs-distinct-roles", "At least two mandatory participant roles are required; solo-caster eligibility cannot be inferred.");
+    }
+    for (const role of normalizedRoles) {
+      if (role.handoffAfterRoles.some(id => !roleIds.has(id) || id === role.id)) {
+        return no("ritual-handoff-invalid", "Every handoff must reference a different role declared in this framework.");
+      }
+    }
+    const lossMap = {};
+    for (const tag of tags) {
+      const lost = request.stageLossByTag[tag];
+      if (!Array.isArray(lost) || !lost.every(id => stageIds.includes(id))) {
+        return no("ritual-stage-loss-map-invalid", "Each interruption tag must map only to declared stage IDs.");
+      }
+      lossMap[tag] = [...lost];
     }
     const record = appendRecord(campaign, "ritualFrameworkProposals", "ritual-framework-proposal", {
       abilityId:"arcaneArchitect", name:clean(request.name), scope:clean(request.scope),
-      components:request.components.map(clean), durationHours:request.durationHours, strain:request.strain,
-      risks:request.risks.map(clean), participantRequirements:request.participantRequirements.map(clean),
-      stages:request.stages.map(clean), interruptionTags:request.interruptionTags.map(clean),
-      counters:request.counters.map(clean), status:"proposed-awaiting-validation",
-      validated:false, operational:false, ritualContinuityEligible:false,
+      components:request.components.map(clean), durationHours:request.durationHours,
+      strain:request.strain, materialCosts:request.materialCosts,
+      targetSuccesses:request.targetSuccesses, difficulty:request.difficulty,
+      effect:clean(request.effect),
+      risks:request.risks.map(clean),
+      participantRequirements:request.participantRequirements.map(clean),
+      stages:stages.map(clean), stageIds,
+      roles:normalizedRoles,
+      interruptionTags:tags.map(clean), stageLossByTag:lossMap,
+      counters:request.counters.map(clean),
+      status:"proposed-awaiting-validation", validated:false,
+      operational:false, ritualContinuityEligible:false,
     });
-    return ok("ritual-framework-proposed", "A bounded ritual framework is recorded for review. It cannot be cast or qualify for Ritual Continuity until reviewed and entered in the campaign ritual catalogue.", { proposal:record });
+    return ok("ritual-framework-proposed", "A bounded, multi-participant ritual framework is recorded for review. It cannot be used or qualify for Solo Ritual Continuity before validation and catalogue entry.", { proposal:record });
   }
   if (request.action === "validate") {
     const proposal = (campaign.ritualFrameworkProposals ?? []).find(row => row.id === request.proposalId);
     const review = request.review;
     if (!proposal || proposal.status !== "proposed-awaiting-validation") return no("ritual-framework-not-pending", "Choose an existing ritual framework awaiting validation.");
-    if (!review || review.scopeApproved !== true || review.costsApproved !== true || review.componentsApproved !== true ||
-        review.risksApproved !== true || review.countersApproved !== true || !safeText(review.reviewerNote, 300)) {
+    if (!review || review.scopeApproved !== true || review.costsApproved !== true ||
+        review.componentsApproved !== true || review.risksApproved !== true ||
+        review.countersApproved !== true || !safeText(review.reviewerNote, 300)) {
       return no("ritual-framework-validation-incomplete", "Review must explicitly approve scope, costs, components, risks, counters, and include a reviewer note.");
     }
     proposal.status = "validated-awaiting-catalogue-entry";
     proposal.validation = { ...structuredClone(review), validatedAt:new Date().toISOString() };
     proposal.validated = true;
-    return ok("ritual-framework-validated", "The framework has passed its recorded review and is eligible for an explicit ritual-catalogue entry. This review does not itself make the ritual operational.", { proposal:structuredClone(proposal) });
+    return ok("ritual-framework-validated", "The framework has passed its recorded review and is eligible for an explicit ritual-catalogue entry. Catalogue entry enables only the listed group lifecycle; Solo Ritual Continuity remains unavailable.", { proposal:structuredClone(proposal) });
   }
   if (request.action === "enterCatalogue") {
     const proposal = (campaign.ritualFrameworkProposals ?? []).find(row => row.id === request.proposalId);
@@ -697,18 +754,32 @@ function activateArcaneArchitect(campaign, request) {
     const catalogue = campaign.magicState?.ritualCatalogue ?? (campaign.magicState.ritualCatalogue = []);
     if (catalogue.some(row => row.sourceProposalId === proposal.id)) return no("ritual-already-in-catalogue", "This proposal already has a catalogue entry.");
     const entry = {
-      id:proposal.id, sourceProposalId:proposal.id, name:proposal.name, scope:proposal.scope,
-      components:[...proposal.components], durationHours:proposal.durationHours, strain:proposal.strain,
-      risks:[...proposal.risks], participantRequirements:[...proposal.participantRequirements],
-      stages:[...proposal.stages], interruptionTags:[...proposal.interruptionTags],
-      counters:[...proposal.counters], singleCasterEligible:false, catalogueStatus:"approved-framework",
-      operational:false, createdAt:new Date().toISOString(),
+      id:proposal.id, sourceProposalId:proposal.id,
+      name:proposal.name, scope:proposal.scope,
+      stages:[...proposal.stageIds], stageDescriptions:[...proposal.stages],
+      multiParticipantRoles:structuredClone(proposal.roles),
+      minimumParticipants:proposal.roles.filter(role => role.mandatory).length,
+      handoffConditions:proposal.roles.filter(role => role.handoffAfterRoles.length)
+        .map(role => role.id + " waits for " + role.handoffAfterRoles.join(", ")),
+      qualifyingInterruptionTags:[...proposal.interruptionTags],
+      stageLossByTag:structuredClone(proposal.stageLossByTag),
+      singleCasterEligible:false,
+      durationHours:proposal.durationHours, strain:proposal.strain,
+      components:[...proposal.components], materialCosts:proposal.materialCosts,
+      targetSuccesses:proposal.targetSuccesses, difficulty:proposal.difficulty,
+      effect:proposal.effect, risks:[...proposal.risks],
+      participantRequirements:[...proposal.participantRequirements],
+      counters:[...proposal.counters],
+      catalogueStatus:"approved-framework",
+      operational:true,
+      effectRequiresNormalSceneAdjudication:true,
+      createdAt:new Date().toISOString(),
     };
     catalogue.push(entry);
     proposal.status = "catalogued-framework";
-    proposal.operational = false;
+    proposal.operational = true;
     proposal.ritualContinuityEligible = false;
-    return ok("ritual-framework-catalogued", "The reviewed framework is now listed in the campaign ritual catalogue. It remains a framework only; no spell effect is granted, and single-caster continuity is not inferred.", { entry:structuredClone(entry) });
+    return ok("ritual-framework-catalogued", "The reviewed multi-participant framework is in the campaign ritual catalogue and can use Ritual Authority's existing group setup, role assignment, stage, and handoff procedure. Its effect still requires ordinary scene adjudication; solo continuity is not granted.", { entry:structuredClone(entry) });
   }
   return no("ability-action-invalid", "Arcane Architect action must be propose, validate, or enterCatalogue.");
 }
