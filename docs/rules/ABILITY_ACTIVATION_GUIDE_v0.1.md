@@ -18,7 +18,7 @@ This guide describes the Stage 35 in-campaign **Activate a purchased ability** p
 | Battlefield Reader | targetId; optional question |
 | Coordinated Assault | mode (group or solo), encounterId, round; group: allyId; solo: feature object with exists, reachable, kind, nonDamaging, ordinarilyMainAction, harmful and optional requiresCheck |
 | Formation Commander | order, sharedObjectiveId, allyIds (one to three present, willing, capable NPCs); optional encounterId |
-| Battlefield Maestro | mode, plan, obstacleId, obstacleOccurred; group mode also uses allyIds. The plan must contain a defined objective, prepared sequence, pre-identified obstacle, and its contingency as required by the existing Stage 21 ability engine. |
+| Battlefield Maestro | Prepare: action "preparePlan", mode (solo or group), objectiveId, establishedSequence, anticipatedObstacleIds, contingencies keyed by obstacle ID with a description. Declare: action "declareContingency", planId, obstacleId, obstacleEvidence; group mode also uses allyIds. The plan is saved before the later player action records the obstacle. |
 
 Example Combat Readiness request:
 
