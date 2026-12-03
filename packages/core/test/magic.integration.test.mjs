@@ -408,7 +408,7 @@ test("Resolve advancement recalculates persistent Strain Capacity without changi
   const {campaignId,service}=await newMagicCampaign({resolve:2,strain:3,ap:6});
   const before=await load(service,campaignId);
   assert.equal(before.activeCharacter.strainCapacity,5);
-  const advanced=await service.dispatch(campaignId,"advanceAttribute",{attribute:"Resolve",featureChoice:"Steadfast"});
+  const advanced=await service.dispatch(campaignId,"advanceAttribute",{attribute:"Resolve",featureChoice:"resolve_3_steady_mind"});
   assert.equal(advanced.allowed,true,advanced.message);
   const after=await load(service,campaignId);
   assert.equal(after.activeCharacter.attributes.Resolve,3);
