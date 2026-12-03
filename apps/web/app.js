@@ -462,7 +462,7 @@ function renderGeneratedWorldPanel(state, chapterActive) {
   const discoveryRows = recent.map(row => {
     let action = "";
     if (row.type === "location" && row.location) {
-      action = '<button type="button" class="button small subtle" data-explore-world-location="' + escapeHtml(row.id) + '" ' + (chapterActive ? "" : "disabled") + '>Explore</button>';
+      action = '<button type="button" class="button small subtle" data-explore-world-location="' + escapeHtml(row.location.id) + '" ' + (chapterActive ? "" : "disabled") + '>Explore</button>';
     }
     if (row.type === "treasure") {
       const cache = (world.treasureCaches || []).find(item => item.id === row.id);
