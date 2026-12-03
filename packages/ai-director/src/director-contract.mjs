@@ -11,6 +11,11 @@ const text = (value, max, required = false) => {
   return trimmed.length <= max && (!required || trimmed.length > 0) ? trimmed : null;
 };
 const pickText = (value, max) => text(value, max) ?? "";
+function isPlayerVisibleKnowledge(item) {
+  if (item?.playerKnown === true || item?.public === true || item?.discovered === true) return true;
+  const visibility = String(item?.visibility ?? "").toLowerCase();
+  return ["public", "discovered", "revealed"].includes(visibility);
+}
 
 function shortList(value, mapper, max = 8) {
   return (Array.isArray(value) ? value : []).slice(-max).map(mapper);
@@ -127,7 +132,9 @@ export function createDirectorContext(state) {
       motives: shortList(relationship.motives, item => pickText(item, 160), 5),
       limits: shortList(relationship.limits, item => pickText(item, 160), 5),
       obligations: shortList(relationship.obligations, item => pickText(item.description ?? item, 180), 5),
-      knowledge: shortList(relationship.knowledge, item => ({ fact: pickText(item.fact, 300), source: pickText(item.source, 180), visibility: pickText(item.visibility, 20) }), 8),
+      knowledge: shortList((relationship.knowledge ?? []).filter(isPlayerVisibleKnowledge), item => ({
+        fact: pickText(item.fact, 300), source: pickText(item.source, 180), visibility: pickText(item.visibility, 20)
+      }), 8),
     }), 12),
     factions: shortList(state.factions, faction => ({
       name: pickText(faction.name, 120),

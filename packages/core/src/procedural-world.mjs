@@ -2,7 +2,8 @@ import { normalizeSeed } from "./dice.mjs";
 import { createCampaignSpecification, validateCampaignSpecification } from "./campaign-specification.mjs";
 import { WORLD_SCHEMA_VERSION, validateGeneratedWorld, createGenerationManifest, validateGenerationManifest } from "./world-validation.mjs";
 
-export const PROCEDURAL_WORLD_VERSION = "native-procedural-v1.1.0";
+export const PROCEDURAL_WORLD_VERSION = "native-procedural-v1.2.0";
+const SUPPORTED_PROCEDURAL_WORLD_VERSIONS = new Set(["native-procedural-v1.1.0", PROCEDURAL_WORLD_VERSION]);
 
 const STYLES = Object.freeze({
   fantasy: {
@@ -96,6 +97,103 @@ function cleanPrompt(value) {
 const GENRE_STYLE = Object.freeze({
   fantasy: "fantasy", scienceFiction: "scienceFiction", postApocalyptic: "postApocalyptic", modern: "modern", mystery: "mystery"
 });
+const TONE_PROFILES = Object.freeze({
+  adventurous: { description: "The story favors bold choices, discovery, and forward momentum.", atmosphere: "Signs of opportunity sit beside uncertainty." },
+  somber: { description: "The story carries loss, restraint, and the weight of consequences.", atmosphere: "Quiet traces of earlier losses remain visible." },
+  hopeful: { description: "The story emphasizes renewal, cooperation, and the possibility of repair.", atmosphere: "Small signs of care suggest that improvement is possible." },
+  gritty: { description: "The story emphasizes hard trade-offs, scarce resources, and practical consequences.", atmosphere: "Wear, repairs, and resource limits are part of everyday life." },
+  whimsical: { description: "The story allows oddity, warmth, and unexpected turns without abandoning continuity.", atmosphere: "An unusual detail gives the place its own character." },
+  tense: { description: "The story sustains uncertainty and mounting pressure while leaving choices open.", atmosphere: "People notice changes quickly and hesitate before committing." }
+});
+const DIFFICULTY_PROFILES = Object.freeze({
+  easy: { description: "Hazards are clearly signposted and leave room to prepare.", encounterThreatBudget: 1 },
+  moderate: { description: "Hazards demand attention but allow several viable approaches.", encounterThreatBudget: 2 },
+  difficult: { description: "Hazards compound and require deliberate preparation or trade-offs.", encounterThreatBudget: 3 },
+  extreme: { description: "Hazards are unforgiving, tightly timed, and carry severe consequences.", encounterThreatBudget: 4 }
+});
+const SCALE_PROFILES = Object.freeze({
+  local: { description: "The campaign's consequences are concentrated in a community and its immediate surroundings.", factionReach: "local" },
+  regional: { description: "The campaign's consequences span a connected region and its routes.", factionReach: "regional" },
+  continental: { description: "The campaign's consequences can affect multiple regions and distant powers.", factionReach: "continental" },
+  planetary: { description: "The campaign's consequences can reach across the world and its major powers.", factionReach: "planetary" }
+});
+const TECHNOLOGY_PROFILES = Object.freeze({
+  none: "Only basic hand tools and natural materials shape daily life; organized technology is absent.",
+  low: "Hand tools, simple mechanisms, and preindustrial craft dominate practical life.",
+  industrial: "Steam power, factories, and mechanical production are established features of society.",
+  modern: "Electric power, engines, and contemporary communications shape daily life.",
+  advanced: "Advanced computing, automation, and high-end engineered systems are established features."
+});
+const MAGIC_PROFILES = Object.freeze({
+  none: "Magic has no objective presence in this world.",
+  rare: "Magic exists only as an exceptional and uncommon occurrence.",
+  common: "Magic is an established practice known to trained specialists.",
+  ubiquitous: "Magic is woven into everyday work, institutions, and public life."
+});
+function contentPolicyFor(settings = {}) {
+  const boundaries = Array.isArray(settings.contentBoundaries) ? settings.contentBoundaries : [];
+  const joined = boundaries.join(" ");
+  const nonviolent = /no\\s+violence|non[ -]?violent|no\\s+combat|avoid\\s+combat/i.test(joined);
+  const noHorror = /no\\s+horror|avoid\\s+horror|without\\s+horror/i.test(joined);
+  const noGore = /no\\s+gore|avoid\\s+gore|without\\s+gore/i.test(joined);
+  const forbiddenTerms = new Set();
+  for (const boundary of boundaries) {
+    const match = String(boundary).match(/^\\s*(?:no|avoid|exclude|without|do not include|do not depict)\\s+(.+?)\\s*$/i);
+    if (!match) continue;
+    const term = match[1].replace(/\\b(?:in|during|within|throughout|across|from|for)\\b.*$/i, "").trim().replace(/[.!?]+$/, "");
+    if (term && term.length <= 48 && !/^(?:violence|combat|horror|gore)$/i.test(term)) forbiddenTerms.add(term.toLowerCase());
+  }
+  if (nonviolent) ["violence", "violent", "combat", "armed", "weapon", "weapons", "attack", "attacks", "kill", "killing", "blood", "force", "battle", "war", "raid", "murder", "assault", "fight"].forEach(term => forbiddenTerms.add(term));
+  if (noHorror) ["horror", "horrific", "haunted", "ghost", "terror", "dread", "nightmare"].forEach(term => forbiddenTerms.add(term));
+  if (noGore) ["gore", "blood", "graphic injury"].forEach(term => forbiddenTerms.add(term));
+  return { nonviolent, noHorror, noGore, forbiddenTerms: [...forbiddenTerms] };
+}
+function generationProfileForSpecification(specification) {
+  const settings = specification?.settings ?? {};
+  const tone = TONE_PROFILES[settings.tone] ?? TONE_PROFILES.adventurous;
+  const difficulty = DIFFICULTY_PROFILES[settings.difficulty] ?? DIFFICULTY_PROFILES.moderate;
+  const scale = SCALE_PROFILES[settings.scale] ?? SCALE_PROFILES.regional;
+  const themes = Array.isArray(settings.themes) ? settings.themes.slice(0, 12) : [];
+  return {
+    version: "generation-profile-v1",
+    tone: settings.tone, toneDescription: tone.description, toneAtmosphere: tone.atmosphere,
+    difficulty: settings.difficulty, difficultyDescription: difficulty.description,
+    encounterThreatBudget: difficulty.encounterThreatBudget,
+    scale: settings.scale, scaleDescription: scale.description, factionReach: scale.factionReach,
+    technologyLevel: settings.technologyLevel,
+    technologyDescription: TECHNOLOGY_PROFILES[settings.technologyLevel] ?? TECHNOLOGY_PROFILES.low,
+    magicLevel: settings.magicLevel,
+    magicDescription: MAGIC_PROFILES[settings.magicLevel] ?? MAGIC_PROFILES.none,
+    themes, themeFocus: themes.length ? themes.join(", ") : "the premise's emerging concerns",
+    contentBoundaries: Array.isArray(settings.contentBoundaries) ? [...settings.contentBoundaries] : [],
+    contentPolicy: contentPolicyFor(settings)
+  };
+}
+function sanitizeGeneratedWorld(world, profile) {
+  const terms = profile?.contentPolicy?.forbiddenTerms ?? [];
+  const skippedKeys = new Set(["campaignSpecification", "generationProfile", "generationNotes", "provenance", "id", "sourceId", "generatorVersion", "contentBoundaries", "forbiddenTerms", "rawConcept", "rawConceptHash"]);
+  const scrub = (value, key = "") => {
+    if (typeof value === "string") {
+      let result = value;
+      for (const term of terms) {
+        const escaped = term.replace(/[.*+?^$()|[\\]{}]/g, "\\const GENRE_STYLE = Object.freeze({
+  fantasy: "fantasy", scienceFiction: "scienceFiction", postApocalyptic: "postApocalyptic", modern: "modern", mystery: "mystery"
+});
+function styleForSpecification(specification) {").replaceAll(" ", "\\\\s+");
+        result = result.replace(new RegExp("\\b" + escaped + "\\b", "gi"), "restricted subject");
+      }
+      return result;
+    }
+    if (Array.isArray(value)) return value.map(item => scrub(item));
+    if (value && typeof value === "object") {
+      for (const [childKey, child] of Object.entries(value)) {
+        if (!skippedKeys.has(childKey)) value[childKey] = scrub(child, childKey);
+      }
+    }
+    return value;
+  };
+  return scrub(world);
+}
 function styleForSpecification(specification) {
   const keys = [...new Set((specification?.genres ?? ["fantasy"]).map(id => GENRE_STYLE[id]).filter(Boolean))];
   const selected = keys.length ? keys.map(key => STYLES[key]) : [STYLES.fantasy];
@@ -169,13 +267,15 @@ function makeNpc(random, seed, index, locationId, used) {
     discovered: false
   };
 }
-function makeQuest(random, seed, index, npcs, locations, status) {
+function makeQuest(random, seed, index, npcs, locations, status, generationProfile = null) {
   const giver = choose(random, npcs);
   const location = choose(random, locations);
+  const theme = generationProfile?.themes?.length ? choose(random, generationProfile.themes) : null;
   return {
     id: stableId("side-quest", seed, index),
     title: choose(random, ["The Missing", "A Debt Beneath", "The Last", "A Message from", "The Unclaimed", "The Quiet", "A Name for", "The Broken"]) + " " + choose(random, ["the old road", "the winter store", "the watch station", "the sealed record", "the river crossing", "the forgotten signal", "the empty workshop"]),
-    summary: giver.name + " has a reason to ask for help, but the full situation is not yet clear.",
+    summary: giver.name + " has a reason to ask for help, but the full situation is not yet clear." + (theme ? " The request is shaped by the theme of " + theme + "." : ""),
+    themeFocus: theme,
     giverNpcId: giver.id, giverName: giver.name, locationId: location.id,
     discoveryClue: choose(random, ["a repeated mark on local notices", "a guarded conversation in a public place", "an item found where it does not belong", "a request passed through a trusted intermediary"]),
     origin: { sourceType: "npc", sourceId: giver.id, locationId: location.id },
@@ -223,7 +323,7 @@ function makeRumorLead(random, seed, index, npcs, factions, locations, usedTitle
   };
 }
 
-function openingFor(random, archetype, location, style, mainStory) {
+function openingFor(random, archetype, location, style, mainStory, generationProfile = null) {
   const hooks = {
     scout: "Fresh tracks cross a route that should be impassable.",
     vanguard: "A group is preparing to seize a position before anyone understands what it protects.",
@@ -235,9 +335,9 @@ function openingFor(random, archetype, location, style, mainStory) {
   return {
     title: sign.charAt(0).toUpperCase() + sign.slice(1) + " at " + location.name,
     location: location.name, locationId: location.id,
-    description: location.summary + " The first sign of the wider crisis is already visible here.",
+    description: location.summary + " The first sign of the wider crisis is already visible here. " + (generationProfile?.toneDescription ?? "") + " " + (generationProfile?.technologyDescription ?? "") + " " + (generationProfile?.magicDescription ?? ""),
     objective: hooks[archetype] || "A small detail does not fit the accepted account. Find out why before it disappears.",
-    pressure: choose(random, OPENING_PRESSURES),
+    pressure: choose(random, OPENING_PRESSURES) + " " + (generationProfile?.difficultyDescription ?? ""),
     openingHook: "The first lead points toward " + mainStory.acts[0].title + ", but it does not explain who benefits."
   };
 }
@@ -247,6 +347,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
   const worldSeed = normalizeSeed(seed);
   const random = randomFor(worldSeed);
   const campaignSpecification = specification ?? createCampaignSpecification({ rawConcept: setting, playerReviewed: true });
+  const generationProfile = generationProfileForSpecification(campaignSpecification);
   const specificationValidation = validateCampaignSpecification(campaignSpecification);
   if (!specificationValidation.valid) throw new TypeError("Campaign Specification is invalid: " + specificationValidation.errors.join(" "));
   const settingPrompt = cleanPrompt(campaignSpecification.rawConcept);
@@ -269,14 +370,14 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     id: stableId("location", worldSeed, index),
     name: makeLocationName(random, style, usedLocations),
     kind: template.kind,
-    summary: "A " + choose(random, style.sites) + " in the " + regionName + ".",
-    atmosphere: choose(random, ["The place feels watched, though no observer is obvious.", "Old repairs and newer damage tell different stories.", "People keep their routines but avoid one subject.", "The landscape is quiet around one particular landmark.", "Fresh traces appear where no one admits to traveling."]),
+    summary: "A " + choose(random, style.sites) + " in the " + regionName + ". " + generationProfile.technologyDescription + " " + generationProfile.magicDescription,
+    atmosphere: choose(random, ["The place feels watched, though no observer is obvious.", "Old repairs and newer damage tell different stories.", "People keep their routines but avoid one subject.", "The landscape is quiet around one particular landmark.", "Fresh traces appear where no one admits to traveling."]) + " " + generationProfile.toneAtmosphere,
     landmark: choose(random, style.places) + " " + choose(random, ["Gate", "Steps", "Works", "Marker", "Hall", "Spur"]),
     region: regionName,
     parentLocationId: null,
     connections: locationConnections[index].map(otherIndex => stableId("location", worldSeed, otherIndex)),
     exits: locationConnections[index].map(otherIndex => stableId("location", worldSeed, otherIndex)),
-    environment: { description: "A distinct " + choose(random, style.sites) + " environment.", hazards: [] },
+    environment: { description: "A distinct " + choose(random, style.sites) + " environment. " + generationProfile.technologyDescription + " " + generationProfile.magicDescription, hazards: [] },
     hazards: [],
     provenance: sourceMetadata(worldSeed, "location", index),
     discovered: template.discovered,
@@ -288,7 +389,15 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     makeFaction(random, worldSeed, 0, "opposition", factionNames),
     makeFaction(random, worldSeed, 1, "independent", factionNames),
     makeFaction(random, worldSeed, 2, "potential ally", factionNames)
-  ].map((faction, index) => ({ ...faction, provenance: sourceMetadata(worldSeed, "faction", index), discovered: false }));
+  ].map((faction, index) => ({
+    ...faction,
+    reach: generationProfile.factionReach,
+    methods: generationProfile.contentPolicy.nonviolent
+      ? choose(random, ["public negotiation and reciprocal obligations", "careful mediation and control of access", "mutual-aid networks and nonviolent pressure"])
+      : faction.methods,
+    provenance: sourceMetadata(worldSeed, "faction", index),
+    discovered: false
+  }));
   const usedPeople = new Set();
   const npcs = Array.from({ length: 5 }, (_, index) => makeNpc(random, worldSeed, index, locations[index % locations.length].id, usedPeople));
   const sign = choose(random, style.signs);
@@ -300,8 +409,8 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     id: stableId("main-story", worldSeed, 1),
     provenance: sourceMetadata(worldSeed, "main-story", 1),
     title: storyTitle,
-    premise: crisis.charAt(0).toUpperCase() + crisis.slice(1) + ". The recurring sign is " + sign + "; " + antagonist.name + " is trying to " + antagonist.goal + ".",
-    centralQuestion: "What causes the pattern, who is directing it, and what happens if the source is left untouched?",
+    premise: crisis.charAt(0).toUpperCase() + crisis.slice(1) + ". The recurring sign is " + sign + "; " + antagonist.name + " is trying to " + antagonist.goal + ". " + generationProfile.toneDescription + " " + generationProfile.difficultyDescription + " " + generationProfile.scaleDescription + " " + generationProfile.technologyDescription + " " + generationProfile.magicDescription + (generationProfile.themes.length ? " Themes shaping this story include " + generationProfile.themes.join(", ") + "." : ""),
+    centralQuestion: "What causes the pattern, who is directing it, and how will the campaign's themes of " + generationProfile.themeFocus + " shape the region's future?",
     antagonistFactionId: antagonist.id,
     centralPower: power,
     status: "active",
@@ -314,7 +423,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
     endingPaths: ["destroy or dismantle the source", "claim control and accept its obligations", "change the conditions that created the crisis", "negotiate a resolution with lasting costs"],
     completedObjectiveIds: []
   };
-  const sideQuests = Array.from({ length: 3 }, (_, index) => makeQuest(random, worldSeed, index + 1, npcs, locations, "undiscovered"));
+  const sideQuests = Array.from({ length: 3 }, (_, index) => makeQuest(random, worldSeed, index + 1, npcs, locations, "undiscovered", generationProfile));
   const usedRumorTitles = new Set();
   const rumorLeads = Array.from({ length: 3 }, (_, index) => makeRumorLead(random, worldSeed, index + 1, npcs, factions, locations, usedRumorTitles));
   const world = {
@@ -331,9 +440,24 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
       style: styleId,
       genres: [...campaignSpecification.genres],
       tone: campaignSpecification.settings.tone,
-      premise: "A " + styleId + " story shaped by the player's premise unfolds across " + regionName + ". " + settingPrompt.slice(0, 220) + "."
+      difficulty: campaignSpecification.settings.difficulty,
+      scale: campaignSpecification.settings.scale,
+      technologyLevel: campaignSpecification.settings.technologyLevel,
+      magicLevel: campaignSpecification.settings.magicLevel,
+      themes: [...generationProfile.themes],
+      contentBoundaries: [...generationProfile.contentBoundaries],
+      premise: "A " + styleId + " story unfolds across " + regionName + ". " + generationProfile.toneDescription + " " + generationProfile.scaleDescription + " " + generationProfile.technologyDescription + " " + generationProfile.magicDescription + (generationProfile.themes.length ? " Its themes include " + generationProfile.themes.join(", ") + "." : "")
     },
-    worldFacts: ["Regional borders and routes were not always arranged this way.", "At least one public account of the crisis is incomplete.", "The opposing group has a practical objective and is not acting at random."],
+    generationProfile: structuredClone(generationProfile),
+    worldFacts: [
+      "Technology: " + generationProfile.technologyDescription,
+      "Magic: " + generationProfile.magicDescription,
+      "Scope: " + generationProfile.scaleDescription,
+      "Difficulty: " + generationProfile.difficultyDescription,
+      ...(generationProfile.themes.length ? ["Themes: " + generationProfile.themes.join(", ")] : []),
+      "At least one public account of the crisis is incomplete.",
+      generationProfile.contentPolicy.nonviolent ? "Conflicts are framed through dialogue, negotiation, and environmental obstacles." : "The opposing group has a practical objective and is not acting at random."
+    ],
     locations,
     factions,
     npcs,
@@ -353,11 +477,13 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
       campaignName: String(campaignName).slice(0, 80),
       characterName: String(characterName).slice(0, 60),
       archetype,
-      campaignSpecificationVersion: campaignSpecification.specificationVersion
+      campaignSpecificationVersion: campaignSpecification.specificationVersion,
+      generationProfileVersion: generationProfile.version
     }
   };
-  world.openingScene = openingFor(random, archetype, locations[0], style, mainStory);
+  world.openingScene = openingFor(random, archetype, locations[0], style, mainStory, generationProfile);
   world.mainStory.centralPower = power;
+  sanitizeGeneratedWorld(world, generationProfile);
   const validationReport = validateGeneratedWorld(world, campaignSpecification);
   if (!validationReport.valid) throw new TypeError("Generated campaign failed validation: " + validationReport.errors.join(" "));
   world.generationManifest = createGenerationManifest(world, campaignSpecification, validationReport);
@@ -370,7 +496,7 @@ export function generateProceduralWorld({ seed, campaignName = "", characterName
 
 /** Create one new saved campaign discovery from the world seed and monotonic sequence. */
 export function generateProceduralDiscovery({ world, type, sequence, anchorLocationId = null } = {}) {
-  if (!world || world.generatorVersion !== PROCEDURAL_WORLD_VERSION || !Number.isInteger(world.seed)) {
+  if (!world || !SUPPORTED_PROCEDURAL_WORLD_VERSIONS.has(world.generatorVersion) || !Number.isInteger(world.seed)) {
     throw new TypeError("A world created by the supported procedural generator is required.");
   }
   if (!["location", "sideQuest", "npc", "faction", "rumor", "treasure", "encounter"].includes(type)) {
@@ -379,6 +505,10 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
   if (!Number.isInteger(sequence) || sequence < 1 || sequence > 10000) throw new RangeError("Discovery sequence is invalid.");
   const random = randomFor(normalizeSeed(world.seed ^ Math.imul(sequence, 0x9e3779b1)));
   const style = styleForSpecification(world.campaignSpecification) || STYLES.fantasy;
+  const generationProfile = world.generationProfile ?? generationProfileForSpecification(world.campaignSpecification);
+  if (type === "encounter" && generationProfile.contentPolicy.nonviolent) {
+    throw new RangeError("Encounter generation is disabled by this campaign's nonviolent content boundary.");
+  }
   const anchor = (world.locations || []).find(row => row.id === anchorLocationId) ||
     (world.locations || []).find(row => row.id === world.currentLocationId) || (world.locations || [])[0];
   const locationId = anchor ? anchor.id : null;
@@ -439,7 +569,7 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       questNpcs = [generatedGiver];
     }
     const questLocations = anchor ? [anchor] : world.locations;
-    const quest = makeQuest(random, world.seed, 10000 + sequence, questNpcs, questLocations, "discovered");
+    const quest = makeQuest(random, world.seed, 10000 + sequence, questNpcs, questLocations, "discovered", generationProfile);
     quest.id = id;
     quest.visibility = "discovered";
     quest.discoveredAtLocationId = locationId;
@@ -531,7 +661,8 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     threat: choose(random, THREATS),
     intent: "Protect a location, route, person, or resource through bounded opposition.",
     capabilities: ["movement", "threat display", "one bounded combat role"],
-    threatBudget: 2,
+    threatBudget: generationProfile.encounterThreatBudget,
+    difficulty: generationProfile.difficulty,
     behavior: choose(random, ["hold a narrow approach and force exposure", "withdraw toward cover and test resolve", "protect a route, cache, or person rather than pursue a kill", "use noise and false movement as a distraction"]),
     stakes: choose(random, ["A poor approach may cost position or time.", "The threat may block access to a route or resource.", "The danger may draw attention from another group."]),
     locationId, startStatus: "prepared", status: "prepared", initiated: false
