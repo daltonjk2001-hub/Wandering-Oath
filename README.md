@@ -32,7 +32,7 @@ The browser test requires Chrome or Chromium. Set `CHROME_PATH` if its executabl
 - Stage 22 persistence service, IndexedDB campaign store, command receipts/fingerprints, revision checks, durable pending command outbox, and replay on startup.
 - Stage 32 social-world engine: NPC Attitude and Trust, motives, limits, obligations, sourced knowledge, contact access, faction profiles and Standing, narrowly scoped leverage, 4/6/8-segment faction/world goal clocks, strategic faction turns, and mixed-dice social/contested checks. These records use the same deterministic reducer, campaign event history, command receipt, and IndexedDB persistence path.
 - Stage 20's original 64 fixtures and Stage 21/22 regression tests, application-level campaign tests, a five-profile Stage 13 canonical seed fixture, and two Stage 33 cross-subsystem campaign arcs: a five-archetype social/faction expedition through travel, supplies, crafting and repairs, plus a magic/combat/injury/rest/recovery campaign.
-- Stage 34 AI Director boundary: explicit player requests only, compact context without campaign identifiers or RNG state, server-held provider credentials, strict output validation, stale-response rejection, and separate player confirmation for suggested checks.
+- Stage 34 AI Director boundary: explicit player requests only, compact context without campaign identifiers or RNG state, a native offline intent and situation evaluator, three approach plans, legal check recommendations, authoritative outcome narration, stale-response rejection, and separate player confirmation for suggested checks.
 - Design/rules documentation preserved under `docs/rules/`.
 
 ## Commands and persistence
