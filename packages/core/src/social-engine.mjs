@@ -212,12 +212,13 @@ function recordFaction(state, payload) {
   if (state.factions.some(row => row.id === id)) return NO("faction-id-conflict", "That faction ID is already in use.");
   const reach = payload.reach ?? "local";
   if (!REACH.has(reach)) return NO("faction-reach-invalid", "Choose local, regional, national, international, or setting-specific reach.");
-  const arrays = ["leadership", "rivalries", "assets", "constraints", "vulnerabilities", "knownRelationships", "memberNpcIds"];
+  const arrays = ["leadership", "internalGroups", "rivalries", "assets", "constraints", "vulnerabilities", "knownRelationships", "memberNpcIds"];
   for (const key of arrays) {
     const value = payload[key] ?? [];
     if (!Array.isArray(value) || value.length > 30) return NO("faction-list-invalid", `${key} must be a list of at most thirty records.`);
   }
   if (!(payload.leadership ?? []).every(x => typeof x === "string" && textOk(x, 180)) ||
+      !(payload.internalGroups ?? []).every(x => typeof x === "string" && textOk(x, 240)) ||
       !(payload.rivalries ?? []).every(x => typeof x === "string" && textOk(x, 240)) ||
       !(payload.assets ?? []).every(x => x && textOk(x.description, 300) && ["people", "money", "territory", "knowledge", "institutions", "force", "other"].includes(x.type)) ||
       !(payload.constraints ?? []).every(x => typeof x === "string" && textOk(x, 240)) ||
@@ -230,7 +231,7 @@ function recordFaction(state, payload) {
   if (memberNpcIds.some(npcId => !npcById(state, npcId))) return NO("faction-member-not-found", "Faction membership can only reference NPCs already in the campaign.");
   const faction = {
     id, name: payload.name.trim(), identity: payload.identity.trim(), goals: payload.goals.trim(), methods: payload.methods.trim(),
-    reach, leadership: clone(payload.leadership ?? []), rivalries: clone(payload.rivalries ?? []),
+    reach, leadership: clone(payload.leadership ?? []), internalGroups: clone(payload.internalGroups ?? []), rivalries: clone(payload.rivalries ?? []),
     assets: clone(payload.assets ?? []), constraints: clone(payload.constraints ?? []),
     vulnerabilities: clone(payload.vulnerabilities ?? []), knownRelationships: clone(payload.knownRelationships ?? []),
     memberNpcIds: [...new Set(memberNpcIds)], standing: 0, publicReputation: payload.publicReputation?.trim() || "Not yet established",
@@ -250,7 +251,7 @@ function updateFactionProfile(state, payload) {
   }
   if (faction.history.some(row => row.sourceEventId === payload.sourceEventId)) return NO("faction-profile-event-already-used", "A single campaign event cannot be counted repeatedly to rewrite this faction profile.");
   const textFields = { name: 120, identity: 500, goals: 600, methods: 500, publicReputation: 200 };
-  const listFields = { leadership: 180, rivalries: 240, constraints: 240, vulnerabilities: 240, knownRelationships: 240 };
+  const listFields = { leadership: 180, internalGroups: 240, rivalries: 240, constraints: 240, vulnerabilities: 240, knownRelationships: 240 };
   const changes = {};
   for (const [key, max] of Object.entries(textFields)) {
     if (Object.hasOwn(payload, key)) {
