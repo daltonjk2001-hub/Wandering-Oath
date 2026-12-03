@@ -241,8 +241,10 @@ test("saved commands persist locations, side quests, NPCs, treasure, and prepare
   const rumor = command(state, "generateWorldDiscovery", { type: "rumor" });
   const encounter = command(state, "generateWorldDiscovery", { type: "encounter" });
   for (const result of [location, quest, npc, treasure, faction, rumor, encounter]) assert.equal(result.allowed, true, result.message);
-  assert.equal(state.world.rumorLeads.find(row => row.id === rumor.discovery.id).visibility, "discovered");
-  assert.equal(rumor.discovery.rumor.sourceDisclosure, "Unidentified source");
+  const savedRumor = state.world.rumorLeads.find(row => row.id === rumor.discovery.id);
+  assert.equal(savedRumor.visibility, "discovered");
+  const rumorSource = state.world.npcs.find(row => row.id === rumor.discovery.rumor.sourceId);
+  assert.equal(rumor.discovery.rumor.sourceDisclosure, rumorSource?.discovered ? rumorSource.name : "Unidentified source");
   assert.equal(state.world.generationManifest.discoveryRecords.some(row => row.id === rumor.discovery.id && row.type === "rumor"), true);
   assert.equal(state.world.locations.some(row => row.id === location.discovery.location.id), true);
   assert.equal(state.world.sideQuests.some(row => row.id === quest.discovery.quest.id), true);
