@@ -128,6 +128,7 @@ test("factions persist identity, leadership, reach, assets, constraints, vulnera
     goals: "Keep the harbor open and independent.",
     methods: "Collective bargaining, watch patrols, and control of dock access.",
     reach: "regional", leadership: ["Mara Venn — factor", "Three elected dock wardens"],
+    internalGroups: ["Night Watch Committee", "Mutual-Aid Circle"],
     rivalries: ["Customs Office", "Salt Road Syndicate"],
     assets: [{ type: "people", description: "Two hundred sworn harbor workers" }, { type: "territory", description: "Control of the east quay warehouses" }],
     constraints: ["Cannot close the harbor during winter supply season"],
@@ -138,6 +139,7 @@ test("factions persist identity, leadership, reach, assets, constraints, vulnera
   assert.equal(created.allowed, true, JSON.stringify(created));
   assert.equal(created.faction.standing, 0);
   assert.equal(created.faction.assets.length, 2);
+  assert.deepEqual(created.faction.internalGroups, ["Night Watch Committee", "Mutual-Aid Circle"]);
   assert.deepEqual(created.faction.memberNpcIds, [npc.id]);
   assert.equal((await buildService().load(campaignId)).state.factions[0].reach, "regional");
 });
@@ -154,6 +156,7 @@ test("faction profiles evolve through event-grounded updates, including membersh
     factionId: faction.faction.id, sourceEventId,
     reason: "The election changed the guild leadership and membership.",
     leadership: ["Mara Venn — elected warden"],
+    internalGroups: ["River Pilots"],
     memberNpcIds: [npc.id],
     rivalries: ["Customs Office"],
     assets: [{ type: "people", description: "Two hundred harbor workers" }],
@@ -162,6 +165,7 @@ test("faction profiles evolve through event-grounded updates, including membersh
   assert.equal(updated.allowed, true, JSON.stringify(updated));
   assert.deepEqual(updated.faction.memberNpcIds, [npc.id]);
   assert.equal(updated.faction.leadership[0], "Mara Venn — elected warden");
+  assert.deepEqual(updated.faction.internalGroups, ["River Pilots"]);
   assert.equal(updated.faction.history.length, 1);
   const reloaded = await buildService().load(campaignId);
   assert.equal(reloaded.state.factions[0].assets[0].description, "Two hundred harbor workers");
