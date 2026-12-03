@@ -4,7 +4,7 @@
 
 Stage 37 replaces the pack-oriented proposal with player-concept-driven, seeded native generation. This implementation branch was rebuilt directly from the current `main` base (commit `739fa2b686e0ee6bbd96814626d31c9da3605d9f`) so the latest project-planning documentation is retained. The earlier pack-based PR #13 remains superseded and must not be merged.
 
-**Status:** Implementation and acceptance tests are prepared for final CI/review on the fresh branch. Stage 37 is not complete or merged until that final verification succeeds and the merge commit is recorded.
+**Status: COMPLETE — merged to `main` on 2026-12-03.** PR [#15](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/15) was merged after its corrected pull-request workflow passed. Actual squash merge commit: `6cb78f9d0dd980cf691e23d4a4c03a69dd47d9a8`.
 
 ## Delivered
 
@@ -32,7 +32,15 @@ Stage 37 replaces the pack-oriented proposal with player-concept-driven, seeded 
 - New side-quest giver handling when no known NPC is available.
 - Browser flow for concept review, hybrid interpretation, non-spoiler preview, explicit confirmation, initial manifest persistence, rumor discovery and offline reload.
 
-The prior Stage 37 head `f1effaccad4caa78e74461ef036b8e0893942234` passed 285/285 integrated Node tests, 64/64 independent Stage 21 regressions, production build and 90/90 Chromium assertions. Those results apply to that earlier head only. **A new full verification run is required for this fresh main-based implementation branch.**
+**Final merged-head verification (PR #15 head `2b6d1c3e18a416e28f4b3f88075105889c905adc`):**
+
+- Pull-request workflow [#595](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47199511928): **success** on the exact PR head; all workflow steps completed, including integrated tests/build and Chromium browser verification.
+- Integrated Node suite: **293/293 passed**, 0 failed.
+- Independent Stage 21 executable regression: **64/64 passed**.
+- Production build: passed.
+- Chromium browser smoke: **101/101 passed**, including hybrid Campaign Specification review/confirmation, generated manifest validation, structured rumor discovery and hidden-rumor filtering, and offline reload; 0 uncaught browser runtime errors.
+- PR #15 merged into `main` on 2026-12-03 using squash merge. **Actual merge commit:** `6cb78f9d0dd980cf691e23d4a4c03a69dd47d9a8`.
+
 
 ## Implementation boundary
 
