@@ -132,9 +132,9 @@ export function validateGeneratedWorld(world, specification) {
   const questIds = new Set(quests.map(row => row.id));
   check("quest-evidence-rewards", quests.length >= 3 && quests.every(quest =>
     nonEmpty(quest.id) && npcIds.has(quest.giverNpcId) && locationIds.has(quest.locationId) &&
-    quest.prerequisites.every(id => questIds.has(id) && id !== quest.id) &&
+    Array.isArray(quest.prerequisites) && quest.prerequisites.every(id => questIds.has(id) && id !== quest.id) &&
     quest.origin?.sourceType === "npc" && quest.origin.sourceId === quest.giverNpcId && locationIds.has(quest.origin.locationId) &&
-    Array.isArray(quest.prerequisites) && quest.visibility === "hidden" && nonEmpty(quest.provenance?.templateId) &&
+    quest.visibility === "hidden" && nonEmpty(quest.provenance?.templateId) &&
     quest.evidenceConditions?.distinctEventsRequired === true && Array.isArray(quest.evidenceConditions.allowedTypes) &&
     quest.evidenceConditions.allowedTypes.every(type => EVIDENCE_TYPES.has(type)) &&
     Array.isArray(quest.objectives) && quest.objectives.length >= 2 &&
@@ -228,6 +228,38 @@ export function createGenerationManifest(world, specification, validationReport)
       worldSchemaVersion: world.schemaVersion
     }
   };
+}
+
+export function validateGenerationManifest(manifest, world, specification) {
+  const errors = [];
+  const check = (condition, message) => { if (!condition) errors.push(message); };
+  check(manifest?.manifestVersion === GENERATION_MANIFEST_VERSION, "Generation manifest version is missing or unsupported.");
+  check(manifest?.worldSchemaVersion === world?.schemaVersion, "Manifest world schema version does not match the generated world.");
+  check(manifest?.generatorVersion === world?.generatorVersion, "Manifest generator version does not match the generated world.");
+  check(manifest?.seed === world?.seed, "Manifest seed does not match the campaign seed.");
+  check(manifest?.campaignSpecificationVersion === specification?.specificationVersion, "Manifest Campaign Specification version does not match.");
+  check(manifest?.promptHash === hashText(specification?.rawConcept), "Manifest prompt fingerprint does not match the preserved concept.");
+  check(Array.isArray(manifest?.contextReferences) && manifest.contextReferences.includes("campaign-specification:" + specification?.specificationVersion), "Manifest context references are incomplete.");
+  const expected = {
+    world: [world?.identity?.id],
+    locations: (world?.locations ?? []).map(row => row.id),
+    factions: (world?.factions ?? []).map(row => row.id),
+    npcs: (world?.npcs ?? []).map(row => row.id),
+    quests: (world?.sideQuests ?? []).map(row => row.id),
+    rumors: (world?.rumorLeads ?? []).map(row => row.id),
+    mainStory: [world?.mainStory?.id, ...(world?.mainStory?.acts ?? []).map(row => row.id)]
+  };
+  for (const [category, ids] of Object.entries(expected)) {
+    const recorded = manifest?.initialRecordIds?.[category];
+    check(Array.isArray(recorded) && JSON.stringify(recorded) === JSON.stringify(ids), "Manifest initial record IDs do not match " + category + ".");
+  }
+  check(Array.isArray(manifest?.contentProvenance) && manifest.contentProvenance.length >= 7, "Manifest content provenance is incomplete.");
+  const provenanceIds = new Set((manifest?.contentProvenance ?? []).flatMap(group => (group.records ?? []).map(row => row.id)));
+  const allIds = Object.values(expected).flat();
+  check(allIds.every(id => provenanceIds.has(id)), "Manifest content provenance omits one or more initial records.");
+  check(manifest?.validationReport?.status === "passed" && manifest.validationReport.errorCount === 0, "Manifest does not contain a passing initial-world validation report.");
+  check(!Object.hasOwn(manifest ?? {}, "rawConcept") && !Object.hasOwn(manifest ?? {}, "secrets"), "Manifest must not duplicate raw prompt text or hidden secret payloads.");
+  return { schemaVersion: 1, status: errors.length ? "failed" : "passed", valid: errors.length === 0, errors };
 }
 
 export function validateGeneratedDiscovery(world, discovery) {
