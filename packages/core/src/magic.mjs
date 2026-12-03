@@ -34,6 +34,10 @@ export const MAGIC_SETTING_PROFILES = Object.freeze([
  Object.freeze({id:"forbidden",name:"Forbidden and perilous",visibility:"hidden",availability:"mythic",regulation:"forbidden",risk:"catastrophic",gradeCeiling:5,description:"Magic is hidden, sources are singular, and practice requires an explicit exceptional opportunity."}),
  Object.freeze({id:"restricted",name:"Rare and restricted",visibility:"recognized",availability:"scarce",regulation:"restricted",risk:"hazardous",gradeCeiling:3,description:"Magic is recognized but tightly controlled; advanced practice requires specific authorization."}),
 ]);
+export const MAGIC_NONE_SETTING_PROFILE=Object.freeze({
+ id:"none",name:"No magic",visibility:"absent",availability:"none",regulation:"prohibited",risk:"quiet",gradeCeiling:0,
+ description:"Magic does not exist in this campaign. No tradition, spell, ritual, magical effect, or exception is available."
+});
 export const DEFAULT_MAGIC_SETTING_PROFILE=MAGIC_SETTING_PROFILES[0];
 export const SPELL_LEARNING_COST_AP=Object.freeze([0,1,2,4,7,10]);
 export const SPELLCASTING_RANK_BY_GRADE=Object.freeze([1,2,3,5,6]);
@@ -44,9 +48,10 @@ export function magicTraditionById(id){return MAGIC_TRADITIONS.find(x=>x.id===id
 export function magicTraditionByName(name){return MAGIC_TRADITIONS.find(x=>x.name===name)??null;}
 export function spellLearningCostAP(grade){if(!Number.isInteger(grade)||grade<1||grade>5)throw new RangeError("Spell grade must be I–V.");return SPELL_LEARNING_COST_AP[grade];}
 export function magicTraditionPurchaseCost(count){if(!Number.isInteger(count)||count<0)throw new RangeError("Owned tradition count must be a non-negative integer.");return count===0?3:2;}
-export function normalizeMagicSettingProfile(input){if(!input||typeof input!=="object"||Array.isArray(input))throw new TypeError("A magic setting profile is required.");const row=MAGIC_SETTING_PROFILES.find(x=>x.id===input.id);if(!row)throw new RangeError("Choose a published magic setting profile.");return structuredClone(row);}
+export function normalizeMagicSettingProfile(input){if(!input||typeof input!=="object"||Array.isArray(input))throw new TypeError("A magic setting profile is required.");if(input.id===MAGIC_NONE_SETTING_PROFILE.id)return structuredClone(MAGIC_NONE_SETTING_PROFILE);const row=MAGIC_SETTING_PROFILES.find(x=>x.id===input.id);if(!row)throw new RangeError("Choose a published magic setting profile.");return structuredClone(row);}
 export function checkMagicSettingAccess(profile,{grade,sourceQuality=null,authorizationConfirmed=false,exceptionConfirmed=false,authorityRecord=""}={}){
  if(!profile||!Number.isInteger(grade)||grade<1||grade>5)return {allowed:false,code:"invalid-magic-access-request",message:"A valid campaign profile and spell grade are required."};
+ if(profile.id==="none"||profile.regulation==="prohibited")return {allowed:false,code:"magic-prohibited-by-setting",message:"This campaign's Magic: None setting prohibits traditions, spells, rituals, magical effects, and exceptions."};
  if(grade>profile.gradeCeiling)return {allowed:false,code:"magic-grade-unavailable",message:"This campaign permits spells only through Grade "+profile.gradeCeiling+"."};
  if(sourceQuality!==null){const rank={common:1,rare:2,unique:3}[sourceQuality],required={abundant:1,common:1,scarce:2,mythic:3}[profile.availability];if(!rank||rank<required)return {allowed:false,code:"magic-source-too-common",message:"This setting requires a "+(profile.availability==="mythic"?"unique":profile.availability==="scarce"?"rare or unique":"common or better")+" source."};}
  if(profile.regulation==="licensed"&&!authorizationConfirmed)return {allowed:false,code:"magic-license-required",message:"Recognized magical authorization is required."};
