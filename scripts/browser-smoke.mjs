@@ -268,7 +268,14 @@ async function main() {
     const campaignAfterDirectorCheck = await readCampaignRecords(devtools);
     const directorPlayerActions = campaignAfterDirectorCheck[0]?.state?.journal?.filter(entry => entry.kind === 'player' && entry.text.includes('sneak past the harbor guard')) ?? [];
     const directorRolls = campaignAfterDirectorCheck[0]?.state?.journal?.filter(entry => entry.kind === 'roll' && entry.details?.actionId === directorPlayerActions[0]?.id) ?? [];
-    assert(directorPlayerActions.length === 1 && directorRolls.length === 1 && directorPlayerActions[0]?.details?.checkResolved === true, "Player confirmation resolves the same declared action once without creating a duplicate action");
+    const directorCheckDiagnostic = JSON.stringify({
+      actionCount:directorPlayerActions.length,
+      actions:directorPlayerActions.map(entry=>({id:entry.id,text:entry.text,details:entry.details})),
+      rollCount:directorRolls.length,
+      rolls:directorRolls.map(entry=>({text:entry.text,actionId:entry.details?.actionId,outcome:entry.details?.outcome})),
+      recordCount:campaignAfterDirectorCheck.length,
+    });
+    assert(directorPlayerActions.length === 1 && directorRolls.length === 1 && directorPlayerActions[0]?.details?.checkResolved === true, "Player confirmation resolves the same declared action once without creating a duplicate action: " + directorCheckDiagnostic);
 
     // Award enough earned AP for two tradition unlocks and two Grade I spell purchases.
     for (let count=0; count<3; count++) {
