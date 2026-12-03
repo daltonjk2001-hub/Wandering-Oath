@@ -199,17 +199,16 @@ function recordDirectorNarration(state, payload) {
     if (latestPlayerEntry.details?.checkResolved === true) return no("action-already-resolved", "The action already has a resolved check.");
     suggestedCheck = { ...suggestion, rationale: suggestion.rationale ?? "" };
   }
-  if (payload.providerModel !== undefined && !safeText(payload.providerModel, 100)) return no("invalid-director-provider", "Director model label is invalid.");
   const journalEntry = appendJournal(state, "director", payload.narration.trim(), {
-    mode: "ai-provider", sceneId: state.scene.id, sceneFocus: sceneFocus.trim(),
-    choices, suggestedCheck, provider: "OpenAI-compatible", model: payload.providerModel ?? null,
+    mode: "local-engine", sceneId: state.scene.id, sceneFocus: sceneFocus.trim(),
+    choices, suggestedCheck, engine: "Wandering Oath Local Director v1",
     basedOnActionId: latestPlayerEntry.id, basedOnEventSequence: payload.basedOnEventSequence,
   });
-  pushEvent(state, "DirectorNarrationRecorded", "AI Director narration recorded for the current scene.", {
+  pushEvent(state, "DirectorNarrationRecorded", "Local Director narration recorded for the current scene.", {
     journalId: journalEntry.id, sceneId: state.scene.id, actionId: latestPlayerEntry.id,
     model: payload.providerModel ?? null, choiceCount: choices.length, hasSuggestedCheck: Boolean(suggestedCheck),
   });
-  return ok("director-narration-recorded", "AI Director narration saved to the campaign journal.", { journalId: journalEntry.id });
+  return ok("director-narration-recorded", "Local Director narration saved to the campaign journal.", { journalId: journalEntry.id });
 }
 
 function localDirectorResponse(result, scene) {
