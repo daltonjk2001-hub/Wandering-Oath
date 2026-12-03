@@ -140,7 +140,11 @@ function legacyAbility(campaign, abilityId, request) {
   const encounter = campaign.encounter?.active ? campaign.encounter : null;
   const order = encounter?.turnOrder ?? [];
   const pcIndex = order.indexOf(campaign.activeCharacter.id);
-  state.actors = (campaign.npcRoster ?? []).filter(npc => npc.present !== false).map(npc => {
+  const travelParticipants = abilityId === "expeditionLogistics" && Array.isArray(campaign.travel?.activeLeg?.travelerIds)
+    ? new Set(campaign.travel.activeLeg.travelerIds) : null;
+  state.actors = (campaign.npcRoster ?? []).filter(npc =>
+    npc.present !== false && (!travelParticipants || travelParticipants.has(npc.id))
+  ).map(npc => {
     const participant = encounter?.participants?.find(row => row.id === npc.id);
     const npcIndex = order.indexOf(npc.id);
     const canActInWindow = Boolean(
@@ -156,6 +160,9 @@ function legacyAbility(campaign, abilityId, request) {
       qualifications:Array.isArray(npc.qualifications) ? [...npc.qualifications] : [],
     };
   });
+  if (abilityId === "expeditionLogistics") {
+    state.supplyUnits = structuredClone(campaign.travel?.activeLeg?.supplyUnits ?? state.supplyUnits ?? []);
+  }
   if (["coordinatedAssault","formationCommander"].includes(abilityId) && !encounter) {
     return no("active-encounter-required", "This ability requires the current active structured encounter.");
   }
@@ -166,11 +173,18 @@ function legacyAbility(campaign, abilityId, request) {
       return activateFormationCommander(state, request);
     case "battlefieldMaestro":
       return activateBattlefieldMaestro(state, request);
-    case "expeditionLogistics":
-      if (request.action === "groupReallocation") return reallocateGroupSupply(state, request);
-      if (request.action === "designateSoloContingency") return designateSoloContingency(state, request);
-      if (request.action === "executeSoloContingency") return executeSoloContingency(state, request);
-      return no("ability-action-invalid", "Expedition Logistics action must be groupReallocation, designateSoloContingency, or executeSoloContingency.");
+    case "expeditionLogistics": {
+      if (!campaign.travel?.activeLeg || !["prepared","in-progress"].includes(campaign.travel.activeLeg.status)) {
+        return no("active-travel-leg-required", "Expedition Logistics requires a prepared or active recorded travel leg.");
+      }
+      let result;
+      if (request.action === "groupReallocation") result = reallocateGroupSupply(state, request);
+      else if (request.action === "designateSoloContingency") result = designateSoloContingency(state, request);
+      else if (request.action === "executeSoloContingency") result = executeSoloContingency(state, request);
+      else return no("ability-action-invalid", "Expedition Logistics action must be groupReallocation, designateSoloContingency, or executeSoloContingency.");
+      if (result.allowed) campaign.travel.activeLeg.supplyUnits = structuredClone(state.supplyUnits ?? []);
+      return result;
+    }
     case "ritualAuthority": {
       const ritualId = request.ritualId ?? request.ritual?.id;
       const ritual = (campaign.magicState?.ritualCatalogue ?? []).find(row => row.id === ritualId);
