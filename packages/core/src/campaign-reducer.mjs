@@ -11,6 +11,7 @@ import { SKILL_DICE_BY_RANK } from "./dice.mjs";
 import { reduceMagicCommand, activeMagicGuardBonus, advanceMagicRound, advanceMagicScene, endMagicEncounter, addNpcMagicFields } from "./magic-engine.mjs";
 import { initializeResourceState, reduceResourceCommand, resourceCheckModifier, advanceResourceHours, addRestRecoveryAfterTime } from "./resource-engine.mjs";
 import { reduceCraftingCommand } from "./crafting-engine.mjs";
+import { reduceSocialCommand } from "./social-engine.mjs";
 
 const ok = (code, message, extra = {}) => ({ allowed: true, code, message, ...extra });
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
@@ -730,6 +731,10 @@ export function reduceCampaignCommand(state, command) {
     case "addInventoryItem": case "consumeInventoryItem": case "setInventoryItemEquipped": case "adjustCurrency": case "adjustExpeditionSupply":
       return reduceResourceCommand(state,command.type,payload);
     case "takeRest": return takeRest(state,payload);
+    case "createNpcRelationship": case "recordNpcRelationshipEvent": case "recordFaction": case "updateFactionProfile": case "setFactionStanding":
+    case "recordLeverage": case "applyLeverage": case "createGoalClock": case "advanceGoalClock":
+    case "recordFactionTurn": case "resolveSocialCheck":
+      return reduceSocialCommand(state,command.type,payload);
     case "learnCraftingRecipe": case "recordCraftingWorkspace": case "createCraftingProject": case "startCraftingProject":
     case "craftingWorkSession": case "pauseCraftingProject": case "resumeCraftingProject": case "abandonCraftingProject": case "damageInventoryItem":
       return reduceCraftingCommand(state,command.type,payload);
@@ -811,11 +816,12 @@ export function reduceCampaignCommand(state, command) {
       pushEvent(state, "NpcAdded", `${npc.name} added to the world roster.`, { npc });
       return ok("npc-added", `${npc.name} is now tracked as an NPC, not a party member.`, { npc });
     }
-    case "addJournalNote":
+    case "addJournalNote": {
       if (!safeText(payload.text, 4000)) return no("note-required", "Enter a note before saving it.");
-      appendJournal(state, "note", payload.text.trim());
-      pushEvent(state, "JournalNoteAdded", "A campaign note was recorded.");
-      return ok("note-added", "Journal note saved.");
+      const journalEntry = appendJournal(state, "note", payload.text.trim());
+      pushEvent(state, "JournalNoteAdded", "A campaign note was recorded.", { journalId: journalEntry.id, text: payload.text.trim() });
+      return ok("note-added", "Journal note saved.", { journalId: journalEntry.id });
+    }
     default: return no("unknown-command", `Unsupported campaign command: ${String(command.type)}`);
   }
 }

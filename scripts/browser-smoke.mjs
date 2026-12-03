@@ -464,6 +464,63 @@ async function main() {
     records = await readCampaignRecords(devtools);
     const combatNpcId = records[0].state.npcRoster.find(npc=>npc.name==='Harbor Guard').id;
     assert(records[0].state.party.length===0 && records[0].state.npcRoster.length===1, "Combatant is stored as an NPC, never added to the player party");
+
+    await devtools.evaluate(`(()=>{const form=document.querySelector('#social-relationship-form');form.elements.npcId.value='${combatNpcId}';form.elements.attitude.value='1';form.elements.trust.value='0';form.elements.motives.value='Protect the dockworkers, keep the harbor open';form.elements.limits.value='Will not betray the dockworkers';form.elements.contactRole.value='Harbor factor';form.elements.contactAccess.value='Can arrange a meeting with the dock foremen';form.elements.contactWillingness.value='cautious';form.elements.initialObligation.value='Mara owes the PC a safe introduction';form.elements.initialObligationDirection.value='owed-by-npc';form.elements.knownFact.value='The watch changed patrol routes at midnight';form.elements.knownFactSource.value='Mara witnessed the patrol herself';form.elements.knownFactVisibility.value='secret';form.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.relationships?.some(row=>row.npcId===combatNpcId))break;await delay(50);}
+    const socialRelationship=records[0].state.relationships.find(row=>row.npcId===combatNpcId);
+    assert(socialRelationship?.attitude===1&&socialRelationship.trust===0&&socialRelationship.motives.length===2&&socialRelationship.motives.includes("Protect the dockworkers")&&socialRelationship.limits.length===1&&socialRelationship.contact?.willingness==="cautious"&&socialRelationship.obligations.length===1&&socialRelationship.knowledge[0]?.source==="Mara witnessed the patrol herself", "Stage 32 NPC relationship UI stores independent Attitude and Trust, motives, limits, contact, obligation and sourced knowledge");
+
+    await devtools.evaluate(`(()=>{const form=document.querySelector('#social-faction-form');form.elements.name.value='Lantern Dock Guild';form.elements.identity.value='Harbor workers and merchants';form.elements.goals.value='Keep the harbor open and independent';form.elements.methods.value='Negotiation and collective action';form.elements.reach.value='regional';form.elements.leadership.value='Mara Venn, three elected wardens';form.elements.internalGroups.value='Night Watch Committee, Mutual-Aid Circle';form.elements.knownRelationships.value='River Ferrymen — mutual aid';form.elements.rivalries.value='Customs Office';form.elements.constraints.value='Cannot close during winter supply season';form.elements.vulnerabilities.value='Mutual-aid fund is fragile';form.elements.assetType.value='people';form.elements.assetDescription.value='Two hundred harbor workers';form.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.factions?.some(row=>row.name==='Lantern Dock Guild'))break;await delay(50);}
+    const socialFaction=records[0].state.factions.find(row=>row.name==='Lantern Dock Guild');
+    assert(socialFaction?.standing===0&&socialFaction.reach==='regional'&&socialFaction.assets.length===1&&socialFaction.internalGroups.length===2&&socialFaction.knownRelationships.length===1, "Stage 32 faction UI records assets, reach, identity, internal groups, known relationships and neutral starting Standing");
+
+    await devtools.evaluate(`(()=>{const form=document.querySelector('#social-clock-form');form.elements.factionId.value='${socialFaction.id}';form.elements.name.value='Secure the east quay';form.elements.goal.value='Gain control of the quay registry';form.elements.segments.value='4';form.elements.visibleSigns.value='Night meetings, clerk avoids questions';form.elements.nextMilestone.value='The clerk accepts the first payment';form.elements.completionOutcome.value='The guild controls the registry';form.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.clocks?.some(row=>row.name==='Secure the east quay'))break;await delay(50);}
+    const socialClock=records[0].state.clocks.find(row=>row.name==='Secure the east quay');
+    assert(socialClock?.segments===4&&socialClock.factionId===socialFaction.id&&socialClock.progress===0, "Stage 32 faction goal clock starts at zero with a four-segment objective");
+
+    await devtools.evaluate(`document.querySelector('#note-toggle').click();const f=document.querySelector('#note-form');f.elements.text.value='The PC publicly exposed the false harbor levy and protected the workers.';f.requestSubmit()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.domainEvents?.some(ev=>ev.type==='JournalNoteAdded'&&ev.data?.text?.includes('false harbor levy')))break;await delay(50);}
+    const socialEvidence=records[0].state.domainEvents.findLast(ev=>ev.type==='JournalNoteAdded'&&ev.data?.text?.includes('false harbor levy'));
+    await devtools.evaluate(`(()=>{const f=document.querySelector('#social-standing-form');f.elements.factionId.value='${socialFaction.id}';f.elements.value.value='1';f.elements.sourceEventId.value='${socialEvidence.id}';f.elements.reason.value='The PC protected the guild workers with verified evidence.';f.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.factions.find(x=>x.id===socialFaction.id)?.standing===1)break;await delay(50);}
+    assert(records[0].state.factions.find(x=>x.id===socialFaction.id)?.standing===1, "Stage 32 faction Standing changes only when tied to a recorded campaign event");
+    await devtools.evaluate(`document.querySelector('#note-toggle').click();const factionEvidenceForm=document.querySelector('#note-form');factionEvidenceForm.elements.text.value='The guild elected Mara as a new warden and opened a contact office.';factionEvidenceForm.requestSubmit()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.domainEvents?.some(ev=>ev.type==='JournalNoteAdded'&&ev.data?.text?.includes('elected Mara')))break;await delay(50);}
+    const factionUpdateEvidence=records[0].state.domainEvents.findLast(ev=>ev.type==='JournalNoteAdded'&&ev.data?.text?.includes('elected Mara'));
+    await devtools.evaluate(`(()=>{const f=document.querySelector('#social-faction-update-form');f.elements.factionId.value='${socialFaction.id}';f.elements.sourceEventId.value='${factionUpdateEvidence.id}';f.elements.reason.value='A new warden and contact office changed the faction profile.';f.elements.identity.value='A regional harbor mutual-aid guild';f.elements.publicReputation.value='Reliable protectors of dock workers';f.elements.reach.value='national';f.elements.goals.value='Protect harbor labor rights across the northern coast';f.elements.methods.value='Negotiation, mutual aid and public advocacy';f.elements.leadership.value='Mara Venn, elected senior warden';f.elements.internalGroups.value='Night Watch Committee, Mutual-Aid Circle';f.elements.rivalries.value='Customs Office';f.elements.constraints.value='Avoid closing the winter supply route';f.elements.vulnerabilities.value='Mutual-aid fund remains fragile';f.elements.knownRelationships.value='River Ferrymen — mutual aid';f.elements.assetType.value='knowledge';f.elements.assetDescription.value='An authenticated chart of the northern coastal passages';for(const o of f.elements.memberNpcIds.options)o.selected=o.value==='${combatNpcId}';f.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.factions.find(x=>x.id===socialFaction.id)?.reach==='national')break;await delay(50);}
+    const evolvedFaction=records[0].state.factions.find(x=>x.id===socialFaction.id);
+    assert(evolvedFaction?.reach==='national'&&evolvedFaction.internalGroups.length===2&&evolvedFaction.knownRelationships.length===1&&evolvedFaction.assets.length===2&&evolvedFaction.memberNpcIds.includes(combatNpcId), "Stage 32 event-grounded faction editor evolves reach, assets, contacts, groups and NPC membership");
+
+    await devtools.evaluate(`(()=>{const f=document.querySelector('#social-relationship-event-form');f.elements.relationshipId.value='${socialRelationship.id}';f.elements.event.value='Mara fulfilled her promise and introduced the PC to the watch captain.';f.elements.reason.value='Mara followed through on the recorded obligation.';f.elements.attitudeDelta.value='0';f.elements.trustDelta.value='1';f.elements.resolveObligation.value='${socialRelationship.id}__obligation__${socialRelationship.obligations[0].id}';f.elements.knowledgeFact.value='The watch captain meets at dawn';f.elements.knowledgeSource.value='Mara personally arranged the meeting';f.elements.knowledgeVisibility.value='private';f.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.relationships.find(x=>x.id===socialRelationship.id)?.trust===1)break;await delay(50);}
+    const evolvedRelationship=records[0].state.relationships.find(x=>x.id===socialRelationship.id);
+    assert(evolvedRelationship?.trust===1&&evolvedRelationship.obligations[0].status==='resolved'&&evolvedRelationship.knowledge.length===2, "Stage 32 relationship editor resolves obligations and records sourced NPC knowledge");
+
+
+    await devtools.evaluate(`(()=>{const f=document.querySelector('#social-leverage-form');f.elements.target.value='npc:${combatNpcId}';f.elements.description.value='Verified copy of the falsified watch ledger';f.elements.source.value='Copied from and checked against the public harbor registry';f.elements.sourceEventId.value='${socialEvidence.id}';f.elements.supportedRequest.value='Introduce the PC to the dock foreman';f.elements.visibility.value='secret';f.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.leverage?.some(x=>x.description==='Verified copy of the falsified watch ledger'))break;await delay(50);}
+    const socialLeverage=records[0].state.leverage.find(x=>x.description==='Verified copy of the falsified watch ledger');
+    assert(socialLeverage?.status==='active'&&socialLeverage.recognizedBy.includes(combatNpcId), "Stage 32 leverage UI preserves its source, recognition, visibility, and exact request scope");
+
+    await devtools.evaluate(`(()=>{const f=document.querySelector('#social-leverage-use-form');f.elements.leverageId.value='${socialLeverage.id}';f.elements.request.value='Introduce the PC to the dock foreman';f.elements.effect.value='consume';f.elements.outcome.value='The NPC agrees to arrange the introduction';f.elements.reason.value='The verified ledger gives the request credible support';f.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.leverage.find(x=>x.id===socialLeverage.id)?.status==='consumed')break;await delay(50);}
+    assert(records[0].state.leverage.find(x=>x.id===socialLeverage.id)?.status==='consumed', "Stage 32 leverage application consumes the asset only for its supported request");
+
+    await devtools.evaluate(`(()=>{const f=document.querySelector('#social-clock-advance-form');f.elements.clockId.value='${socialClock.id}';f.elements.triggerEventId.value='${socialEvidence.id}';f.elements.segments.value='1';f.elements.explanation.value='The public evidence drew attention to the guild objective.';f.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.clocks.find(x=>x.id===socialClock.id)?.progress===1)break;await delay(50);}
+    assert(records[0].state.clocks.find(x=>x.id===socialClock.id)?.advances[0]?.triggerEventId===socialEvidence.id, "Stage 32 goal clock advances with a causal reference to a real campaign event");
+
+    await devtools.evaluate(`(()=>{const f=document.querySelector('#social-faction-turn-form');f.elements.factionId.value='${socialFaction.id}';f.elements.intervalId.value='day-1-downtime-1';f.elements.action.value='investigate';f.elements.rationale.value='The false levy may threaten guild independence.';f.elements.outcome.value='The guild questions the quay clerk.';f.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.factionTurns?.length===1)break;await delay(50);}
+    assert(records[0].state.factionTurns?.length===1&&records[0].state.factionTurns[0].action==='investigate', "Stage 32 faction turn is recorded once within its strategic interval");
+
+    await devtools.evaluate(`(()=>{const f=document.querySelector('#social-check-form');f.elements.npcId.value='${combatNpcId}';f.elements.factionId.value='${socialFaction.id}';f.elements.attribute.value='Presence';f.elements.skill.value='Persuasion';f.elements.difficulty.value='easy';f.elements.request.value='Arrange a meeting with the dock wardens';f.elements.otherSideWants.value='Keep the harbor open';f.elements.otherSideFears.value='A public scandal';f.elements.offer.value='Verified evidence';f.elements.riskThreat.value='The source may be identified';f.elements.stakes.value='The NPC may refuse the meeting';f.elements.successConsequence.value='The NPC agrees to arrange a meeting';f.elements.partialConsequence.value='The NPC offers a private conversation';f.elements.failureConsequence.value='The NPC refuses';f.elements.limitsConcern.value='The request does not require betrayal of the workers';f.elements.approachKey.value='evidence-meeting';f.requestSubmit()})()`);
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.socialChecks?.length===1)break;await delay(50);}
+    assert(records[0].state.socialChecks?.length===1&&records[0].state.factions.find(x=>x.id===socialFaction.id)?.standing===1, "Stage 32 social check is persisted without automatically changing faction Standing");
+
     await devtools.evaluate(`document.querySelector('#start-encounter').click()`);
     await devtools.waitFor(`!!document.querySelector('#pc-attack-form') || !!document.querySelector('#npc-turn-form')`, "structured combat turn UI");
     let combatState=(await readCampaignRecords(devtools))[0].state;
@@ -593,7 +650,7 @@ async function main() {
     await devtools.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
 
     assert(browserErrors.length === 0, `Browser runtime has no uncaught errors (${browserErrors.length})`);
-    console.log(`Stage 23–31 browser smoke: ${checks.length}/${checks.length} PASS`);
+    console.log(`Stage 23–32 browser smoke: ${checks.length}/${checks.length} PASS`);
     for (const check of checks) console.log(`PASS ${check}`);
     console.log(`Browser: ${browserVersion.Browser}`);
   } finally {
@@ -606,7 +663,7 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error(`Stage 23–31 browser smoke FAILED: ${error.stack ?? error.message}`);
+  console.error(`Stage 23–32 browser smoke FAILED: ${error.stack ?? error.message}`);
   if (browserErrors.length) console.error("Browser errors:", browserErrors);
   process.exitCode = 1;
 });

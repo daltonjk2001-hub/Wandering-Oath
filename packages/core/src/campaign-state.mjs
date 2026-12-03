@@ -512,7 +512,7 @@ export function createCampaignState({ campaignId, campaignName, characterName, a
     encounter: null,
     travel: { activeLeg: null, supplyLedger: [] },
     resourceState: { inventories: { [`pc-${campaignId}`]: { ownerId:`pc-${campaignId}`, ownerName:characterName.trim(), items:[], currency:0 } }, expeditionSupplies:{food:0,water:0,fuel:0,medicine:0}, operationLedger:{}, travelProvisionLedger:{}, restLedger:{}, fatigue:{level:"none",cause:null,updatedAt:null} },
-    projects: [], relationships: [], factions: [], clocks: [],
+    projects: [], relationships: [], factions: [], clocks: [], leverage: [], factionTurns: [], socialChecks: [],
     journal: [], domainEvents: [], eventSequence: 0,
     rng: { algorithm: "xorshift32", state: normalizeSeed(seed), drawCount: 0 },
     abilityState,
