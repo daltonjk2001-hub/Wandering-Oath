@@ -325,7 +325,15 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
       quest.status = "discovered";
       quest.discoveredAtLocationId = locationId;
       quest.summary = quest.giverName + " has a specific request connected to events near " + (anchor?.name || "the current area") + ".";
-      return { id, type, title: quest.title, summary: quest.summary, locationId, status: "discovered", quest };
+      const dossier = (world.npcs ?? []).find(row => row.id === quest.giverNpcId);
+      let giverNpc = null;
+      if (dossier && dossier.discovered !== true) {
+        giverNpc = structuredClone(dossier);
+        giverNpc.discovered = true;
+        giverNpc.present = true;
+        giverNpc.locationId = locationId;
+      }
+      return { id, type, title: quest.title, summary: quest.summary, locationId, status: "discovered", quest, giverNpc };
     }
     const knownNpcs = (world.npcs ?? []).filter(row => row.discovered === true);
     const questNpcs = knownNpcs.length ? knownNpcs : [{ id: null, name: "A local contact" }];
@@ -334,7 +342,6 @@ export function generateProceduralDiscovery({ world, type, sequence, anchorLocat
     quest.id = id;
     quest.discoveredAtLocationId = locationId;
     quest.summary = quest.giverName + " has a specific request connected to events near " + (anchor?.name || "the current area") + ".";
-    world.sideQuests.push(structuredClone(quest));
     return { id, type, title: quest.title, summary: quest.summary, locationId, status: "discovered", quest };
   }
   if (type === "npc") {
