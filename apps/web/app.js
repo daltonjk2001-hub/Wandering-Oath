@@ -26,12 +26,6 @@ const directorStatus = { ready:true, engine:"Wandering Oath Local Director v1" }
 let directorBusy = false;
 let directorError = "";
 const ATTRIBUTES = ["Might", "Agility", "Endurance", "Intellect", "Awareness", "Presence", "Resolve"];
-const SKILL_ATTRIBUTE = {
-  "Melee Weapons": "Might", Defense: "Agility", Survival: "Endurance", Tracking: "Awareness", Investigation: "Intellect",
-  Spellcasting: "Intellect", "Arcane Lore": "Intellect", Persuasion: "Presence", Insight: "Awareness", Deception: "Presence",
-  Athletics: "Might", History: "Intellect", Medicine: "Intellect", "Ranged Weapons": "Agility", Stealth: "Agility",
-  Navigation: "Awareness", "Animal Handling": "Awareness", Crafting: "Intellect", "Sleight of Hand": "Agility",
-};
 const DIFFICULTIES = ["easy", "moderate", "difficult", "veryDifficult", "extreme", "legendary"];
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const label = value => String(value).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, c => c.toUpperCase());
