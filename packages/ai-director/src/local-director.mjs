@@ -1,6 +1,6 @@
 import { createDirectorContext, validateDirectorOutput } from "./director-contract.mjs";
 import { buildPool, DIFFICULTY_TARGETS, DICE_FACE_RULES, SKILL_DICE_BY_RANK } from "../../core/src/dice.mjs";
-import { SKILL_ATTRIBUTE } from "../../core/src/skill-attributes.mjs";
+import { DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL } from "../../core/src/skill-attributes.mjs";
 const DIFFICULTIES = ["easy","moderate","difficult","veryDifficult","extreme","legendary"];
 
 const INTENTS = [
@@ -152,8 +152,8 @@ function chooseCheck(context, intentId, playerIntent) {
   const difficulty = sceneDifficulty(context,intentId,playerIntent);
   const target = DIFFICULTY_TARGETS[difficulty];
   for (const skill of ordered) {
-    const attribute = SKILL_ATTRIBUTE[skill] && Object.hasOwn(attributes,SKILL_ATTRIBUTE[skill])
-      ? SKILL_ATTRIBUTE[skill] : Object.keys(attributes)[0];
+    const attribute = DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL[skill] && Object.hasOwn(attributes,DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL[skill])
+      ? DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL[skill] : Object.keys(attributes)[0];
     const rank = Number(skills[skill])||0;
     const intentText = playerIntent.toLowerCase();
     const specialization = (context.playerCharacter.capabilities?.specializations ?? []).find(row =>
