@@ -2,6 +2,13 @@ import { CampaignAbilityService, dispatchCampaignAbilityCommand, requiredAbility
 import { reduceCampaignCommand } from "./campaign-reducer.mjs";
 import { evaluateCharacterAbilityMonitors } from "../../abilities/src/character-abilities.mjs";
 
+const MAGIC_ABILITY_COMMANDS = new Set([
+  "beginGroupRitual", "resolveGroupRitualContribution", "beginSoloRitual",
+  "recordCompletedRitualStage", "beginNextRitualStage", "protectRitualCheckpoint",
+  "applyRitualInterruption", "endRitualInstance",
+]);
+const MAGIC_REQUIRED_ABILITY_IDS = new Set(["ritualAuthority"]);
+
 const ABILITY_COMMANDS = new Set([
   "activateCoordinatedAssault", "activateFormationCommander", "activateBattlefieldMaestro",
   "reallocateGroupSupply", "designateSoloContingency", "executeSoloContingency",
@@ -22,6 +29,12 @@ export function dispatchRpgCommand(campaign, command) {
     return { allowed: false, code: "campaign-scope-mismatch", message: "Command campaign does not match canonical state." };
   }
   if (ABILITY_COMMANDS.has(command.type)) {
+    const payload = command.payload ?? {};
+    if (campaign.campaignSpecification?.settings?.magicLevel === "none" &&
+        (MAGIC_ABILITY_COMMANDS.has(command.type) ||
+         (command.type === "commitAbilityPurchase" && MAGIC_REQUIRED_ABILITY_IDS.has(payload.abilityId)))) {
+      return { allowed:false, code:"magic-prohibited-by-setting", message:"This campaign's Magic: None setting prohibits Ritual Authority and all ritual lifecycle commands." };
+    }
     const owned = new Set(campaign.activeCharacter?.ownedAbilities ?? []);
     const requiredAbility = requiredAbilityForCommand(command.type);
     if (requiredAbility && !owned.has(requiredAbility)) {
