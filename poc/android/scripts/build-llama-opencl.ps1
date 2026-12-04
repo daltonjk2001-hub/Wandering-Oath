@@ -24,7 +24,7 @@ mkdir -p /workspace/llama-opencl-poc/src/main/jniLibs/arm64-v8a
 cp /workspace/llama-opencl-poc/src/main/cpp/build-opencl/libllama_poc.so /workspace/llama-opencl-poc/src/main/jniLibs/arm64-v8a/libllama_poc.so
 '@
 
-docker run --rm --platform linux/amd64 -v "$ProjectRoot:/workspace" -w /workspace $ToolchainImage bash -lc $ContainerCommand
+docker run --rm --platform linux/amd64 -v "${ProjectRoot}:/workspace" -w /workspace $ToolchainImage bash -lc $ContainerCommand
 
 if (-not (Test-Path (Join-Path $ProjectRoot "llama-opencl-poc/src/main/jniLibs/arm64-v8a/libllama_poc.so"))) {
     throw "OpenCL JNI library was not produced. Inspect the Snapdragon toolchain/OpenCL SDK output."
