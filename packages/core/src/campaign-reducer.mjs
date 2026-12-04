@@ -1,4 +1,5 @@
 import { resolvePoolCheck } from "./dice.mjs";
+import { isValidSkillAttributePair } from "./skill-attributes.mjs";
 import { ARCHETYPES } from "./campaign-state.mjs";
 import { createEncounterState, createTravelState } from "../../abilities/src/ability-engine.mjs";
 import { ATTRIBUTE_ADVANCEMENT_COST, SKILL_ADVANCEMENT_COST, commitGeneralAbilityPurchase } from "./progression.mjs";
@@ -164,6 +165,7 @@ function resolveAction(state, payload) {
   const attributeRank = character.attributes?.[attribute];
   const skillRank = character.skills?.[skill];
   if (!Number.isInteger(attributeRank) || !Number.isInteger(skillRank)) return no("unknown-check-trait", "Choose an existing Attribute and Skill for this check.");
+  if (!isValidSkillAttributePair(attribute, skill)) return no("invalid-check-pair", "Choose the Attribute that governs the selected Skill.");
   if ((character.injuries ?? []).some(injury => injury.status === "active" && injury.severity === "Life-Threatening")) return no("character-incapacitated", "A Life-Threatening injury incapacitates the character; seek stabilization before taking ordinary actions.");
   const injuryModifier = injuryModifierForSkill(character.injuries, skill);
   if (injuryModifier.blocked && !safeText(payload.workaround, 400)) return no("injury-action-restricted", injuryModifier.reason, { skill });
@@ -273,6 +275,7 @@ function recordDirectorNarration(state, payload) {
     if (!suggestion || typeof suggestion !== "object" || Array.isArray(suggestion) ||
         !Object.hasOwn(state.activeCharacter.attributes ?? {}, suggestion.attribute) ||
         !Object.hasOwn(state.activeCharacter.skills ?? {}, suggestion.skill) ||
+         !isValidSkillAttributePair(suggestion.attribute, suggestion.skill) ||
         !difficulties.includes(suggestion.difficulty) ||
         !safeText(suggestion.stakes, 600) ||
         (suggestion.rationale !== undefined && !safeText(suggestion.rationale, 500)) ||
