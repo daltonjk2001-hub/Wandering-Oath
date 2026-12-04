@@ -62,8 +62,8 @@ class MainActivity : Activity() {
 
     private val modelKeys = listOf("gemma3_1b", "gemma3n_e2b")
     private val modelLabels = listOf(
-        "Gemma 3 1B IT — generic Q4, 4K context",
-        "Gemma 3n E2B IT — INT4, 4K context"
+        "Gemma 3 1B IT — generic Q4",
+        "Gemma 3n E2B IT — INT4"
     )
     private val modelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importModel(uri)
@@ -140,6 +140,10 @@ class MainActivity : Activity() {
         status("Importing model into app-specific storage. Large files can take several minutes.")
         scope.launch {
             try {
+                val displayName = queryDisplayName(uri)
+                if (displayName != null && !displayName.endsWith(".litertlm", ignoreCase = true)) {
+                    throw IllegalStateException("Select a .litertlm file, not a .task or checkpoint file.")
+                }
                 val sourceSize = querySize(uri)
                 val available = StatFs(destination.parentFile!!.absolutePath).availableBytes
                 if (sourceSize > 0 && available < sourceSize + 256L * 1024L * 1024L) {
@@ -160,6 +164,13 @@ class MainActivity : Activity() {
                 withContext(Dispatchers.Main) { status("Import failed: " + error.message) }
             }
         }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        var name: String? = null
+        val cursor: Cursor? = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        cursor?.use { if (it.moveToFirst()) name = it.getString(0) }
+        return name
     }
 
     private fun querySize(uri: Uri): Long {
@@ -291,8 +302,9 @@ class MainActivity : Activity() {
                 try {
                     val ms = loadModelInternal(key, backendName)
                     appendResult(JSONObject().put("event", "cold_load").put("trial", index + 1)
-                        .put("model", key).put("backend", backendName).put("loadMs", ms)
-                        .put("pssKb", Debug.getPss()).put("timeUtc", System.currentTimeMillis()))
+                        .put("model", key).put("backend", backendName)
+                        .put("contextTokens", if (contextSpinner.selectedItemPosition == 0) 2048 else 4096)
+                        .put("loadMs", ms).put("pssKb", Debug.getPss()).put("timeUtc", System.currentTimeMillis()))
                     withContext(Dispatchers.Main) { status("Cold load " + (index + 1) + "/5: " + ms.toLong() + " ms") }
                 } catch (error: Exception) {
                     withContext(Dispatchers.Main) { status("Cold load failed: " + error.message) }
