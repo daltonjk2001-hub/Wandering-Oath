@@ -291,6 +291,7 @@ test("model-visible Director projection is an explicit player-visible allowlist"
   const state=sampleState();
   state.scene.pressure="SECRET SCENE PRESSURE: the hidden saboteur is below the quay.";
   state.relationships[0].obligations=[{description:"SECRET OBLIGATION: Mara owes the guild a route.",visibility:"private"}];
+  state.relationships[0].knownMotives.push({fact:"SECRET OVERRIDE: contradictory visibility flags.",playerKnown:true,visibility:"secret"});
   state.factions[0].goals="SECRET FACTION GOAL: seize the old vault.";
   state.factions[0].methods="SECRET FACTION METHOD: bribe the watch.";
   state.factions[0].constraints=["SECRET CONSTRAINT: the leader is ill."];
@@ -298,6 +299,7 @@ test("model-visible Director projection is an explicit player-visible allowlist"
   state.clocks=[
     {name:"Hidden coup",progress:3,segments:4,status:"active",visibility:"secret"},
     {name:"Public tide",progress:2,segments:4,status:"active",visibility:"public"},
+    {name:"Conflicting hidden clock",progress:1,segments:4,status:"active",visibility:"secret",public:true},
   ];
   state.journal=[{kind:"system",text:"SECRET JOURNAL: the hidden route is beneath the chapel.",sceneId:"scene-2"}];
   state.domainEvents=[{type:"PrivatePlanRecorded",summary:"SECRET EVENT: Mara plans to betray the guild."}];
@@ -313,7 +315,7 @@ test("model-visible Director projection is an explicit player-visible allowlist"
   for(const secret of [
     "SECRET SCENE PRESSURE","SECRET OBLIGATION","SECRET FACTION GOAL",
     "SECRET FACTION METHOD","SECRET CONSTRAINT","SECRET VULNERABILITY",
-    "Hidden coup","SECRET JOURNAL","SECRET EVENT","SECRET NPC KNOWLEDGE",
+    "Hidden coup","Conflicting hidden clock","SECRET OVERRIDE","SECRET JOURNAL","SECRET EVENT","SECRET NPC KNOWLEDGE",
     "SECRET NPC PLAN","HIDDEN MOTIVE","HIDDEN LIMIT",
   ]) assert.equal(serialized.includes(secret),false,secret);
   for(const key of ["campaignId","eventSequence","rng","settings","recentJournal","recentEvents"]) {
