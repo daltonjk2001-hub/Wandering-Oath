@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCampaignState } from "../src/campaign-state.mjs";
 import { createInjuryRecord } from "../src/combat-injury.mjs";
-import { RpgCommandService } from "../src/command-service.mjs";
+import { RpgCommandService, dispatchRpgCommand } from "../src/command-service.mjs";
+import { dispatchCampaignAbilityCommand } from "../../persistence/src/campaign-ability-service.mjs";
 import { JsonFileCampaignStore } from "../../persistence/test-support/json-file-campaign-store.mjs";
 import { createEligibleSoloRitual } from "../../../packages/abilities/src/ability-engine.mjs";
 import { ATTRIBUTE_FEATURE_CATALOGUE, validateAttributeFeatureSelection } from "../src/character-capabilities.mjs";
@@ -892,4 +893,24 @@ test("Attribute advancement rejects freeform feature names before spending AP an
   assert.equal(after.state.activeCharacter.attributeFeatures.Might[3],"Powerful Leverage");
   const event=after.state.domainEvents.find(row=>row.type==="AttributeAdvanced");
   assert.equal(event.data.featureId,"might_3_powerful_leverage");
+});
+
+
+test("Magic: None blocks Ritual Authority purchase and direct/canonical ritual ability dispatch",()=>{
+  const campaignId=id();
+  const specification=createCampaignSpecification({rawConcept:"A grounded historical mystery with no supernatural elements",magicLevel:"none",playerReviewed:true});
+  const campaign=createCampaignState({campaignId,campaignName:"No magic ritual gate",characterName:"Aster",archetype:"scout",seed:321,campaignSpecification:specification});
+  campaign.activeCharacter.ownedAbilities=["ritualAuthority"];
+  campaign.abilityState.ownedAbilities=["ritualAuthority"];
+  const payload={ritual:{id:"forbidden-ritual",singleCasterEligible:true,stages:["research"],qualifyingInterruptionTags:["interrupted"],stageLossByTag:{interrupted:[]}}};
+  const canonical=dispatchRpgCommand(campaign,{campaignId,type:"beginSoloRitual",payload});
+  assert.equal(canonical.allowed,false);
+  assert.equal(canonical.code,"magic-prohibited-by-setting");
+  const direct=dispatchCampaignAbilityCommand(campaign,{type:"beginSoloRitual",payload});
+  assert.equal(direct.allowed,false);
+  assert.equal(direct.code,"magic-prohibited-by-setting");
+  const purchase=dispatchRpgCommand(campaign,{campaignId,type:"commitAbilityPurchase",payload:{abilityId:"ritualAuthority"}});
+  assert.equal(purchase.allowed,false);
+  assert.equal(purchase.code,"magic-prohibited-by-setting");
+  assert.deepEqual(campaign.abilityState.ritualInstances??{},{});
 });
