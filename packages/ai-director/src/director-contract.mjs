@@ -244,10 +244,12 @@ export function createModelVisibleDirectorContext(state) {
       limits: relationship.limits,
       knowledge: relationship.knowledge,
     })),
-    factions: context.factions.map(faction => ({
-      name: faction.name,
-      publicReputation: faction.publicReputation,
-    })),
+    factions: context.factions
+      .filter(faction => faction.publicReputation && faction.publicReputation !== "Not yet established")
+      .map(faction => ({
+        name: faction.name,
+        publicReputation: faction.publicReputation,
+      })),
     clocks: visibleClocks,
     resources: context.resources,
     encounter: context.encounter,
