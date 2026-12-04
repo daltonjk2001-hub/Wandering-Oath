@@ -3,7 +3,7 @@
 **Date:** December 3, 2026  
 **Base:** main at PR #16 merge commit `bf4b7f5d0e2f27b0541f2024a7f8ad8f16082abc`  
 **Branch:** `stage-1-37-integrity-remediation-2`  
-**Status:** Implementation in progress; PR checks pending. This record does not authorize Stage 38.
+**Status:** Merged via [PR #17](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/17) on 2026-12-04. Merge commit: `a1ff0f011d74bf2c0bfecd4cb21a6d01fbeb532a`. This record does not authorize Stage 38.
 
 ## Master Plan acceptance references
 
@@ -36,4 +36,4 @@ Therefore:
 
 ## Verification state
 
-No CI result is claimed here until the branch's push and pull-request workflows complete on the exact final branch head. Historical PR #16 workflow #620 verifies the base merge commit only, not this follow-up.
+PR #17 push workflow [#47234986550](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47234986550) and pull-request workflow [#47234996449](https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47234996449) both passed on the exact final PR head `460dc79561f3e3642bab552e8e15d6fb02d30272`: 308/308 integrated Node tests, 64/64 Stage 21 regressions, production build, 102/102 Chromium browser assertions, and zero uncaught browser runtime errors. The post-merge main workflow #47235258447 was still running when this record was refreshed.
