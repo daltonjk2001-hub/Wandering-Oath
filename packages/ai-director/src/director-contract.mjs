@@ -1,5 +1,5 @@
 import { characterCapabilitySummary } from "../../core/src/character-capabilities.mjs";
-import { isValidSkillAttributePair } from "../../core/src/skill-attributes.mjs";
+import { isValidAttributeSkillPair } from "../../core/src/skill-attributes.mjs";
 
 export const DIRECTOR_DIFFICULTIES = Object.freeze([
   "easy", "moderate", "difficult", "veryDifficult", "extreme", "legendary",
@@ -294,14 +294,8 @@ export function validateDirectorOutput(candidate, context, { checkResolution = n
     const difficulty = text(suggestion.difficulty, 40, true);
     const stakes = text(suggestion.stakes, 600, true);
     const rationale = suggestion.rationale === undefined ? "" : text(suggestion.rationale, 500);
-    if (!attribute || !Object.hasOwn(context.playerCharacter.attributes, attribute)) {
-      throw new TypeError("AI Director suggested an Attribute the character does not have.");
-    }
-    if (!skill || !Object.hasOwn(context.playerCharacter.skills, skill)) {
-      throw new TypeError("AI Director suggested a Skill the character does not have.");
-    }
-    if (!isValidSkillAttributePair(attribute, skill)) {
-      throw new TypeError("AI Director suggested an Attribute that does not govern this Skill.");
+    if (!attribute || !skill || !isValidAttributeSkillPair(context.playerCharacter, attribute, skill)) {
+      throw new TypeError("AI Director suggested an Attribute or Skill the character does not have at a valid rank.");
     }
     if (!DIRECTOR_DIFFICULTIES.includes(difficulty) || !stakes || rationale === null || typeof suggestion.partialAllowed !== "boolean") {
       throw new TypeError("AI Director check suggestion is incomplete or invalid.");
