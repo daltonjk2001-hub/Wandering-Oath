@@ -114,13 +114,13 @@ These are source-level observations, not claims that the current deterministic e
 
 **Required gate:** Before sending any context to a model, define and enforce a player-visible projection for every field. Do not assume that “present in campaign state” means “safe to disclose.” Preserve a private/internal Director context only if it is explicitly separated from the model-visible projection and its access rules are tested.
 
-### F-02 — Attribute/Skill pairing is not enforced at the canonical command boundary
+### F-02 — Attribute/Skill validation needs one canonical trait-existence contract; pairings are contextual
 
-**Evidence:** The Director has a skill-to-Attribute map in `local-director.mjs`, and the browser also has a copy in `apps/web/app.js`. However, `validateDirectorOutput` and `recordDirectorNarration` verify that the Attribute and Skill each exist, but do not verify that the Attribute governs that Skill. `resolveAction` likewise checks that both ranks exist, then resolves the pair.
+**Evidence:** The native Director keeps a default Skill-to-Attribute recommendation map in `local-director.mjs`, but the campaign reducer deliberately accepts any existing numeric Attribute rank with any existing numeric Skill rank. Existing campaign tests use contextual combinations such as Might + History and Agility + Athletics. The default map is therefore a recommendation heuristic, not a one-to-one mechanical restriction.
 
-**Why it matters:** A model could return a syntactically valid but mechanically mismatched pair (for example, an existing Attribute paired with an unrelated existing Skill) and pass the current ownership/existence checks.
+**Why it matters:** Treating the Director's default map as a hard rule would silently break existing campaign behavior and reject contextual pairings already supported by the rules engine. The real contract is that both selected traits must exist on the character with valid numeric ranks; the player/rules context may determine the pairing.
 
-**Required gate:** Before accepting model-originated recommendations, establish one canonical Skill-to-Attribute mapping/validation contract and have both Director validation and the rules command enforce it. Do not rely on prompt instructions or a duplicated UI map.
+**Required gate:** Put the default recommendation map and the canonical trait-existence validator in one shared core module. Use the shared validator in Director output validation and the authoritative reducer, while preserving contextual Attribute + Skill combinations. Do not turn the recommendation defaults into a hard gameplay restriction.
 
 ### F-03 — Context schema is versioned, but there is no separate model-visible schema
 
@@ -215,20 +215,20 @@ Implemented on the Stage 38 branch after the source audit:
 - The model-visible projection omits campaign/save identity, event sequence, RNG, settings, hidden scene pressure, raw journal/event text, relationship obligations without explicit visibility, faction goals/methods/constraints/vulnerabilities, and clocks without an explicit public/discovered marker.
 - It retains only explicitly disclosed NPC motives/limits/knowledge, discovered world leads, present NPC names, public faction reputation, and explicitly visible clocks, alongside the bounded player/scene/resource context needed for narrative work.
 - Explicit `private`, `secret`, `hidden`, and `undiscovered` visibility labels override contradictory player-known/public flags.
-- The Director output validator and canonical campaign reducer now reject Attribute/Skill pairs that do not match the shared mapping.
-- The reducer enforces the same pair rule both when accepting a Director suggestion and when resolving a player-confirmed check.
+- The Director output validator and canonical campaign reducer now use the same trait-existence validator.
+- Both boundaries reject missing traits or nonnumeric ranks while preserving contextual Attribute + Skill combinations already supported by campaign tests.
 
 ### Regression coverage added
 
 - Model-visible projection tests inject private scene pressure, obligations, faction plans/weaknesses, hidden clocks, and private journal/event text and assert that none enters the model-facing object.
-- Mapping tests cover all 19 Skills in the canonical mapping and reject mismatched/unknown pairs.
-- Director output validation rejects a pair where both traits exist but the Attribute does not govern the Skill.
-- Campaign integration tests verify that the reducer rejects a mismatched Director suggestion and a mismatched player-confirmed roll, while accepting a valid pair.
+- Mapping tests cover all 19 Director default recommendations and verify that contextual Attribute + Skill combinations remain valid.
+- Director output validation rejects missing traits while accepting a contextual pair where both traits exist.
+- Campaign integration tests verify that the reducer accepts a contextual Director suggestion and the corresponding player-confirmed check.
 
 ### Current disposition
 
 - **F-01 — player-visible field filtering:** implementation and focused regression coverage added.
-- **F-02 — canonical Attribute/Skill pairing:** shared rules mapping, Director validation, reducer enforcement, and focused regression coverage added.
+- **F-02 — canonical Attribute/Skill validation:** shared core module now owns the Director's default recommendation mapping and the canonical check that both traits exist with numeric ranks. Director validation and the reducer use that validator. Contextual pairings remain legal; the default mapping is not a mechanical restriction. Regression tests verify the full 19-Skill default map, valid contextual combinations, and rejection of missing traits.
 - **F-03 — separate model-visible schema:** versioned `model-visible-director.v1` allowlist projection added.
 - **Stage 34 Director or campaign authority replaced:** no.
 - **Model adapter or inference runtime introduced:** no.
