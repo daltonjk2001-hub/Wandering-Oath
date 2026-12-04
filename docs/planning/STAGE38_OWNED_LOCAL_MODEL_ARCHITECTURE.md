@@ -253,3 +253,10 @@ Release is blocked unless: no required external AI service/API key/hosted model 
 9. Publish model package manifests, hashes/signatures, release notes, and profile support evidence.
 
 **Stop condition:** If rights, reproducibility, runtime safety, or device feasibility cannot be demonstrated, keep the model experimental and ship no model package. The native Director remains the supported gameplay path.
+
+
+## 16. First physical-device benchmark target: Samsung Galaxy S24 Ultra
+
+The first device-specific benchmark specification is [Stage 38 S24 Ultra Mobile AI Benchmark Profile](STAGE38_S24_ULTRA_BENCHMARK_PROFILE.md). It records a user-reported Galaxy S24 Ultra, Snapdragon 8 Gen 3 for Galaxy, 12 GB RAM, approximately 6.6 GB currently available, and One UI 9.0 as the initial reference configuration. Android version/API level, exact SKU/build, drivers and runtime remain to be captured. The One UI version alone does not establish Android API compatibility or accelerator support.
+
+The profile defines a 1B/2B/3B/4B 4-bit candidate matrix, 2K/4K context experiments, repeatable cold/warm and sustained tests, memory/thermal/battery/latency/quality metrics, provisional experiment guardrails, and Director/fallback checks. It does not select a model, tokenizer, inference SDK, quantization implementation or hardware minimum. No physical-device benchmark has yet been run; the phone is a planned reference target, not a certified Recommended-tier device.
