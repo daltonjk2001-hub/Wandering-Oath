@@ -11,6 +11,11 @@ const KNOWLEDGE_VISIBILITY = new Set(["public", "secret", "private"]);
 const LEVERAGE_EFFECTS = new Set(["consume", "expose", "obligation", "retain"]);
 const SOCIAL_SKILLS = new Set(["Persuasion", "Deception", "Insight", "History"]);
 const SOCIAL_ATTRIBUTES = new Set(["Presence", "Intellect", "Awareness", "Resolve", "Might", "Agility", "Endurance"]);
+const SOCIAL_SOURCE_EVENT_TYPES = new Set([
+  "MixedDiceCheckResolved", "WorldDiscoveryGenerated", "WorldTreasureClaimed",
+  "TravelLegCompleted", "EncounterEnded", "CraftingProjectCompleted",
+  "MagicCastResolved", "SpellCastResolved", "FactionStandingChanged",
+]);
 
 const textOk = (value, max = 500) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
 const optionalText = (value, max = 500) => value === undefined || value === null || value === "" || textOk(value, max);
@@ -124,6 +129,8 @@ function createNpcRelationship(state, payload) {
     trust,
     motives: clone(payload.motives ?? []),
     limits: clone(payload.limits ?? []),
+    knownMotives: [],
+    knownLimits: [],
     obligations: (payload.obligations ?? []).map((item, index) => ({
       id: item.id ?? `${payload.relationshipId ?? npc.id}:obligation:${index + 1}`,
       description: item.description.trim(),
@@ -153,6 +160,12 @@ function recordNpcRelationshipEvent(state, payload) {
   const row = relationshipById(state, payload.relationshipId);
   if (!row) return NO("relationship-not-found", "The selected NPC relationship does not exist.");
   if (!textOk(payload.event, 500) || !textOk(payload.reason, 300)) return NO("relationship-event-context-required", "Record what happened and why it meaningfully affects this relationship.");
+  const sourceEvent = (state.domainEvents ?? []).find(event => event.id === payload.sourceEventId);
+  const sourceEventEligible = sourceEvent && SOCIAL_SOURCE_EVENT_TYPES.has(sourceEvent.type) &&
+    (sourceEvent.type !== "MixedDiceCheckResolved" || ["success", "partial", "automatic"].includes(sourceEvent.data?.outcome));
+  if (!sourceEventEligible || row.history.some(item => item.sourceEventId === sourceEvent.id)) {
+    return NO("relationship-source-event-invalid", "Select a new eligible recorded campaign event that supports this relationship change.");
+  }
   const attitudeDelta = payload.attitudeDelta ?? 0;
   const trustDelta = payload.trustDelta ?? 0;
   if (!optionalText(payload.addMotive, 240) || !optionalText(payload.addLimit, 240)) return NO("relationship-profile-change-invalid", "A new motive or limit must be a short, meaningful statement.");
@@ -186,21 +199,33 @@ function recordNpcRelationshipEvent(state, payload) {
     obligation.status = "resolved";
     obligation.resolvedAt = new Date().toISOString();
   }
-  if (payload.addMotive) row.motives.push(payload.addMotive.trim());
-  if (payload.addLimit) row.limits.push(payload.addLimit.trim());
+  if (payload.addMotive) {
+    row.motives.push(payload.addMotive.trim());
+    if (payload.motivePlayerKnown === true) {
+      row.knownMotives ??= [];
+      row.knownMotives.push({ fact: payload.addMotive.trim(), playerKnown: true, visibility: "revealed" });
+    }
+  }
+  if (payload.addLimit) {
+    row.limits.push(payload.addLimit.trim());
+    if (payload.limitPlayerKnown === true) {
+      row.knownLimits ??= [];
+      row.knownLimits.push({ fact: payload.addLimit.trim(), playerKnown: true, visibility: "revealed" });
+    }
+  }
   if (payload.knowledge) row.knowledge.push({
     fact: payload.knowledge.fact.trim(), source: payload.knowledge.source.trim(),
     visibility: payload.knowledge.visibility ?? "private", learnedAt: new Date().toISOString(),
   });
   const history = {
     id: `${row.id}:history:${row.history.length + 1}`,
-    event: payload.event.trim(), reason: payload.reason.trim(),
+    event: payload.event.trim(), reason: payload.reason.trim(), sourceEventId: sourceEvent.id,
     attitudeDelta, trustDelta, before, after: { attitude: row.attitude, trust: row.trust },
     at: new Date().toISOString(),
   };
   row.history.push(history);
   row.updatedAt = history.at;
-  emit(state, "NpcRelationshipChanged", history.event, { relationshipId: row.id, ...history });
+  emit(state, "NpcRelationshipChanged", history.event, { relationshipId: row.id, ...history, sourceEventId: sourceEvent.id });
   note(state, "social", `${row.npcName}: ${history.event} (Attitude ${row.attitude}, Trust ${row.trust}).`, { relationshipId: row.id });
   return OK("relationship-updated", "Relationship history and current values updated.", { relationship: clone(row) });
 }
@@ -443,13 +468,23 @@ function recordFactionTurn(state, payload) {
       !textOk(payload.rationale, 400) || !textOk(payload.outcome, 400)) {
     return NO("faction-turn-invalid", "A faction turn needs a strategic interval, grounded action, rationale, and outcome.");
   }
+  const expectedInterval = `day:${state.worldTime?.day}:watch:${state.worldTime?.watch}`;
+  if (payload.intervalId !== expectedInterval) {
+    return NO("faction-turn-interval-invalid", "A faction turn must use the current canonical in-world downtime interval: " + expectedInterval + ".");
+  }
+  const sourceEvent = (state.domainEvents ?? []).find(event => event.id === payload.sourceEventId);
+  const sourceEventEligible = sourceEvent && SOCIAL_SOURCE_EVENT_TYPES.has(sourceEvent.type) &&
+    (sourceEvent.type !== "MixedDiceCheckResolved" || ["success", "partial", "automatic"].includes(sourceEvent.data?.outcome));
+  if (!sourceEventEligible || (state.factionTurns ?? []).some(turn => turn.sourceEventId === sourceEvent.id)) {
+    return NO("faction-turn-source-event-invalid", "Select a new eligible recorded campaign event that supports this faction turn.");
+  }
   if (state.factionTurns.some(turn => turn.factionId === faction.id && turn.intervalId === payload.intervalId)) {
     return NO("faction-turn-already-recorded", "This faction already has a turn recorded for that strategic interval.");
   }
   const turn = {
     id: `${faction.id}:turn:${state.factionTurns.length + 1}`,
     factionId: faction.id, intervalId: payload.intervalId, action: payload.action,
-    rationale: payload.rationale.trim(), outcome: payload.outcome.trim(),
+    rationale: payload.rationale.trim(), outcome: payload.outcome.trim(), sourceEventId: sourceEvent.id,
     affectedNpcIds: Array.isArray(payload.affectedNpcIds) ? [...new Set(payload.affectedNpcIds.filter(id => npcById(state, id)))] : [],
     at: new Date().toISOString(),
   };

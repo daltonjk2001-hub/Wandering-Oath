@@ -25,4 +25,9 @@ A capability described as a future stage in the Master Plan must not be reported
 
 ## Stage 37 status correction
 
-The status snapshot printed in the supplied Master Plan v3.0 predates the selected PR #15 merge. Page 23 still identifies PR #14 as the current Stage 37 proposal, and page 24 contains earlier PR #14 test totals. Use [Master Plan v3.0 Stage 37 errata](MASTER_PLAN_V3.0_STAGE37_ERRATA.md), the [current Stage 37 status update](STAGE37_STATUS_UPDATE.md), and the live [PR #16 integrity remediation](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/16) for the superseding repository status.
+The status snapshot printed in the supplied Master Plan v3.0 predates the selected PR #15 merge. Page 23 still identifies PR #14 as the current Stage 37 proposal, and page 24 contains earlier PR #14 test totals. PR #16 is also merged. Use [Master Plan v3.0 Stage 37 errata](MASTER_PLAN_V3.0_STAGE37_ERRATA.md), the [current Stage 37 status update](STAGE37_STATUS_UPDATE.md), and current source/CI evidence for the superseding repository status.
+
+
+## Stage 1–37 integrity follow-up
+
+The current remediation record is [Stages 1–37 integrity remediation](STAGES_1_37_INTEGRITY_REMEDIATION.md). It documents the current follow-up PR and the unresolved Master Plan invariant I-17 save portability requirement. This work does not authorize Stage 38.

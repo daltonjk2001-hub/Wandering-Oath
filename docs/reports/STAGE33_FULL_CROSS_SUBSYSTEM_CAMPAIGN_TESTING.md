@@ -3,7 +3,7 @@
 **Status:** COMPLETE — automated campaign arcs and regression suite pass.
 **Branch:** `stage-33-cross-subsystem-campaign-testing`
 **Verified test commit:** `c9167fff6584474ec4d76f4771bc39d78d3e1c13`
-**Scope boundary:** Stage 33 tests and verification only. Stage 34 — AI Director Integration and Testing — has not been started.
+**Scope boundary:** Stage 33 tests and verification only. Stage 34 was subsequently implemented and merged via PR #10; this report preserves the original Stage 33 scope.
 
 ## 1. What Stage 33 adds
 
@@ -84,4 +84,4 @@ The tests are deterministic automated campaign arcs, not human playtesting or an
 
 **Stage 33 — Full Cross-Subsystem Campaign Testing: COMPLETE.**
 
-Stage 32 remains complete. Stage 34 — AI Director Integration and Testing — is the next planned stage, but it is **not started** and is outside this PR.
+Stage 32 and Stage 33 are complete. Stage 34 was subsequently completed and merged; see the Stage 34 report for its independent implementation evidence.

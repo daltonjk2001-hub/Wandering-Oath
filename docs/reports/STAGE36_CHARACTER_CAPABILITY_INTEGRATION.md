@@ -1,6 +1,6 @@
 # Stage 36 — Skill Techniques, Specializations, and Character Capability Integration
 
-**Status:** Implementation verified on stage-36-character-capability-integration; ready for review. GitHub Actions run 47135343741 passed at code commit 870970ad0a655150c6ad9a7619c4818a679647f5.  
+**Status:** Merged into `main` via [PR #12](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/12) on 2026-12-03. Merge commit: `40acec01c273dfbbab76abc73ab123173b80b33f`. Original branch verification remains historical evidence.  
 **Base:** Stage 35 merge commit 152d4e575acdf2bb966d5cca4163972774a5fa37.
 
 ## Objective

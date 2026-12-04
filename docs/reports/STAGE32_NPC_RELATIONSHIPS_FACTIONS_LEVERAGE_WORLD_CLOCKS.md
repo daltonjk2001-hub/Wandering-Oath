@@ -1,6 +1,6 @@
 # Stage 32 — NPC Relationships, Factions, Leverage, and World Clocks
 
-**Status:** IMPLEMENTED — pull request #8 prepared for merge into `main`.  
+**Status:** IMPLEMENTED — merged into `main` via [PR #8](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/8) on 2026-12-03.  
 **Stage branch:** `stage-32-social-factions-world-clocks`  
 **Verified implementation commit:** `e6cdd819682138fdce6c1d40c32a9b489a12cf1b`  
 **Scope boundary:** Stage 32 implementation and its focused integration/browser regression coverage only. Stage 33 — Full Cross-Subsystem Campaign Testing — has not been started.
@@ -15,7 +15,7 @@ Stage 32 turns the existing `SOCIAL_FACTIONS_RELATIONSHIPS_v0.1.md` framework in
 - Recorded motives, personal limits, obligations, and obligations owed by either party or held mutually.
 - Sourced knowledge, including visibility, so a fact is not silently treated as universally known.
 - Contact role, access, willingness, and cost.
-- Event-backed relationship history, including changes to Attitude/Trust, additional motives/limits, newly learned facts, and obligation resolution.
+- Event-backed relationship history, including changes to Attitude/Trust, additional motives/limits, newly learned facts, and obligation resolution. Relationship changes require a new eligible recorded source event; source-event reuse within a relationship is rejected.
 - A relationship record does not automatically turn an NPC into a companion or a member of the PC party.
 
 ### Factions and Standing
@@ -92,4 +92,4 @@ These are deterministic automated tests and browser checks. They are not human p
 
 ## 5. Completion
 
-Stage 32 is ready to merge as PR #8. Stage 31 remains closed. No Stage 33 implementation or full cross-subsystem campaign test campaign is included in this stage.
+Stage 32 is merged through PR #8. The current Stage 1–37 integrity follow-up further closes source-event requirements for relationship changes and faction turns. Stage 31 remains closed; Stage 33 and later work are separate merged stages.

@@ -133,8 +133,10 @@ export function createDirectorContext(state) {
       npcName: pickText(npcById.get(relationship.npcId)?.name, 100),
       attitude: Number.isInteger(relationship.attitude) ? relationship.attitude : null,
       trust: Number.isInteger(relationship.trust) ? relationship.trust : null,
-      motives: shortList(relationship.motives, item => pickText(item, 160), 5),
-      limits: shortList(relationship.limits, item => pickText(item, 160), 5),
+      // Relationship motives/limits are private by default. Only explicit player-visible
+      // disclosures may enter the Director projection.
+      motives: shortList((relationship.knownMotives ?? []).filter(isPlayerVisibleKnowledge), item => pickText(item.fact, 160), 5),
+      limits: shortList((relationship.knownLimits ?? []).filter(isPlayerVisibleKnowledge), item => pickText(item.fact, 160), 5),
       obligations: shortList(relationship.obligations, item => pickText(item.description ?? item, 180), 5),
       knowledge: shortList((relationship.knowledge ?? []).filter(isPlayerVisibleKnowledge), item => ({
         fact: pickText(item.fact, 300), source: pickText(item.source, 180), visibility: pickText(item.visibility, 20)

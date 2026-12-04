@@ -44,6 +44,16 @@ async function recordEvent(api, campaignId, text = "The PC returned the harbor l
   assert.equal(result.allowed, true);
   return (await api.load(campaignId)).state.domainEvents.at(-1).id;
 }
+async function recordEligibleEvent(api, campaignId) {
+  let loaded = await api.load(campaignId);
+  if (!loaded.state.chapter.active) {
+    await dispatch(api, campaignId, "startSession");
+    loaded = await api.load(campaignId);
+  }
+  const discovery = await dispatch(api, campaignId, "generateWorldDiscovery", { type: "location" }, loaded.revision);
+  assert.equal(discovery.allowed, true, JSON.stringify(discovery));
+  return (await api.load(campaignId)).state.domainEvents.filter(event => event.type === "WorldDiscoveryGenerated").at(-1).id;
+}
 function findSeed(attributeRank, skillRank, target, expected) {
   for (let seed = 1; seed < 200000; seed++) {
     const result = resolvePoolCheck({ attributeRank, skillRank, targetSuccesses: target, rngState: seed });
@@ -79,8 +89,9 @@ test("NPC relationships keep Attitude and Trust separate and persist motives, li
   assert.equal(created.relationship.attitude, 2);
   assert.equal(created.relationship.trust, 0);
   assert.equal(created.relationship.contact.willingness, "cautious");
+  const sourceEventId = await recordEligibleEvent(service, campaignId);
   const changed = await dispatch(service, campaignId, "recordNpcRelationshipEvent", {
-    relationshipId: created.relationship.id,
+    relationshipId: created.relationship.id, sourceEventId,
     event: "The PC protected Mara's workers during the warehouse fire.",
     reason: "The PC accepted personal risk to protect people Mara values.",
     attitudeDelta: -1, trustDelta: 2,
@@ -114,7 +125,7 @@ test("relationship changes cannot push Attitude or Trust beyond their scales", a
   const npc = await addNpc(service, campaignId);
   const relation = await dispatch(service, campaignId, "createNpcRelationship", { npcId: npc.id, attitude: 2, trust: 3 });
   const result = await dispatch(service, campaignId, "recordNpcRelationshipEvent", {
-    relationshipId: relation.relationship.id, event: "A public insult", reason: "The NPC was deliberately humiliated.", attitudeDelta: 1,
+    relationshipId: relation.relationship.id, event: "A public insult", reason: "The NPC was deliberately humiliated.", sourceEventId: await recordEligibleEvent(service, campaignId), attitudeDelta: 1,
   });
   assert.equal(result.code, "relationship-change-out-of-range");
 });
@@ -303,23 +314,30 @@ test("faction strategic turns are recorded once per faction and downtime interva
   const faction = await dispatch(service, campaignId, "recordFaction", {
     factionId: "watch", name: "Harbor Watch", identity: "Civic patrol", goals: "Keep order", methods: "Patrols", reach: "local",
   });
+  const missingSource = await dispatch(service, campaignId, "recordFactionTurn", {
+    factionId: faction.faction.id, intervalId: "day:1:watch:1", action: "investigate",
+    rationale: "No source event", outcome: "This must not be recorded.",
+  });
+  assert.equal(missingSource.code, "faction-turn-source-event-invalid");
+  const sourceEventId = await recordEligibleEvent(service, campaignId);
   const turn = await dispatch(service, campaignId, "recordFactionTurn", {
-    factionId: faction.faction.id, intervalId: "day-2-downtime-1", action: "investigate",
+    factionId: faction.faction.id, intervalId: "day:1:watch:1", sourceEventId, action: "investigate",
     rationale: "The false ledger report threatens public trust.", outcome: "The watch questions the quay clerk.",
   });
   assert.equal(turn.allowed, true);
   assert.ok(turn.eventId);
+  const duplicateEventId = await recordEligibleEvent(service, campaignId);
   const duplicate = await dispatch(service, campaignId, "recordFactionTurn", {
-    factionId: faction.faction.id, intervalId: "day-2-downtime-1", action: "retaliate",
+    factionId: faction.faction.id, intervalId: "day:1:watch:1", sourceEventId:duplicateEventId, action: "retaliate",
     rationale: "Duplicate turn", outcome: "This must not be recorded.",
   });
   assert.equal(duplicate.code, "faction-turn-already-recorded");
   const second = await dispatch(service, campaignId, "recordFactionTurn", {
-    factionId: faction.faction.id, intervalId: "day-2-downtime-2", action: "negotiate",
+    factionId: faction.faction.id, intervalId: "day:1:watch:2", sourceEventId: await recordEligibleEvent(service, campaignId), action: "negotiate",
     rationale: "The guild requests talks.", outcome: "A hearing is scheduled.",
   });
-  assert.equal(second.allowed, true);
-  assert.equal((await service.load(campaignId)).state.factionTurns.length, 2);
+  assert.equal(second.code, "faction-turn-interval-invalid");
+  assert.equal((await service.load(campaignId)).state.factionTurns.length, 1);
 });
 
 test("social checks resolve through the core mixed-dice system without auto-changing relationship or standing", async () => {
@@ -352,9 +370,14 @@ test("social checks resolve through the core mixed-dice system without auto-chan
 });
 
 test("failed social approaches cannot be repeated with the same terms, but revised offers may be tried", async () => {
-  const probe = createCampaignState({ campaignId: "social-fail-probe", campaignName: "Probe", characterName: "Scout", archetype: "scout", seed: 1 });
+  const probe = createCampaignState({ campaignId: "social-fail-probe", campaignName: "Probe", characterName: "Envoy", archetype: "envoy", seed: 1 });
+  probe.activeCharacter.specializations = [];
   const seed = findSeed(probe.activeCharacter.attributes.Presence, probe.activeCharacter.skills.Persuasion, 2, "failure");
-  const { campaignId, service } = await campaign("scout", seed);
+  const campaignId = `social-fail-${++serial}`;
+  const state = createCampaignState({ campaignId, campaignName: "Probe", characterName: "Envoy", archetype: "envoy", seed });
+  state.activeCharacter.specializations = [];
+  const service = buildService();
+  assert.equal((await service.createCampaign(state)).allowed, true);
   const npc = await addNpc(service, campaignId);
   const payload = {
     npcId: npc.id, attribute: "Presence", skill: "Persuasion", difficulty: "moderate",
@@ -425,4 +448,27 @@ test("Stage 32 social ledgers survive a fresh service instance and preserve camp
   assert.equal(reloaded.state.clocks[0].id, clock.clock.id);
   assert.ok(reloaded.state.domainEvents.some(event => event.type === "GoalClockCreated"));
   assert.equal(reloaded.state.eventSequence, reloaded.state.domainEvents.at(-1).sequence);
+});
+
+
+test("NPC relationship changes require a fresh eligible source event and cannot reuse it",async()=>{
+  const {campaignId,service}=await campaign();
+  const npc=await addNpc(service,campaignId);
+  const relation=await dispatch(service,campaignId,"createNpcRelationship",{npcId:npc.id});
+  const missing=await dispatch(service,campaignId,"recordNpcRelationshipEvent",{
+    relationshipId:relation.relationship.id,event:"A private promise",reason:"It changes trust.",attitudeDelta:1
+  });
+  assert.equal(missing.allowed,false);
+  assert.equal(missing.code,"relationship-source-event-invalid");
+  const sourceEventId=await recordEligibleEvent(service,campaignId);
+  const first=await dispatch(service,campaignId,"recordNpcRelationshipEvent",{
+    relationshipId:relation.relationship.id,event:"A private promise",reason:"It changes trust.",sourceEventId,attitudeDelta:1
+  });
+  assert.equal(first.allowed,true,first.message);
+  const reused=await dispatch(service,campaignId,"recordNpcRelationshipEvent",{
+    relationshipId:relation.relationship.id,event:"Repeat the same evidence",reason:"Try to double-count it.",sourceEventId,attitudeDelta:1
+  });
+  assert.equal(reused.allowed,false);
+  assert.equal(reused.code,"relationship-source-event-invalid");
+  assert.equal((await service.load(campaignId)).state.relationships[0].attitude,1);
 });

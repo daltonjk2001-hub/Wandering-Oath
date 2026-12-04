@@ -238,9 +238,13 @@ test("Stage 33 expedition campaign matrix crosses social, faction, travel, suppl
       nextMilestone: "The replacement gate is fitted",
       completionOutcome: "The winter grain route is reopened",
     }));
+    allow(await api.dispatch(campaignId, "generateWorldDiscovery", { type: "location" }));
+    const turnState = await load(api, campaignId);
+    const turnEvent = turnState.domainEvents.filter(event => event.type === "WorldDiscoveryGenerated").at(-1);
     allow(await api.dispatch(campaignId, "recordFactionTurn", {
       factionId: faction.faction.id,
-      intervalId: "day-one-downtime-" + archetype,
+      intervalId: "day:" + turnState.worldTime.day + ":watch:" + turnState.worldTime.watch,
+      sourceEventId: turnEvent.id,
       action: "recruit",
       rationale: "The guild needs additional hands before the next freeze",
       outcome: "Two repair crews volunteer for the lock work",
@@ -308,9 +312,12 @@ test("Stage 33 expedition campaign matrix crosses social, faction, travel, suppl
     assert.equal(watch.provisions.consumption.consumption.food, 2);
     assert.equal(watch.provisions.consumption.consumption.water, 2);
     allow(await api.dispatch(campaignId, "completeTravelLeg", {}));
+    const completedTravelEvent = (await load(api, campaignId)).domainEvents.findLast(row => row.type === "TravelLegCompleted");
+    assert.ok(completedTravelEvent);
 
     const relationshipEvent = allow(await api.dispatch(campaignId, "recordNpcRelationshipEvent", {
       relationshipId: relationship.relationship.id,
+      sourceEventId: completedTravelEvent.id,
       event: "Mara introduces the PC to the canal foreman after the lock inspection.",
       reason: "She followed through after the PC protected the workers and returned the ledger.",
       attitudeDelta: 0,

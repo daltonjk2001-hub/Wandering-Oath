@@ -4,10 +4,13 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCampaignState } from "../src/campaign-state.mjs";
+import { createCampaignSpecification } from "../src/campaign-specification.mjs";
 import { createInjuryRecord } from "../src/combat-injury.mjs";
-import { RpgCommandService } from "../src/command-service.mjs";
+import { RpgCommandService, dispatchRpgCommand } from "../src/command-service.mjs";
+import { dispatchCampaignAbilityCommand } from "../../persistence/src/campaign-ability-service.mjs";
 import { JsonFileCampaignStore } from "../../persistence/test-support/json-file-campaign-store.mjs";
 import { createEligibleSoloRitual } from "../../../packages/abilities/src/ability-engine.mjs";
+import { ATTRIBUTE_FEATURE_CATALOGUE, validateAttributeFeatureSelection } from "../src/character-capabilities.mjs";
 
 let dir; let serial=0;
 test.beforeEach(async()=>{dir=await mkdtemp(join(tmpdir(),"ai-dm-rpg-integration-"));});
@@ -825,4 +828,90 @@ test("Specialization purchase is committed, charged, journaled, and persisted",a
   const duplicate=await service.dispatch(campaignId,"purchaseSpecialization",{specializationId:"bargaining"},loaded.revision);
   assert.equal(duplicate.allowed,false);
   assert.equal(duplicate.code,"specialization-prerequisite-failed");
+});
+
+
+test("a Rank 1 Attribute d4 rejects a two-success target without advancing campaign RNG",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"d4 impossible target",characterName:"Test PC",archetype:"scout",seed:0x12345678});
+  seed.activeCharacter.attributes.Might=1;
+  seed.activeCharacter.ranks.attributes.Might=1;
+  const service=buildService();
+  assert.equal((await service.createCampaign(seed)).allowed,true);
+  await service.dispatch(campaignId,"startSession");
+  const before=await service.load(campaignId);
+  const rngState=before.state.rng.state,drawCount=before.state.rng.drawCount;
+  const result=await service.dispatch(campaignId,"submitPlayerAction",{
+    action:"I try to force the sealed stone hatch open with raw strength.",
+    stakes:"If I cannot move it, the passage remains sealed.",
+    check:{attribute:"Might",skill:"History",difficulty:"moderate"}
+  },before.revision);
+  assert.equal(result.allowed,true,result.message);
+  const after=await service.load(campaignId);
+  const roll=after.state.journal.find(row=>row.kind==="roll");
+  assert.equal(roll.details.outcome,"impossible");
+  assert.equal(roll.details.maximumPossibleSuccesses,1);
+  assert.equal(after.state.rng.state,rngState);
+  assert.equal(after.state.rng.drawCount,drawCount);
+});
+
+
+test("Attribute Feature catalogue covers all seven Attributes at Ranks 3, 4, and 5 and rejects unpublished choices",()=>{
+  assert.equal(ATTRIBUTE_FEATURE_CATALOGUE.length,21);
+  for(const attribute of ["Might","Agility","Endurance","Intellect","Awareness","Presence","Resolve"]){
+    for(const rank of [3,4,5]){
+      const rows=ATTRIBUTE_FEATURE_CATALOGUE.filter(row=>row.attribute===attribute&&row.rank===rank);
+      assert.ok(rows.length>=1,attribute+" Rank "+rank+" must have a published feature");
+      for(const row of rows){
+        assert.ok(row.id&&row.name&&row.rulesText.length>20);
+        assert.ok(row.trigger&&row.scope&&row.useLimit&&row.stacking);
+        assert.equal(validateAttributeFeatureSelection(attribute,rank,row.id).allowed,true);
+      }
+      assert.equal(validateAttributeFeatureSelection(attribute,rank,"invented freeform feature").allowed,false);
+    }
+  }
+});
+
+test("Attribute advancement rejects freeform feature names before spending AP and records a published feature",async()=>{
+  const campaignId=id();
+  const seed=createCampaignState({campaignId,campaignName:"Attribute feature validation",characterName:"Scout",archetype:"scout",seed:123});
+  seed.activeCharacter.attributes.Might=2;
+  seed.activeCharacter.ranks.attributes.Might=2;
+  seed.activeCharacter.ap=10;
+  const service=buildService();
+  assert.equal((await service.createCampaign(seed)).allowed,true);
+  let loaded=await service.load(campaignId);
+  const beforeAp=loaded.state.activeCharacter.ap;
+  const invalid=await service.dispatch(campaignId,"advanceAttribute",{attribute:"Might",featureChoice:"Invented strength feature"},loaded.revision);
+  assert.equal(invalid.allowed,false);
+  assert.equal(invalid.code,"attribute-feature-choice-invalid");
+  loaded=await service.load(campaignId);
+  assert.equal(loaded.state.activeCharacter.ap,beforeAp);
+  const valid=await service.dispatch(campaignId,"advanceAttribute",{attribute:"Might",featureChoice:"might_3_powerful_leverage"},loaded.revision);
+  assert.equal(valid.allowed,true,valid.message);
+  const after=await service.load(campaignId);
+  assert.equal(after.state.activeCharacter.attributes.Might,3);
+  assert.equal(after.state.activeCharacter.attributeFeatures.Might[3],"Powerful Leverage");
+  const event=after.state.domainEvents.find(row=>row.type==="AttributeAdvanced");
+  assert.equal(event.data.featureId,"might_3_powerful_leverage");
+});
+
+
+test("Magic: None blocks Ritual Authority purchase and direct/canonical ritual ability dispatch",()=>{
+  const campaignId=id();
+  const specification=createCampaignSpecification({rawConcept:"A grounded historical mystery with no supernatural elements",magicLevel:"none",playerReviewed:true});
+  const campaign=createCampaignState({campaignId,campaignName:"No magic ritual gate",characterName:"Aster",archetype:"scout",seed:321,campaignSpecification:specification});
+  campaign.activeCharacter.ownedAbilities=["ritualAuthority"];
+  campaign.abilityState.ownedAbilities=["ritualAuthority"];
+  const payload={ritual:{id:"forbidden-ritual",singleCasterEligible:true,stages:["research"],qualifyingInterruptionTags:["interrupted"],stageLossByTag:{interrupted:[]}}};
+  const canonical=dispatchRpgCommand(campaign,{campaignId,type:"beginSoloRitual",payload});
+  assert.equal(canonical.allowed,false);
+  assert.equal(canonical.code,"magic-prohibited-by-setting");
+  const direct=dispatchCampaignAbilityCommand(campaign,{type:"beginSoloRitual",payload});
+  assert.equal(direct.allowed,false);
+  assert.equal(direct.code,"magic-prohibited-by-setting");
+  const purchase=dispatchRpgCommand(campaign,{campaignId,type:"commitAbilityPurchase",payload:{abilityId:"ritualAuthority"}});
+  assert.equal(purchase.allowed,false);
+  assert.equal(purchase.code,"magic-prohibited-by-setting");
+  assert.deepEqual(campaign.abilityState.ritualInstances??{},{});
 });
