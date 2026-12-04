@@ -203,7 +203,7 @@ Existing rules engine / campaign reducer / RNG
 
 This diagram describes the target boundary, not an implementation already present.
 
-A future model adapter must not call `RpgCommandService`, reducer functions, persistence, RNG, browser storage, or subsystem engines. It receives only a minimized, player-visible, task-scoped payload and returns a typed narrative proposal. The existing Director and host validate/compose the final response.
+The runtime-agnostic adapter must not call `RpgCommandService`, reducer functions, persistence, RNG, browser storage, or subsystem engines. It receives only the minimized, player-visible, task-scoped payload and returns a typed narrative proposal. The existing Director output validator remains the validation boundary; the adapter does not commit or execute anything.
 
 ## 8. Guardrail implementation update
 
