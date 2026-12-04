@@ -17,7 +17,7 @@ This file is the Stage 38 exit-gate record. Passing repository CI is necessary b
 | S38-03 | Tokenizer and reproducible training pipeline | Version-pinned tokenizer, source processing, deterministic splits, training configs/dependencies/seeds/logs and reproducible runs | Not implemented; tokenizer and training route remain unselected |
 | S38-04 | Owned trained/fine-tuned checkpoints and registry | Actual checkpoint artifacts, hashes, lineage, run logs, evaluation report and immutable registry entries | Not implemented; no checkpoint is claimed |
 | S38-05 | Local inference runtime and signed/versioned packages | Offline local inference, compatibility checks, integrity/signature verification, bounded resources, cancellation, quantization and error handling | Not implemented; runtime feasibility remains open |
-| S38-06 | Narrow Director/model protocol and authority enforcement | Versioned typed proposals, allowlisted context, double validation, stale/invalid/hallucinated ID rejection and no model mutation/tool execution | Model-visible context projection and Stage 34 source audit are implemented on the working branch; adapter and end-to-end protocol tests remain |
+| S38-06 | Narrow Director/model protocol and authority enforcement | Versioned typed proposals, allowlisted context, double validation, stale/invalid/hallucinated ID rejection and no model mutation/tool execution | Model-visible context projection and a runtime-agnostic, bounded adapter are implemented and unit-tested; browser/runtime integration and stale-sequence end-to-end tests remain |
 | S38-07 | Prompt-injection, grounding, privacy and safety evaluation | Adversarial corpus and passing automated tests against direct/indirect injection, hidden-state extraction, fabricated IDs, invalid tools and false outcome claims | Partial projection tests exist; full model-backed adversarial evaluation is blocked until a candidate exists |
 | S38-08 | Basic / Recommended / High performance tiers | Reproducible physical-device latency, memory, thermal, battery and quality measurements per profile | Not implemented; no hardware minimums or profile promises may be published |
 | S38-09 | Deterministic fallback and no-model playability | Full core solo game works without model; missing/unsupported/corrupt/timeout/cancelled/invalid model paths preserve state and use native Director | Existing Stage 34 fallback remains; model failure-path integration tests remain |
@@ -29,6 +29,8 @@ This file is the Stage 38 exit-gate record. Passing repository CI is necessary b
 - Separate `model-visible-director.v1` allowlist projection; it is narrower than the native Director context and omits private/hidden campaign data and raw journal/event text.
 - Shared canonical Attribute/Skill trait-existence validation while preserving contextual pairings.
 - Focused projection, schema, mapping and reducer integration tests.
+- Runtime-agnostic adapter boundary with strict request/context shape checks, Stage 34 output validation, bounded time/output limits, cancellation, and no privileged tool surface.
+- Dataset provenance validator tests covering source metadata, license/usage references, permission gates, transformation hashes, duplicate IDs, exclusions, attribution and release eligibility.
 - Versioned dataset provenance ledger validator with explicit training, evaluation and derivative-weight permission checks, stable record IDs, source metadata, transformation hashes, and exclusion handling.
 - Stage 37 completion gate record confirming merged integration and historical verification evidence.
 
@@ -42,7 +44,7 @@ The prior PR #18 head `c71ca5798abeb044a13976a097165aca4b508585` had a successfu
 - Chromium browser smoke: 102/102 passed; 0 uncaught browser runtime errors.
 - Workflow: https://github.com/daltonjk2001-hub/Wandering-Oath/actions/runs/47241932001
 
-This is baseline evidence for the prior head only. The new provenance validator and gate records require a fresh run on the updated branch head before their changes can be considered verified.
+This is baseline evidence for an earlier head only. The provenance validator, model adapter, and gate records require a fresh run on the updated branch head before these changes can be considered verified.
 
 ## Release-blocking rules
 
