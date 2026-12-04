@@ -213,3 +213,41 @@ test("delayed check can only target the latest un-resolved action in the current
   assert.equal(staleAction.allowed, false);
   assert.equal(staleAction.code, "declared-action-not-current");
 });
+
+
+test("canonical trait validation preserves contextual Attribute and Skill pairings at both boundaries", async () => {
+  const { campaignId, service } = await makeCampaign();
+  await service.dispatch(campaignId, "submitPlayerAction", { action: "I read the harbor charts to find a safe route." });
+  let loaded = await service.load(campaignId);
+  const playerEntry = loaded.state.journal.filter(entry => entry.kind === "player").at(-1);
+
+  const narration = await service.dispatch(campaignId, "recordDirectorNarration", {
+    sceneId: loaded.state.scene.id,
+    actionId: playerEntry.id,
+    basedOnEventSequence: loaded.state.eventSequence,
+    narration: "The Director may use a contextual Attribute and Skill combination.",
+    suggestedCheck: {
+      attribute: "Presence",
+      skill: "Navigation",
+      difficulty: "moderate",
+      stakes: "A wrong route costs time.",
+      partialAllowed: true,
+    },
+  }, loaded.revision);
+  assert.equal(narration.allowed, true);
+
+  loaded = await service.load(campaignId);
+  const contextualRoll = await service.dispatch(campaignId, "submitPlayerAction", {
+    declaredActionId: playerEntry.id,
+    stakes: "A wrong route costs time.",
+    check: {
+      attribute: "Presence",
+      skill: "Navigation",
+      difficulty: "moderate",
+      partialAllowed: true,
+    },
+  }, loaded.revision);
+  assert.equal(contextualRoll.allowed, true);
+  assert.equal(contextualRoll.check.attribute, "Presence");
+  assert.equal(contextualRoll.check.skill, "Navigation");
+});

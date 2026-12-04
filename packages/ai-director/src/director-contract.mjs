@@ -1,4 +1,5 @@
 import { characterCapabilitySummary } from "../../core/src/character-capabilities.mjs";
+import { isValidAttributeSkillPair } from "../../core/src/skill-attributes.mjs";
 
 export const DIRECTOR_DIFFICULTIES = Object.freeze([
   "easy", "moderate", "difficult", "veryDifficult", "extreme", "legendary",
@@ -12,8 +13,9 @@ const text = (value, max, required = false) => {
 };
 const pickText = (value, max) => text(value, max) ?? "";
 function isPlayerVisibleKnowledge(item) {
-  if (item?.playerKnown === true || item?.public === true || item?.discovered === true) return true;
   const visibility = String(item?.visibility ?? "").toLowerCase();
+  if (["private", "secret", "hidden", "undiscovered"].includes(visibility)) return false;
+  if (item?.playerKnown === true || item?.public === true || item?.discovered === true) return true;
   return ["public", "discovered", "revealed"].includes(visibility);
 }
 
@@ -199,6 +201,62 @@ export function createDirectorContext(state) {
   };
 }
 
+// A deliberately narrower allowlist for any future language capability.
+// This projection is separate from the richer native Director context. New fields
+// must not reach a model merely because they were added to createDirectorContext.
+export function createModelVisibleDirectorContext(state) {
+  const context = createDirectorContext(state);
+  const world = context.world ? {
+    name: context.world.name,
+    style: context.world.style,
+    currentLocation: context.world.currentLocation,
+    knownLocations: context.world.knownLocations,
+    knownRumors: context.world.knownRumors,
+  } : null;
+  const visibleClocks = (state.clocks ?? [])
+    .filter(isPlayerVisibleKnowledge)
+    .slice(-10)
+    .map(clock => ({
+      name: pickText(clock.name, 120),
+      progress: Number(clock.progress ?? 0),
+      segments: Number(clock.segments ?? 0),
+      status: pickText(clock.status, 30),
+    }));
+  return {
+    schemaVersion: "model-visible-director.v1",
+    world,
+    campaign: {
+      name: context.campaign.name,
+      setting: context.campaign.setting,
+    },
+    scene: {
+      title: context.scene.title,
+      location: context.scene.location,
+      objective: context.scene.objective,
+      status: context.scene.status,
+    },
+    worldTime: context.worldTime,
+    playerCharacter: context.playerCharacter,
+    npcs: context.npcs.map(npc => ({ name: npc.name })),
+    relationships: context.relationships.map(relationship => ({
+      npcName: relationship.npcName,
+      motives: relationship.motives,
+      limits: relationship.limits,
+      knowledge: relationship.knowledge,
+    })),
+    factions: context.factions
+      .filter(faction => faction.publicReputation && faction.publicReputation !== "Not yet established")
+      .map(faction => ({
+        name: faction.name,
+        publicReputation: faction.publicReputation,
+      })),
+    clocks: visibleClocks,
+    resources: context.resources,
+    encounter: context.encounter,
+    travel: context.travel,
+  };
+}
+
 export function validateDirectorOutput(candidate, context, { checkResolution = null } = {}) {
   let value = candidate;
   if (typeof value === "string") {
@@ -238,11 +296,8 @@ export function validateDirectorOutput(candidate, context, { checkResolution = n
     const difficulty = text(suggestion.difficulty, 40, true);
     const stakes = text(suggestion.stakes, 600, true);
     const rationale = suggestion.rationale === undefined ? "" : text(suggestion.rationale, 500);
-    if (!attribute || !Object.hasOwn(context.playerCharacter.attributes, attribute)) {
-      throw new TypeError("AI Director suggested an Attribute the character does not have.");
-    }
-    if (!skill || !Object.hasOwn(context.playerCharacter.skills, skill)) {
-      throw new TypeError("AI Director suggested a Skill the character does not have.");
+    if (!attribute || !skill || !isValidAttributeSkillPair(context.playerCharacter, attribute, skill)) {
+      throw new TypeError("AI Director suggested an Attribute or Skill the character does not have at a valid rank.");
     }
     if (!DIRECTOR_DIFFICULTIES.includes(difficulty) || !stakes || rationale === null || typeof suggestion.partialAllowed !== "boolean") {
       throw new TypeError("AI Director check suggestion is incomplete or invalid.");

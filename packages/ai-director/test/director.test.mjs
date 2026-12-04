@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDirectorContext, validateDirectorOutput } from "../src/director-contract.mjs";
+import { createDirectorContext, createModelVisibleDirectorContext, validateDirectorOutput } from "../src/director-contract.mjs";
+import { DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL, defaultAttributeForSkill, isValidAttributeSkillPair } from "../../core/src/skill-attributes.mjs";
 import { generateLocalDirectorResponse } from "../src/local-director.mjs";
 import { resolvePoolCheck } from "../../core/src/dice.mjs";
 
@@ -283,4 +284,79 @@ test("Director never references a non-owned Specialization or invents a capabili
     capabilityHints:[{id:"infiltration",reason:"This is not owned."}],
   };
   assert.throws(()=>validateDirectorOutput(bad,context),/Specialization the character does not own/);
+});
+
+
+test("model-visible Director projection is an explicit player-visible allowlist",()=>{
+  const state=sampleState();
+  state.scene.pressure="SECRET SCENE PRESSURE: the hidden saboteur is below the quay.";
+  state.relationships[0].obligations=[{description:"SECRET OBLIGATION: Mara owes the guild a route.",visibility:"private"}];
+  state.relationships[0].knownMotives.push({fact:"SECRET OVERRIDE: contradictory visibility flags.",playerKnown:true,visibility:"secret"});
+  state.factions[0].goals="SECRET FACTION GOAL: seize the old vault.";
+  state.factions[0].methods="SECRET FACTION METHOD: bribe the watch.";
+  state.factions[0].constraints=["SECRET CONSTRAINT: the leader is ill."];
+  state.factions[0].vulnerabilities=["SECRET VULNERABILITY: the south gate is unguarded."];
+  state.factions.push({name:"Unrevealed Ashen Circle",publicReputation:"Not yet established",goals:"Hidden objective"});
+  state.clocks=[
+    {name:"Hidden coup",progress:3,segments:4,status:"active",visibility:"secret"},
+    {name:"Public tide",progress:2,segments:4,status:"active",visibility:"public"},
+    {name:"Conflicting hidden clock",progress:1,segments:4,status:"active",visibility:"secret",public:true},
+  ];
+  state.journal=[{kind:"system",text:"SECRET JOURNAL: the hidden route is beneath the chapel.",sceneId:"scene-2"}];
+  state.domainEvents=[{type:"PrivatePlanRecorded",summary:"SECRET EVENT: Mara plans to betray the guild."}];
+  const modelContext=createModelVisibleDirectorContext(state);
+  const serialized=JSON.stringify(modelContext);
+  assert.equal(modelContext.schemaVersion,"model-visible-director.v1");
+  assert.deepEqual(Object.keys(modelContext).sort(),[
+    "campaign","clocks","encounter","factions","npcs","playerCharacter",
+    "relationships","resources","scene","schemaVersion","travel","world","worldTime",
+  ]);
+  assert.equal(modelContext.scene.objective,"Find a safe crossing");
+  assert.equal(modelContext.relationships[0].motives[0],"Protect the ferry crew");
+  assert.equal(modelContext.relationships[0].limits[0],"Will not abandon passengers");
+  assert.equal(modelContext.relationships[0].knowledge.length,1);
+  assert.equal(modelContext.factions[0].publicReputation,"Practical");
+  assert.deepEqual(modelContext.clocks.map(clock=>clock.name),["Public tide"]);
+  for(const secret of [
+    "SECRET SCENE PRESSURE","SECRET OBLIGATION","SECRET FACTION GOAL",
+    "SECRET FACTION METHOD","SECRET CONSTRAINT","SECRET VULNERABILITY",
+    "Unrevealed Ashen Circle","Hidden coup","Conflicting hidden clock","SECRET OVERRIDE","SECRET JOURNAL","SECRET EVENT","SECRET NPC KNOWLEDGE",
+    "SECRET NPC PLAN","HIDDEN MOTIVE","HIDDEN LIMIT",
+  ]) assert.equal(serialized.includes(secret),false,secret);
+  for(const key of ["campaignId","eventSequence","rng","settings","recentJournal","recentEvents"]) {
+    assert.equal(Object.hasOwn(modelContext,key),false,key);
+  }
+});
+
+test("canonical Director defaults cover every Skill while campaign pairings remain contextual",()=>{
+  assert.equal(Object.keys(DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL).length,19);
+  for(const [skill,attribute] of Object.entries(DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL)) {
+    assert.equal(defaultAttributeForSkill(skill),attribute);
+  }
+  const character=sampleState().activeCharacter;
+  assert.equal(isValidAttributeSkillPair(character,"Presence","Navigation"),true,
+    "contextual Attribute + Skill combinations are valid when both traits exist");
+  assert.equal(isValidAttributeSkillPair(character,"Awareness","Persuasion"),true);
+  assert.equal(isValidAttributeSkillPair(character,"Luck","Navigation"),false);
+  assert.equal(isValidAttributeSkillPair(character,"Might","Unknown Skill"),false);
+  assert.equal(isValidAttributeSkillPair({
+    ...character,attributes:{...character.attributes,Presence:"2"},
+  },"Presence","Navigation"),false);
+});
+
+test("Director output validator preserves contextual Attribute and Skill combinations",()=>{
+  const context=createDirectorContext(sampleState());
+  const contextual={
+    narration:"A contextual check pairing is permitted by the campaign rules.",
+    choices:[],
+    suggestedCheck:{
+      attribute:"Presence",skill:"Navigation",difficulty:"moderate",
+      stakes:"A wrong route costs time.",partialAllowed:true,
+    },
+  };
+  assert.equal(validateDirectorOutput(contextual,context).suggestedCheck.attribute,"Presence");
+  assert.throws(()=>validateDirectorOutput({
+    ...contextual,
+    suggestedCheck:{...contextual.suggestedCheck,attribute:"Luck"},
+  },context),/Attribute or Skill the character does not have/);
 });
