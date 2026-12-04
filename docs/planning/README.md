@@ -32,6 +32,10 @@ The status snapshot printed in the supplied Master Plan v3.0 predates the select
 
 The current remediation record is [Stages 1–37 integrity remediation](STAGES_1_37_INTEGRITY_REMEDIATION.md). It documents the current follow-up PR and the unresolved Master Plan invariant I-17 save portability requirement. This work does not authorize Stage 38.
 
+## Stage 38 mobile benchmark profile
+
+- [Samsung Galaxy S24 Ultra Mobile AI Benchmark Profile](STAGE38_S24_ULTRA_BENCHMARK_PROFILE.md): planned first Android reference device; user-reported Snapdragon 8 Gen 3 for Galaxy, 12 GB RAM, approximately 6.6 GB available, One UI 9.0. No physical-device benchmark has yet been run.
+
 ## Stage 37 and Stage 38 completion gates
 
 - [Stage 37 completion gate](STAGE37_COMPLETION_GATE.md): **PASS** — PR #15 is the actual merge path; PR #16 and #17 integrity remediations are included in the verification record.
