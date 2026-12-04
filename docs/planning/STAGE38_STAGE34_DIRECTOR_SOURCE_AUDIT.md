@@ -231,9 +231,10 @@ Implemented on the Stage 38 branch after the source audit:
 - **F-02 — canonical Attribute/Skill validation:** shared core module now owns the Director's default recommendation mapping and the canonical check that both traits exist with numeric ranks. Director validation and the reducer use that validator. Contextual pairings remain legal; the default mapping is not a mechanical restriction. Regression tests verify the full 19-Skill default map, valid contextual combinations, and rejection of missing traits.
 - **F-03 — separate model-visible schema:** versioned `model-visible-director.v1` allowlist projection added.
 - **Stage 34 Director or campaign authority replaced:** no.
-- **Model adapter or inference runtime introduced:** no.
+- **Model adapter introduced:** yes; `packages/ai-director/src/model-adapter.mjs` accepts only the versioned model-visible context, passes no tools/commands/storage/RNG/network capability, enforces bounded output/time limits and cancellation, and reuses `validateDirectorOutput`.
+- **Concrete inference runtime or model weights introduced:** no. The adapter is runtime-agnostic and is not evidence of local inference.
 - **Model, tokenizer, dataset, quantization, or hardware tier selected:** no.
 - **CI status:** pending verification for the current Stage 38 branch head; no test pass is claimed in this document until the workflow reports it.
 - **I-17:** remains a separate Stage 47 continuity/save-integrity obligation; this work does not close or replace it.
 
-The next step is to run the complete repository verification and review any failures before designing the adapter. The model-facing projection remains an unused contract until a separately reviewed adapter is implemented.
+The adapter boundary is implemented but is not wired into the browser call path. The model-visible projection and adapter remain dormant until a concrete local runtime, model package, and end-to-end fallback integration are separately verified. The next step is full repository verification of this adapter and provenance work.
