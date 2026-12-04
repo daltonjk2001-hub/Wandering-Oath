@@ -21,6 +21,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
@@ -172,6 +173,7 @@ class MainActivity : Activity() {
         val candidate = Engine(EngineConfig(
             modelPath = file.absolutePath,
             backend = backend,
+            maxNumTokens = 4096,
             cacheDir = cacheDir.absolutePath
         ))
         candidate.initialize()
@@ -239,11 +241,14 @@ class MainActivity : Activity() {
         var conversation: Conversation? = null
         try {
             val activeConversation = currentEngine.createConversation(ConversationConfig(
-                samplerConfig = SamplerConfig(topK = 20, topP = 0.8, temperature = 0.7)
+                samplerConfig = SamplerConfig(topK = 20, topP = 0.8, temperature = 0.7),
+                maxOutputToken = 128
             ))
             conversation = activeConversation
             activeConversation.sendMessageAsync(prompt).collect { message ->
-                val chunk = message.text
+                val chunk = message.contents.contents
+                    .filterIsInstance<Content.Text>()
+                    .joinToString("") { it.text }
                 if (chunk.isNotEmpty()) {
                     if (firstChunkNs == 0L) firstChunkNs = System.nanoTime()
                     streamEvents++
