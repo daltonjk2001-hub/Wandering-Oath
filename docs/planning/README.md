@@ -32,9 +32,10 @@ The status snapshot printed in the supplied Master Plan v3.0 predates the select
 
 The current remediation record is [Stages 1–37 integrity remediation](STAGES_1_37_INTEGRITY_REMEDIATION.md). It documents the current follow-up PR and the unresolved Master Plan invariant I-17 save portability requirement. This work does not authorize Stage 38.
 
-## Stage 38 mobile benchmark profile
+## Stage 38 mobile benchmark profile and runtime/model research
 
 - [Samsung Galaxy S24 Ultra Mobile AI Benchmark Profile](STAGE38_S24_ULTRA_BENCHMARK_PROFILE.md): planned first Android reference device; user-reported Snapdragon 8 Gen 3 for Galaxy, 12 GB RAM, approximately 6.6 GB available, One UI 9.0. No physical-device benchmark has yet been run.
+- [Local Inference Runtime and Model Candidate Feasibility Review](STAGE38_RUNTIME_MODEL_FEASIBILITY_REVIEW.md): current research shortlist for LiteRT-LM, llama.cpp/OpenCL, ExecuTorch/QNN, MLC, GenieX and candidate model families. It recommends two proof-of-concept paths only; no production runtime/model is selected and no handset test is claimed.
 
 ## Stage 37 and Stage 38 completion gates
 
