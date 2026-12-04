@@ -150,7 +150,7 @@ For numerical comparisons, each test feature must have explicit triggers and a m
 
 **Approved structural directions:** Skill milestone techniques at Ranks 4 and 6; Attribute features at Ranks 3–5; Specializations combine a focused die upgrade with a distinct technique/permission.
 
-**Remaining design limits:** Attribute Feature entries now have stable IDs, Attribute/rank gates, and bounded authored rules text. They do not grant universal numeric bonuses or bypass ordinary checks; the Director receives them as capability context, while the rules engine remains authoritative. Skill Technique and Specialization effects retain their documented boundaries. Exact AP costs and progression pacing remain provisional.
+**Remaining design limits:** Attribute Feature entries now have stable IDs, Attribute/rank gates, authored triggers, narrow scope, one-application-per-declared-action limits, and explicit non-stacking rules. They do not grant automatic dice/success bonuses or bypass ordinary checks; the Director receives their published scope as capability context, while the rules engine remains authoritative. Skill Technique and Specialization effects retain their documented boundaries. Exact AP costs and progression pacing remain provisional.
 
 
 ## Evidence source and duplicate prevention
