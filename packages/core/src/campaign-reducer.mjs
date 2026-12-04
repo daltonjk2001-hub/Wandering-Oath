@@ -272,9 +272,7 @@ function recordDirectorNarration(state, payload) {
     const suggestion = payload.suggestedCheck;
     const difficulties = ["easy", "moderate", "difficult", "veryDifficult", "extreme", "legendary"];
     if (!suggestion || typeof suggestion !== "object" || Array.isArray(suggestion) ||
-        !Object.hasOwn(state.activeCharacter.attributes ?? {}, suggestion.attribute) ||
-        !Object.hasOwn(state.activeCharacter.skills ?? {}, suggestion.skill) ||
-         !isValidSkillAttributePair(suggestion.attribute, suggestion.skill) ||
+        !isValidAttributeSkillPair(state.activeCharacter, suggestion.attribute, suggestion.skill) ||
         !difficulties.includes(suggestion.difficulty) ||
         !safeText(suggestion.stakes, 600) ||
         (suggestion.rationale !== undefined && !safeText(suggestion.rationale, 500)) ||
