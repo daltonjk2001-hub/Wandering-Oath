@@ -215,17 +215,17 @@ test("delayed check can only target the latest un-resolved action in the current
 });
 
 
-test("canonical Skill Attribute pairs are enforced at both Director and action reducer boundaries", async () => {
+test("canonical trait validation preserves contextual Attribute and Skill pairings at both boundaries", async () => {
   const { campaignId, service } = await makeCampaign();
   await service.dispatch(campaignId, "submitPlayerAction", { action: "I read the harbor charts to find a safe route." });
   let loaded = await service.load(campaignId);
   const playerEntry = loaded.state.journal.filter(entry => entry.kind === "player").at(-1);
 
-  const mismatchedNarration = await service.dispatch(campaignId, "recordDirectorNarration", {
+  const narration = await service.dispatch(campaignId, "recordDirectorNarration", {
     sceneId: loaded.state.scene.id,
     actionId: playerEntry.id,
     basedOnEventSequence: loaded.state.eventSequence,
-    narration: "The Director proposes a check with an invalid Attribute and Skill pair.",
+    narration: "The Director may use a contextual Attribute and Skill combination.",
     suggestedCheck: {
       attribute: "Presence",
       skill: "Navigation",
@@ -234,11 +234,10 @@ test("canonical Skill Attribute pairs are enforced at both Director and action r
       partialAllowed: true,
     },
   }, loaded.revision);
-  assert.equal(mismatchedNarration.allowed, false);
-  assert.equal(mismatchedNarration.code, "invalid-director-check");
+  assert.equal(narration.allowed, true);
 
   loaded = await service.load(campaignId);
-  const mismatchedRoll = await service.dispatch(campaignId, "submitPlayerAction", {
+  const contextualRoll = await service.dispatch(campaignId, "submitPlayerAction", {
     declaredActionId: playerEntry.id,
     stakes: "A wrong route costs time.",
     check: {
@@ -248,19 +247,7 @@ test("canonical Skill Attribute pairs are enforced at both Director and action r
       partialAllowed: true,
     },
   }, loaded.revision);
-  assert.equal(mismatchedRoll.allowed, false);
-  assert.equal(mismatchedRoll.code, "invalid-check-pair");
-
-  loaded = await service.load(campaignId);
-  const validRoll = await service.dispatch(campaignId, "submitPlayerAction", {
-    declaredActionId: playerEntry.id,
-    stakes: "A wrong route costs time.",
-    check: {
-      attribute: "Awareness",
-      skill: "Navigation",
-      difficulty: "moderate",
-      partialAllowed: true,
-    },
-  }, loaded.revision);
-  assert.equal(validRoll.allowed, true);
+  assert.equal(contextualRoll.allowed, true);
+  assert.equal(contextualRoll.check.attribute, "Presence");
+  assert.equal(contextualRoll.check.skill, "Navigation");
 });
