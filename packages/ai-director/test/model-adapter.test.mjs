@@ -54,6 +54,12 @@ test("rejects extra request keys and non-model-visible context", async () => {
     generateLocalModelDirectorResponse({ generate:async()=>validOutput }, request({ context:{...context(),campaignId:"save-secret"} })),
     error => error instanceof LocalModelAdapterError && error.code === "invalid-context",
   );
+  await assert.rejects(
+    generateLocalModelDirectorResponse({ generate:async()=>validOutput }, request({
+      context:{...context(),playerCharacter:{...context().playerCharacter,capabilities:{}}},
+    })),
+    error => error instanceof LocalModelAdapterError && error.code === "invalid-context",
+  );
 });
 
 test("rejects hallucinated Attribute/Skill references through Stage 34 validation", async () => {
