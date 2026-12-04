@@ -118,3 +118,15 @@ A pass on this one handset does not establish support for all Snapdragon 8 Gen 3
 **Not yet performed:** no candidate model has been selected or installed; no inference runtime/accelerator path has been verified; no S24 Ultra benchmark, thermal run, battery test, model quality test or fallback end-to-end test has been run. The reported 6.6 GB free-memory value is a point-in-time user observation, not benchmark evidence.
 
 **Immediate next evidence:** verify the Android API level and current free-memory baseline when preparing the test run; then select rights-compatible candidate artifacts and a verified local runtime for controlled comparison. Capture build number/security patch in the benchmark report for reproducibility, not to re-identify the handset.
+
+
+## 11. External runtime/model feasibility research (2026-12-04)
+
+The separate [Stage 38 Runtime and Model Candidate Feasibility Review](STAGE38_RUNTIME_MODEL_FEASIBILITY_REVIEW.md) now records the research shortlist:
+
+- LiteRT-LM Kotlin is the first Android POC because Google publishes S24 Ultra results for Gemma 3n E2B/E4B, Gemma3-1B and Phi-4-mini.
+- llama.cpp with OpenCL/Adreno is the co-primary POC because upstream documents Android support on Snapdragon 8 Gen 3 / Adreno 750 and supports GGUF.
+- ExecuTorch/QNN remains exploratory; its SM8650 target example is not the same as verified physical-device execution on this handset.
+- Qwen3 1.7B (Apache-2.0) is the first rights-friendly fine-tuning candidate to test through a controlled GGUF conversion; Gemma 3n E2B and Gemma3-1B are useful S24-specific comparators but carry Gemma terms that require separate review.
+
+These rankings only define experiment order. No model/runtime has been selected, installed or benchmarked on this device. Published vendor benchmarks do not replace the repeatable test protocol in this profile.
