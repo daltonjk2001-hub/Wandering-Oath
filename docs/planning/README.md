@@ -31,3 +31,10 @@ The status snapshot printed in the supplied Master Plan v3.0 predates the select
 ## Stage 1–37 integrity follow-up
 
 The current remediation record is [Stages 1–37 integrity remediation](STAGES_1_37_INTEGRITY_REMEDIATION.md). It documents the current follow-up PR and the unresolved Master Plan invariant I-17 save portability requirement. This work does not authorize Stage 38.
+
+## Stage 37 and Stage 38 completion gates
+
+- [Stage 37 completion gate](STAGE37_COMPLETION_GATE.md): **PASS** — PR #15 is the actual merge path; PR #16 and #17 integrity remediations are included in the verification record.
+- [Stage 38 completion gate](STAGE38_COMPLETION_GATE.md): **NOT PASSED** — architecture, privacy boundary, provenance validation and the runtime-agnostic adapter foundation are in progress; an approved dataset, tokenizer, training run, owned checkpoint, concrete local inference runtime, physical-device benchmarks and model-backed safety/quality evidence are still required.
+
+The Stage 38 gate record is intentionally conservative. Passing ordinary application CI does not substitute for model ownership, training, inference, safety, or hardware evidence.
