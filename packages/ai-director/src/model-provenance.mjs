@@ -14,7 +14,7 @@ function requireSha(value, path, errors) {
 /**
  * Validate a versioned dataset provenance ledger before any source can enter
  * training or a distributed evaluation package. This validates declarations;
- * it does not independently prove copyright ownership or recompute source hashes.
+ * it does not independently prove copyright ownership, consent, or source hashes.
  */
 export function validateDatasetProvenanceLedger(ledger) {
   const errors = [];
@@ -42,14 +42,10 @@ export function validateDatasetProvenanceLedger(ledger) {
       if (seen.has(row.recordId)) errors.push(path + ".recordId duplicates " + row.recordId + ".");
       seen.add(row.recordId);
     }
-    requireText(row.origin, path + ".origin", errors);
-    requireText(row.acquiredAt, path + ".acquiredAt", errors);
-    requireText(row.rightsHolder, path + ".rightsHolder", errors);
-    requireText(row.licenseId, path + ".licenseId", errors);
-    requireText(row.licenseVersion, path + ".licenseVersion", errors);
-    requireText(row.usageBasis, path + ".usageBasis", errors);
-    requireText(row.reviewer, path + ".reviewer", errors);
-    requireText(row.decisionRationale, path + ".decisionRationale", errors);
+    for (const field of ["origin", "acquiredAt", "rightsHolder", "licenseId", "licenseVersion",
+      "licenseReference", "consentOrUsageRecord", "usageBasis", "reviewer", "decisionRationale", "withdrawalPolicy"]) {
+      requireText(row[field], path + "." + field, errors);
+    }
     requireSha(row.contentSha256, path + ".contentSha256", errors);
 
     if (!DECISIONS.has(row.decision)) errors.push(path + ".decision must be include or exclude.");
@@ -77,6 +73,9 @@ export function validateDatasetProvenanceLedger(ledger) {
           errors.push(path + ".permissions." + permission + " must be boolean.");
         }
       }
+      if (row.permissions.attributionRequired === true) {
+        requireText(row.attributionText, path + ".attributionText", errors);
+      }
     }
 
     if (row.decision === "include") {
@@ -92,7 +91,7 @@ export function validateDatasetProvenanceLedger(ledger) {
 
   return {
     valid: errors.length === 0,
-    releaseEligible: errors.length === 0 && releaseBlockedRecordIds.length === 0,
+    releaseEligible: errors.length === 0 && eligibleRecordIds.length > 0 && releaseBlockedRecordIds.length === 0,
     errors,
     eligibleRecordIds,
     releaseBlockedRecordIds,
