@@ -1,0 +1,7 @@
+.gradle/
+local.properties
+**/build/
+**/third_party/
+**/src/main/jniLibs/
+*.iml
+.idea/
