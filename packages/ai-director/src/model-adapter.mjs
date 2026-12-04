@@ -36,7 +36,9 @@ function validateRequest(request) {
       !isRecord(request.context.playerCharacter) ||
       !isRecord(request.context.playerCharacter.attributes) ||
       !isRecord(request.context.playerCharacter.skills) ||
-      !isRecord(request.context.playerCharacter.capabilities)) {
+      !isRecord(request.context.playerCharacter.capabilities) ||
+      !Array.isArray(request.context.playerCharacter.capabilities.capabilities) ||
+      !Array.isArray(request.context.playerCharacter.capabilities.specializations)) {
     throw new LocalModelAdapterError("invalid-context", "Model context is not the approved model-visible Director projection.");
   }
 }
