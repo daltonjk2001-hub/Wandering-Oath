@@ -1041,6 +1041,14 @@ test("Magic: None prohibits tradition purchases, spell learning, and magic-profi
   assert.equal(learn.allowed,false);
   assert.equal(learn.code,"magic-prohibited-by-setting");
   loaded=await service.load(campaignId);
+  const npcSpellbook=await service.dispatch(campaignId,"addNpc",{name:"The Ash Scholar",knownSpells:[spell.id]},loaded.revision);
+  assert.equal(npcSpellbook.allowed,false);
+  assert.equal(npcSpellbook.code,"magic-prohibited-by-setting");
+  loaded=await service.load(campaignId);
+  const mundaneNpc=await service.dispatch(campaignId,"addNpc",{name:"The Ferryman"},loaded.revision);
+  assert.equal(mundaneNpc.allowed,true);
+  assert.deepEqual(mundaneNpc.npc.knownSpells,[]);
+  loaded=await service.load(campaignId);
   const cast=await service.dispatch(campaignId,"beginSpellCast",{spellId:spell.id,targetId:state.activeCharacter.id},loaded.revision);
   assert.equal(cast.allowed,false);
   assert.equal(cast.code,"magic-prohibited-by-setting");
