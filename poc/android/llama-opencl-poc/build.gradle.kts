@@ -7,7 +7,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "com.wanderingoath.llamapoc"
-        minSdk = 28
+        minSdk = 34
         targetSdk = 36
         versionCode = 1
         versionName = "0.1-poc"
