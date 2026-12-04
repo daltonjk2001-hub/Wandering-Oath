@@ -1361,6 +1361,12 @@ export function reduceCampaignCommand(state, command) {
     }
     case "addNpc": {
       if (!safeText(payload.name,120)) return no("npc-name-required", "NPC name is required.");
+      if (state.campaignSpecification?.settings?.magicLevel === "none" &&
+          ((Array.isArray(payload.knownSpells) && payload.knownSpells.length > 0) ||
+           payload.magicAuthorization?.authorizationConfirmed === true ||
+           payload.magicAuthorization?.exceptionConfirmed === true)) {
+        return no("magic-prohibited-by-setting", "This campaign's Magic: None setting prohibits NPC spellbooks and magical authorization.");
+      }
       const capable = payload.capable === true;
       const profile = normalizeNpcCombatProfile({...(payload.combat ?? {}), attributes:payload.attributes ?? payload.combat?.attributes, skills:payload.skills ?? payload.combat?.skills});
       const npc = { id: payload.id || `${state.campaignId}:npc:${state.npcRoster.length+1}`, name: payload.name.trim(), role: payload.role ?? "NPC", present: payload.present !== false, willing: payload.willing === true, capable, canActBeforeOpeningExpires: payload.canActBeforeOpeningExpires !== false, followingPlan: payload.followingPlan === true, qualifications: Array.isArray(payload.qualifications) ? payload.qualifications : [], injuries:[], magicAuthorization:{authorizationConfirmed:payload.magicAuthorization?.authorizationConfirmed===true,exceptionConfirmed:payload.magicAuthorization?.exceptionConfirmed===true,authorityRecord:safeText(payload.magicAuthorization?.authorityRecord,300)?payload.magicAuthorization.authorityRecord.trim():null}, attributes:structuredClone(profile.attributes), skills:structuredClone(profile.skills), combat:capable ? profile : null };
