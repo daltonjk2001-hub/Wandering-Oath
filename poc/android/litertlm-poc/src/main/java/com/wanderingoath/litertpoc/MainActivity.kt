@@ -238,10 +238,11 @@ class MainActivity : Activity() {
         val answer = StringBuilder()
         var conversation: Conversation? = null
         try {
-            conversation = currentEngine.createConversation(ConversationConfig(
+            val activeConversation = currentEngine.createConversation(ConversationConfig(
                 samplerConfig = SamplerConfig(topK = 20, topP = 0.8, temperature = 0.7)
             ))
-            conversation.sendMessageAsync(prompt).collect { message ->
+            conversation = activeConversation
+            activeConversation.sendMessageAsync(prompt).collect { message ->
                 val chunk = message.text
                 if (chunk.isNotEmpty()) {
                     if (firstChunkNs == 0L) firstChunkNs = System.nanoTime()
