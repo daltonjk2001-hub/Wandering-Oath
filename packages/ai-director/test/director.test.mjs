@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDirectorContext, createModelVisibleDirectorContext, validateDirectorOutput } from "../src/director-contract.mjs";
-import { SKILL_ATTRIBUTE, attributeForSkill, isValidSkillAttributePair } from "../../core/src/skill-attributes.mjs";
+import { DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL, defaultAttributeForSkill, isValidAttributeSkillPair } from "../../core/src/skill-attributes.mjs";
 import { generateLocalDirectorResponse } from "../src/local-director.mjs";
 import { resolvePoolCheck } from "../../core/src/dice.mjs";
 
@@ -322,25 +322,31 @@ test("model-visible Director projection is an explicit player-visible allowlist"
 });
 
 test("canonical Skill to Attribute mapping covers every Director Skill and rejects mismatched pairs",()=>{
-  assert.equal(Object.keys(SKILL_ATTRIBUTE).length,19);
-  for(const [skill,attribute] of Object.entries(SKILL_ATTRIBUTE)) {
-    assert.equal(attributeForSkill(skill),attribute);
-    assert.equal(isValidSkillAttributePair(attribute,skill),true);
+  assert.equal(Object.keys(DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL).length,19);
+  for(const [skill,attribute] of Object.entries(DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL)) {
+    assert.equal(defaultAttributeForSkill(skill),attribute);
   }
-  assert.equal(isValidSkillAttributePair("Presence","Navigation"),false);
-  assert.equal(isValidSkillAttributePair("Awareness","Persuasion"),false);
-  assert.equal(isValidSkillAttributePair("Might","Unknown Skill"),false);
+  const character=sampleState().activeCharacter;
+  assert.equal(isValidAttributeSkillPair(character,"Presence","Navigation"),true,
+    "contextual Attribute + Skill combinations are valid when both traits exist");
+  assert.equal(isValidAttributeSkillPair(character,"Awareness","Persuasion"),true);
+  assert.equal(isValidAttributeSkillPair(character,"Luck","Navigation"),false);
+  assert.equal(isValidAttributeSkillPair(character,"Might","Unknown Skill"),false);
 });
 
-test("Director output validator rejects an existing but mismatched Attribute and Skill",()=>{
+test("Director output validator preserves contextual Attribute and Skill combinations",()=>{
   const context=createDirectorContext(sampleState());
-  const invalid={
-    narration:"A mismatched check must not be accepted.",
+  const contextual={
+    narration:"A contextual check pairing is permitted by the campaign rules.",
     choices:[],
     suggestedCheck:{
       attribute:"Presence",skill:"Navigation",difficulty:"moderate",
       stakes:"A wrong route costs time.",partialAllowed:true,
     },
   };
-  assert.throws(()=>validateDirectorOutput(invalid,context),/does not govern this Skill/);
+  assert.equal(validateDirectorOutput(contextual,context).suggestedCheck.attribute,"Presence");
+  assert.throws(()=>validateDirectorOutput({
+    ...contextual,
+    suggestedCheck:{...contextual.suggestedCheck,attribute:"Luck"},
+  },context),/Attribute or Skill the character does not have/);
 });
