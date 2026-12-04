@@ -5,6 +5,13 @@ const CONTEXT_KEYS = new Set([
   "npcs", "relationships", "factions", "clocks", "resources", "encounter", "travel",
 ]);
 const isRecord = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+function deepFreeze(value) {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
 
 export class LocalModelAdapterError extends Error {
   constructor(code, message) {
@@ -70,11 +77,12 @@ export async function generateLocalModelDirectorResponse(runtime, request, {
       controller.signal.addEventListener("abort", abortListener, { once: true });
     });
     timeout = setTimeout(() => controller.abort(new Error("Local model request timed out.")), timeoutMs);
+    const safeContext = deepFreeze(structuredClone(request.context));
     const input = Object.freeze({
       schemaVersion: request.schemaVersion,
       task: request.task,
       playerAction: request.playerAction.trim(),
-      context: request.context,
+      context: safeContext,
     });
     const raw = await Promise.race([
       Promise.resolve().then(() => runtime.generate({
@@ -89,7 +97,7 @@ export async function generateLocalModelDirectorResponse(runtime, request, {
         signal?.aborted ? "Local model request was cancelled." : "Local model request exceeded its time limit.");
     }
     try {
-      return validateDirectorOutput(raw, request.context);
+      return validateDirectorOutput(raw, safeContext);
     } catch (error) {
       throw new LocalModelAdapterError("invalid-output", error.message);
     }
