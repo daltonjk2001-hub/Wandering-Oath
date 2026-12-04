@@ -209,7 +209,7 @@ A future model adapter must not call `RpgCommandService`, reducer functions, per
 
 Implemented on the Stage 38 branch after the source audit:
 
-- Added `packages/core/src/skill-attributes.mjs` as the single canonical Skill-to-Attribute mapping and validation helper.
+- Added `packages/core/src/skill-attributes.mjs` as the single home for Director default Skill-to-Attribute recommendations and the canonical Attribute/Skill trait-existence validator.
 - Updated the native Director to consume that shared mapping rather than maintaining its own copy.
 - Added `createModelVisibleDirectorContext(state)` in `packages/ai-director/src/director-contract.mjs`. This is a separate, explicit allowlist projection; it does not expose the full native Director context.
 - The model-visible projection omits campaign/save identity, event sequence, RNG, settings, hidden scene pressure, raw journal/event text, relationship obligations without explicit visibility, faction goals/methods/constraints/vulnerabilities, and clocks without an explicit public/discovered marker.
