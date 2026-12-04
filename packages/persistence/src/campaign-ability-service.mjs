@@ -19,6 +19,13 @@ import {
 
 const no = (code, message, extra = {}) => ({ allowed: false, code, message, ...extra });
 
+const MAGIC_ABILITY_COMMANDS = new Set([
+  "beginGroupRitual", "resolveGroupRitualContribution", "beginSoloRitual",
+  "recordCompletedRitualStage", "beginNextRitualStage", "protectRitualCheckpoint",
+  "applyRitualInterruption", "endRitualInstance",
+]);
+const MAGIC_REQUIRED_ABILITY_IDS = new Set(["ritualAuthority"]);
+
 export const REQUIRED_ABILITY_BY_COMMAND = Object.freeze({
   activateCoordinatedAssault: "coordinatedAssault",
   activateFormationCommander: "formationCommander",
@@ -58,6 +65,11 @@ function activeCharacter(campaign) {
 export function dispatchCampaignAbilityCommand(campaign, command) {
   const state = abilityState(campaign);
   const p = command.payload ?? {};
+  if (campaign.campaignSpecification?.settings?.magicLevel === "none" &&
+      (MAGIC_ABILITY_COMMANDS.has(command.type) ||
+       (command.type === "commitAbilityPurchase" && MAGIC_REQUIRED_ABILITY_IDS.has(p.abilityId)))) {
+    return no("magic-prohibited-by-setting", "This campaign's Magic: None setting prohibits Ritual Authority and all ritual lifecycle commands.");
+  }
   const requiredAbility = requiredAbilityForCommand(command.type);
   if (requiredAbility && !(activeCharacter(campaign).ownedAbilities ?? []).includes(requiredAbility)) {
     return no("ability-not-owned", requiredAbility + " must be purchased before this ability mode can be used.");
