@@ -307,6 +307,10 @@ test("model-visible Director projection is an explicit player-visible allowlist"
   const modelContext=createModelVisibleDirectorContext(state);
   const serialized=JSON.stringify(modelContext);
   assert.equal(modelContext.schemaVersion,"model-visible-director.v1");
+  assert.deepEqual(Object.keys(modelContext).sort(),[
+    "campaign","clocks","encounter","factions","npcs","playerCharacter",
+    "relationships","resources","scene","schemaVersion","travel","world","worldTime",
+  ]);
   assert.equal(modelContext.scene.objective,"Find a safe crossing");
   assert.equal(modelContext.relationships[0].motives[0],"Protect the ferry crew");
   assert.equal(modelContext.relationships[0].limits[0],"Will not abandon passengers");
@@ -335,6 +339,9 @@ test("canonical Director defaults cover every Skill while campaign pairings rema
   assert.equal(isValidAttributeSkillPair(character,"Awareness","Persuasion"),true);
   assert.equal(isValidAttributeSkillPair(character,"Luck","Navigation"),false);
   assert.equal(isValidAttributeSkillPair(character,"Might","Unknown Skill"),false);
+  assert.equal(isValidAttributeSkillPair({
+    ...character,attributes:{...character.attributes,Presence:"2"},
+  },"Presence","Navigation"),false);
 });
 
 test("Director output validator preserves contextual Attribute and Skill combinations",()=>{
