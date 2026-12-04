@@ -1,6 +1,6 @@
 package com.wanderingoath.litertpoc
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
@@ -44,7 +44,7 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val dispatcher = executor.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
