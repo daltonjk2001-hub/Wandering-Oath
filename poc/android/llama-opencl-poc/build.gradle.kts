@@ -20,10 +20,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    compilerOptions {
-        jvmTarget = JvmTarget.JVM_17
-    }
     packaging { jniLibs { useLegacyPackaging = false } }
+}
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
 }
 dependencies {
     implementation("androidx.activity:activity-ktx:1.12.0")
