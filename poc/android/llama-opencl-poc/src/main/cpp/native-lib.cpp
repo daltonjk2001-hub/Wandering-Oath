@@ -183,8 +183,7 @@ Java_com_wanderingoath_llamapoc_MainActivity_nativeLoadModel(
         << ",\"modelParams\":" << llama_model_n_params(g_model)
         << ",\"modelMiB\":" << model_mb
         << ",\"contextTokens\":" << llama_n_ctx(g_context)
-        << ",\"llamaVersion\":\"" << json_escape(llama_version())
-        << "\",\"systemInfo\":\"" << json_escape(llama_print_system_info()) << "\"}";
+        << ",\"systemInfo\":\"" << json_escape(llama_print_system_info()) << "\"}";
     return json_result(env, out.str());
 }
 
