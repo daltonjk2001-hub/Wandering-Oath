@@ -212,7 +212,7 @@ Implemented on the Stage 38 branch after the source audit:
 - Added `packages/core/src/skill-attributes.mjs` as the single home for Director default Skill-to-Attribute recommendations and the canonical Attribute/Skill trait-existence validator.
 - Updated the native Director to consume that shared mapping rather than maintaining its own copy.
 - Added `createModelVisibleDirectorContext(state)` in `packages/ai-director/src/director-contract.mjs`. This is a separate, explicit allowlist projection; it does not expose the full native Director context.
-- The model-visible projection omits campaign/save identity, event sequence, RNG, settings, hidden scene pressure, raw journal/event text, relationship obligations without explicit visibility, faction goals/methods/constraints/vulnerabilities, and clocks without an explicit public/discovered marker.
+- The model-visible projection omits campaign/save identity, event sequence, RNG, settings, hidden scene pressure, raw journal/event text, all relationship obligations, faction goals/methods/constraints/vulnerabilities, factions without an established public reputation, and clocks without an explicit public/discovered marker.
 - It retains only explicitly disclosed NPC motives/limits/knowledge, discovered world leads, present NPC names, public faction reputation, and explicitly visible clocks, alongside the bounded player/scene/resource context needed for narrative work.
 - Explicit `private`, `secret`, `hidden`, and `undiscovered` visibility labels override contradictory player-known/public flags.
 - The Director output validator and canonical campaign reducer now use the same trait-existence validator.
