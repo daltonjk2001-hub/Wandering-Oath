@@ -35,6 +35,9 @@ test("sends only bounded data and validates model output with the existing Direc
   assert.equal(result.narration, validOutput.narration);
   assert.equal(received.input.schemaVersion, "director-model-request.v1");
   assert.equal(received.input.context.schemaVersion, "model-visible-director.v1");
+  assert.equal(Object.isFrozen(received.input.context), true);
+  assert.equal(Object.isFrozen(received.input.context.playerCharacter.attributes), true);
+  assert.equal(Object.isFrozen(request().context), false, "adapter must not freeze caller-owned context");
   assert.equal(Object.hasOwn(received, "tools"), false);
   assert.equal(Object.hasOwn(received, "commands"), false);
   assert.equal(Object.hasOwn(received, "storage"), false);
