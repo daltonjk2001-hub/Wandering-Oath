@@ -296,6 +296,7 @@ test("model-visible Director projection is an explicit player-visible allowlist"
   state.factions[0].methods="SECRET FACTION METHOD: bribe the watch.";
   state.factions[0].constraints=["SECRET CONSTRAINT: the leader is ill."];
   state.factions[0].vulnerabilities=["SECRET VULNERABILITY: the south gate is unguarded."];
+  state.factions.push({name:"Unrevealed Ashen Circle",publicReputation:"Not yet established",goals:"Hidden objective"});
   state.clocks=[
     {name:"Hidden coup",progress:3,segments:4,status:"active",visibility:"secret"},
     {name:"Public tide",progress:2,segments:4,status:"active",visibility:"public"},
@@ -315,7 +316,7 @@ test("model-visible Director projection is an explicit player-visible allowlist"
   for(const secret of [
     "SECRET SCENE PRESSURE","SECRET OBLIGATION","SECRET FACTION GOAL",
     "SECRET FACTION METHOD","SECRET CONSTRAINT","SECRET VULNERABILITY",
-    "Hidden coup","Conflicting hidden clock","SECRET OVERRIDE","SECRET JOURNAL","SECRET EVENT","SECRET NPC KNOWLEDGE",
+    "Unrevealed Ashen Circle","Hidden coup","Conflicting hidden clock","SECRET OVERRIDE","SECRET JOURNAL","SECRET EVENT","SECRET NPC KNOWLEDGE",
     "SECRET NPC PLAN","HIDDEN MOTIVE","HIDDEN LIMIT",
   ]) assert.equal(serialized.includes(secret),false,secret);
   for(const key of ["campaignId","eventSequence","rng","settings","recentJournal","recentEvents"]) {
