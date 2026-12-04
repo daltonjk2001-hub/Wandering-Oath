@@ -55,6 +55,7 @@ class MainActivity : Activity() {
 
     private lateinit var modelSpinner: Spinner
     private lateinit var backendSpinner: Spinner
+    private lateinit var contextSpinner: Spinner
     private lateinit var promptInput: EditText
     private lateinit var statusText: TextView
     private lateinit var outputText: TextView
@@ -89,8 +90,12 @@ class MainActivity : Activity() {
         backendSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("CPU", "GPU / OpenCL"))
         }
+        contextSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("2048 tokens", "4096 tokens"))
+        }
         root.addView(modelSpinner)
         root.addView(backendSpinner)
+        root.addView(contextSpinner)
         promptInput = EditText(this).apply {
             hint = "Enter a benchmark prompt or a short test prompt"
             minLines = 3
@@ -173,7 +178,7 @@ class MainActivity : Activity() {
         val candidate = Engine(EngineConfig(
             modelPath = file.absolutePath,
             backend = backend,
-            maxNumTokens = 4096,
+            maxNumTokens = if (contextSpinner.selectedItemPosition == 0) 2048 else 4096,
             cacheDir = cacheDir.absolutePath
         ))
         candidate.initialize()
@@ -192,7 +197,7 @@ class MainActivity : Activity() {
                 val elapsedMs = loadModelInternal(key, backendName)
                 val file = modelFile(key)
                 appendResult(JSONObject().put("event", "model_load").put("model", key)
-                    .put("backend", backendName).put("loadMs", elapsedMs).put("fileBytes", file.length())
+                    .put("backend", backendName).put("contextTokens", if (contextSpinner.selectedItemPosition == 0) 2048 else 4096).put("loadMs", elapsedMs).put("fileBytes", file.length())
                     .put("sha256", sha256(file)).put("pssKb", Debug.getPss())
                     .put("batteryPct", batteryPercent()).put("thermalStatus", thermalStatus())
                     .put("timeUtc", System.currentTimeMillis()))
@@ -241,7 +246,7 @@ class MainActivity : Activity() {
         var conversation: Conversation? = null
         try {
             val activeConversation = currentEngine.createConversation(ConversationConfig(
-                samplerConfig = SamplerConfig(topK = 20, topP = 0.8, temperature = 0.7),
+                samplerConfig = SamplerConfig(topK = 20, topP = 0.8, temperature = 0.7, seed = 1234),
                 maxOutputToken = 128
             ))
             conversation = activeConversation
@@ -258,7 +263,7 @@ class MainActivity : Activity() {
             }
             val finished = System.nanoTime()
             appendResult(JSONObject().put("event", "inference").put("trialId", trialId)
-                .put("model", loadedModelKey).put("backend", loadedBackend).put("prompt", prompt)
+                .put("model", loadedModelKey).put("backend", loadedBackend).put("contextTokens", if (contextSpinner.selectedItemPosition == 0) 2048 else 4096).put("prompt", prompt)
                 .put("output", answer.toString()).put("outputChars", answer.length)
                 .put("streamEvents", streamEvents)
                 .put("ttftMs", if (firstChunkNs == 0L) JSONObject.NULL else (firstChunkNs - started) / 1_000_000.0)
