@@ -312,9 +312,12 @@ test("Stage 33 expedition campaign matrix crosses social, faction, travel, suppl
     assert.equal(watch.provisions.consumption.consumption.food, 2);
     assert.equal(watch.provisions.consumption.consumption.water, 2);
     allow(await api.dispatch(campaignId, "completeTravelLeg", {}));
+    const completedTravelEvent = (await load(api, campaignId)).domainEvents.findLast(row => row.type === "TravelLegCompleted");
+    assert.ok(completedTravelEvent);
 
     const relationshipEvent = allow(await api.dispatch(campaignId, "recordNpcRelationshipEvent", {
       relationshipId: relationship.relationship.id,
+      sourceEventId: completedTravelEvent.id,
       event: "Mara introduces the PC to the canal foreman after the lock inspection.",
       reason: "She followed through after the PC protected the workers and returned the ledger.",
       attitudeDelta: 0,
