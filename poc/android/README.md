@@ -21,7 +21,7 @@ Neither app connects to Wandering Oath's Director, command service, reducer, RNG
 - Kotlin 2.3+ (required by LiteRT-LM 0.18.1 metadata).
 - Windows 11 PowerShell, Git and Docker Desktop with Linux containers for the OpenCL native build.
 - Qualcomm Snapdragon Android toolchain image ghcr.io/snapdragon-toolchain/arm64-android:v0.3; it provides Android NDK, OpenCL SDK and CMake tooling.
-- At least 8 GB free working storage is recommended before downloading Gemma 3n E2B. Its model file is roughly 3.66 GB, and importing it creates an app-specific copy.
+- The llama.cpp APK targets Android API 34 or newer. At least 8 GB free working storage is recommended before downloading Gemma 3n E2B. Its model file is roughly 3.66 GB, and importing it creates an app-specific copy.
 
 ## Build the apps
 
@@ -33,7 +33,7 @@ gradle :litertlm-poc:assembleDebug
 gradle :llama-opencl-poc:assembleDebug
 ~~~
 
-The llama.cpp script pins upstream source to commit 59b716523f1ba73be12a9f0f51eb4c072b7fa523 (2026-12-03). It compiles the OpenCL backend into the JNI library. CPU inference is selected at runtime with zero GPU layers; OpenCL is selected explicitly and fails visibly if no OpenCL device is registered. The app does not silently fall back to CPU when OpenCL is selected.
+The llama.cpp script pins upstream source to commit 59b716523f1ba73be12a9f0f51eb4c072b7fa523 (2026-12-03). It compiles the OpenCL backend into the JNI library, uses the container OpenCL SDK via OPENCL_SDK_ROOT, and targets Android API 34+. CPU inference is selected at runtime with zero GPU layers; OpenCL is selected explicitly and fails visibly if no OpenCL device is registered. The app does not silently fall back to CPU when OpenCL is selected.
 
 If the Docker build cannot locate OpenCL headers or the OpenCL loader in the Snapdragon container, stop and inspect the container SDK environment rather than substituting an arbitrary host OpenCL library. The OpenCL build has not yet been executed in this repository session.
 
