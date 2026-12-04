@@ -976,26 +976,32 @@ export const SPECIALIZATION_CATALOGUE = Object.freeze([
 export const ATTRIBUTE_FEATURE_CATALOGUE = Object.freeze([
   Object.freeze({ id:"might_3_powerful_leverage", name:"Powerful Leverage", attribute:"Might", rank:3, rulesText:"Use a braced stance or leverage point to shift, hold, or force a heavy object; no automatic damage or success." }),
   Object.freeze({ id:"might_4_unyielding_grip", name:"Unyielding Grip", attribute:"Might", rank:4, rulesText:"Maintain a secure hold against ordinary strain while your footing and equipment remain sound." }),
-  Object.freeze({ id:"might_5_titan_s_drive", name:"Titan's Drive", attribute:"Might", rank:5, rulesText:"Once per scene, attempt one extraordinary feat of raw force; the normal check, costs, and consequences still apply." }),
+  Object.freeze({ id:"might_5_titan_s_drive", name:"Titan's Drive", attribute:"Might", rank:5, rulesText:"Attempt one extraordinary feat of raw force; the normal check, costs, and consequences still apply." }),
   Object.freeze({ id:"agility_3_sure_footing", name:"Sure Footing", attribute:"Agility", rank:3, rulesText:"Keep balance on unstable ground when a safe route or handhold exists." }),
   Object.freeze({ id:"agility_4_flowing_evasion", name:"Flowing Evasion", attribute:"Agility", rank:4, rulesText:"Reposition through a narrow opening without treating ordinary clutter as a separate obstacle." }),
   Object.freeze({ id:"agility_5_impossible_precision", name:"Impossible Precision", attribute:"Agility", rank:5, rulesText:"Attempt one exceptionally delicate manipulation under pressure; the normal check and failure stakes still apply." }),
   Object.freeze({ id:"endurance_3_sustained_effort", name:"Sustained Effort", attribute:"Endurance", rank:3, rulesText:"Continue strenuous activity through one ordinary pause without treating it as a full rest." }),
   Object.freeze({ id:"endurance_4_hard_march", name:"Hard March", attribute:"Endurance", rank:4, rulesText:"Ignore one ordinary fatigue inconvenience during a single travel leg; supply and injury rules remain." }),
-  Object.freeze({ id:"endurance_5_lasting_reserve", name:"Lasting Reserve", attribute:"Endurance", rank:5, rulesText:"Once per session, remain active through one severe exertion interval; this does not remove injury or Strain." }),
+  Object.freeze({ id:"endurance_5_lasting_reserve", name:"Lasting Reserve", attribute:"Endurance", rank:5, rulesText:"Endure one severe exertion interval; this does not remove injury or Strain or replace a required rest." }),
   Object.freeze({ id:"intellect_3_practical_recall", name:"Practical Recall", attribute:"Intellect", rank:3, rulesText:"Recall a relevant learned procedure or known fact without inventing information absent from the campaign record." }),
   Object.freeze({ id:"intellect_4_systems_insight", name:"Systems Insight", attribute:"Intellect", rank:4, rulesText:"Identify one plausible dependency or failure point in a mechanism or plan you can examine." }),
-  Object.freeze({ id:"intellect_5_master_analysis", name:"Master Analysis", attribute:"Intellect", rank:5, rulesText:"Once per scene, formulate a testable deduction from recorded evidence; it is not automatically true." }),
+  Object.freeze({ id:"intellect_5_master_analysis", name:"Master Analysis", attribute:"Intellect", rank:5, rulesText:"Formulate a testable deduction from recorded evidence; it is not automatically true." }),
   Object.freeze({ id:"awareness_3_keen_observation", name:"Keen Observation", attribute:"Awareness", rank:3, rulesText:"Notice a subtle but physically observable detail within your immediate surroundings." }),
   Object.freeze({ id:"awareness_4_alert_senses", name:"Alert Senses", attribute:"Awareness", rank:4, rulesText:"Recognize an approaching ordinary hazard when sensory cues are available." }),
-  Object.freeze({ id:"awareness_5_unerring_vigilance", name:"Unerring Vigilance", attribute:"Awareness", rank:5, rulesText:"Once per scene, ask for one additional observable cue before committing to an uncertain approach." }),
+  Object.freeze({ id:"awareness_5_unerring_vigilance", name:"Unerring Vigilance", attribute:"Awareness", rank:5, rulesText:"Ask for one additional observable cue before committing to an uncertain approach; the cue must be supported by observable campaign facts." }),
   Object.freeze({ id:"presence_3_commanding_bearing", name:"Commanding Bearing", attribute:"Presence", rank:3, rulesText:"Make your confidence and intent unmistakable in a social approach without compelling another character." }),
   Object.freeze({ id:"presence_4_steadfast_voice", name:"Steadfast Voice", attribute:"Presence", rank:4, rulesText:"Maintain composure and clarity while speaking under ordinary intimidation or distraction." }),
-  Object.freeze({ id:"presence_5_rallying_presence", name:"Rallying Presence", attribute:"Presence", rank:5, rulesText:"Once per scene, help willing allies coordinate their declared intent; no extra action or automatic bonus is granted." }),
+  Object.freeze({ id:"presence_5_rallying_presence", name:"Rallying Presence", attribute:"Presence", rank:5, rulesText:"Help willing allies coordinate their declared intent; no extra action, compelled consent, or automatic bonus is granted." }),
   Object.freeze({ id:"resolve_3_steady_mind", name:"Steady Mind", attribute:"Resolve", rank:3, rulesText:"Maintain focus through ordinary distraction while pursuing a declared task." }),
   Object.freeze({ id:"resolve_4_steady_mind", name:"Steady Mind", attribute:"Resolve", rank:4, rulesText:"Resist ordinary pressure to abandon a considered position; fear, coercion, and consequences still apply." }),
-  Object.freeze({ id:"resolve_5_iron_conviction", name:"Iron Conviction", attribute:"Resolve", rank:5, rulesText:"Once per session, continue a declared effort despite one severe psychological pressure; it does not negate conditions." })
-]);
+  Object.freeze({ id:"resolve_5_iron_conviction", name:"Iron Conviction", attribute:"Resolve", rank:5, rulesText:"Continue a declared effort despite one severe psychological pressure; it does not negate conditions or erase consequences." })
+].map(row => Object.freeze({
+  ...row,
+  trigger:`When a declared action directly uses ${row.attribute}.`,
+  scope:row.rulesText,
+  useLimit:"One application per declared action; no repeat rerolls, extra actions, or automatic success.",
+  stacking:"No automatic dice or success modifier; overlapping feature permissions do not stack."
+})));
 const DIE_STEPS = [4,6,8,10,12];
 const lower = value => String(value ?? "").trim().toLowerCase();
 const normalizeId = value => lower(value).replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
@@ -1094,7 +1100,7 @@ export function buildCharacterCapabilityProfile(character = {}) {
       const rank = Number(rankText);
       if (typeof name !== "string" || !name.trim()) continue;
       const definition = findAttributeFeature(attribute, rank, name);
-      attributeFeatures.push({ id:definition?.id ?? `attribute_${normalizeId(attribute)}_${rank}_${normalizeId(name)}`, type:"attribute-feature", name, attribute, rank, rulesText:definition?.rulesText ?? "Legacy/custom feature: no effect may be inferred beyond its separately authored rule text.", published:!!definition });
+      attributeFeatures.push({ id:definition?.id ?? `attribute_${normalizeId(attribute)}_${rank}_${normalizeId(name)}`, type:"attribute-feature", name, attribute, rank, rulesText:definition?.rulesText ?? "Legacy/custom feature: no effect may be inferred beyond its separately authored rule text.", trigger:definition?.trigger ?? "Legacy/custom feature has no inferred trigger.", scope:definition?.scope ?? "Legacy/custom feature has no inferred scope.", useLimit:definition?.useLimit ?? "No use is authorized without a published definition.", stacking:definition?.stacking ?? "No stacking or numerical effect is inferred.", published:!!definition });
     }
   }
   const skillTechniques = [];
