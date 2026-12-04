@@ -4,6 +4,7 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCampaignState } from "../src/campaign-state.mjs";
+import { createCampaignSpecification } from "../src/campaign-specification.mjs";
 import { createInjuryRecord } from "../src/combat-injury.mjs";
 import { RpgCommandService, dispatchRpgCommand } from "../src/command-service.mjs";
 import { dispatchCampaignAbilityCommand } from "../../persistence/src/campaign-ability-service.mjs";
