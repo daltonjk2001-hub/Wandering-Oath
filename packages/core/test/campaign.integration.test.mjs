@@ -862,6 +862,7 @@ test("Attribute Feature catalogue covers all seven Attributes at Ranks 3, 4, and
       assert.ok(rows.length>=1,attribute+" Rank "+rank+" must have a published feature");
       for(const row of rows){
         assert.ok(row.id&&row.name&&row.rulesText.length>20);
+        assert.ok(row.trigger&&row.scope&&row.useLimit&&row.stacking);
         assert.equal(validateAttributeFeatureSelection(attribute,rank,row.id).allowed,true);
       }
       assert.equal(validateAttributeFeatureSelection(attribute,rank,"invented freeform feature").allowed,false);
