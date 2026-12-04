@@ -8,10 +8,13 @@ function record(overrides = {}) {
     recordId: "sample-001",
     origin: "internal://wandering-oath/original-examples/dialogue-001",
     acquiredAt: "2026-12-04",
-    rightsHolder: "Wandering Oath project author",
+    rightsHolder: "Test-only project-authored fixture",
     licenseId: "project-authored",
     licenseVersion: "1",
-    usageBasis: "Original project-authored material; author approval recorded.",
+    licenseReference: "internal://test-fixture/license",
+    consentOrUsageRecord: "internal://test-fixture/author-approval",
+    usageBasis: "Test fixture; not an actual training-data declaration.",
+    withdrawalPolicy: "Remove from future datasets and flag descendant checkpoints for review.",
     permissions: {
       training: true,
       evaluation: true,
@@ -26,8 +29,8 @@ function record(overrides = {}) {
       configSha256: hash,
     }],
     decision: "include",
-    decisionRationale: "Original material with documented rights.",
-    reviewer: "project-maintainer",
+    decisionRationale: "Test fixture only.",
+    reviewer: "test-suite",
     split: "train",
     ...overrides,
   };
@@ -38,7 +41,7 @@ function ledger(records = [record()], overrides = {}) {
     datasetId: "wo-original-seed",
     version: "0.1.0",
     createdAt: "2026-12-04",
-    maintainer: "Wandering Oath project",
+    maintainer: "test-suite",
     records,
     ...overrides,
   };
@@ -85,6 +88,24 @@ test("requires content and transformation configuration hashes", () => {
   assert.match(result.errors.join(" "), /configSha256/);
 });
 
+test("requires durable license and consent or usage evidence references", () => {
+  const result = validateDatasetProvenanceLedger(ledger([record({
+    licenseReference:"",
+    consentOrUsageRecord:"",
+  })]));
+  assert.equal(result.valid, false);
+  assert.match(result.errors.join(" "), /licenseReference/);
+  assert.match(result.errors.join(" "), /consentOrUsageRecord/);
+});
+
+test("requires attribution text when the rights record requires attribution", () => {
+  const result = validateDatasetProvenanceLedger(ledger([record({
+    permissions:{ training:true, evaluation:true, redistribution:false, derivativeWeights:true, attributionRequired:true },
+  })]));
+  assert.equal(result.valid, false);
+  assert.match(result.errors.join(" "), /attributionText/);
+});
+
 test("excludes unapproved sources without treating them as training records", () => {
   const result = validateDatasetProvenanceLedger(ledger([record({
     decision:"exclude",
@@ -93,7 +114,7 @@ test("excludes unapproved sources without treating them as training records", ()
     permissions:{ training:false, evaluation:false, redistribution:false, derivativeWeights:false, attributionRequired:false },
   })]));
   assert.equal(result.valid, true);
-  assert.equal(result.releaseEligible, true);
+  assert.equal(result.releaseEligible, false, "an excluded-only ledger cannot authorize a release");
   assert.deepEqual(result.eligibleRecordIds, []);
 });
 
