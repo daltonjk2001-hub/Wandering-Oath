@@ -321,7 +321,7 @@ test("model-visible Director projection is an explicit player-visible allowlist"
   }
 });
 
-test("canonical Skill to Attribute mapping covers every Director Skill and rejects mismatched pairs",()=>{
+test("canonical Director defaults cover every Skill while campaign pairings remain contextual",()=>{
   assert.equal(Object.keys(DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL).length,19);
   for(const [skill,attribute] of Object.entries(DIRECTOR_DEFAULT_ATTRIBUTE_BY_SKILL)) {
     assert.equal(defaultAttributeForSkill(skill),attribute);
