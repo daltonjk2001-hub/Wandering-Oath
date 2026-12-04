@@ -260,3 +260,10 @@ Release is blocked unless: no required external AI service/API key/hosted model 
 The first device-specific benchmark specification is [Stage 38 S24 Ultra Mobile AI Benchmark Profile](STAGE38_S24_ULTRA_BENCHMARK_PROFILE.md). It records a user-reported Galaxy S24 Ultra, Snapdragon 8 Gen 3 for Galaxy, 12 GB RAM, approximately 6.6 GB currently available, and One UI 9.0 as the initial reference configuration. Android version/API level, exact SKU/build, drivers and runtime remain to be captured. The One UI version alone does not establish Android API compatibility or accelerator support.
 
 The profile defines a 1B/2B/3B/4B 4-bit candidate matrix, 2K/4K context experiments, repeatable cold/warm and sustained tests, memory/thermal/battery/latency/quality metrics, provisional experiment guardrails, and Director/fallback checks. It does not select a model, tokenizer, inference SDK, quantization implementation or hardware minimum. No physical-device benchmark has yet been run; the phone is a planned reference target, not a certified Recommended-tier device.
+
+
+## 17. Runtime and model candidate research
+
+The current external research shortlist is recorded in [Stage 38 Runtime and Model Candidate Feasibility Review](STAGE38_RUNTIME_MODEL_FEASIBILITY_REVIEW.md). It identifies LiteRT-LM Kotlin and llama.cpp/OpenCL as the two first Android proof-of-concept paths, with ExecuTorch/QNN retained as an exploratory NPU path. Qwen3 1.7B is the first rights-friendly fine-tuning candidate to test; Gemma 3n E2B and Gemma3-1B are device-specific LiteRT-LM comparators subject to Gemma terms review.
+
+These are experiment priorities only. No runtime, base model, tokenizer, quantization, package or hardware minimum is approved. Google-published S24 Ultra benchmark numbers are external reference values, not results from the user's handset/software build. The review does not claim that any runtime/model has been installed or benchmarked locally. The PWA/native integration strategy remains open and must preserve the deterministic no-model path.
