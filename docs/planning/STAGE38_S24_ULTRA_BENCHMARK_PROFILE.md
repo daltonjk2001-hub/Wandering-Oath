@@ -21,11 +21,11 @@ Device details below are user-reported. They must be rechecked from the device a
 | RAM | 12 GB total | User-reported |
 | Available RAM at report time | Approximately 6.6 GB | User-reported snapshot; dynamic, not a guaranteed runtime budget |
 | Software skin | One UI 9.0 | User-reported; verify exact installed version in device settings |
-| Android version / API level | Not yet recorded | Must capture separately; One UI version does not substitute for Android/API version |
-| Build number / security patch | Not yet recorded | Capture in every benchmark report |
+| Android version / API level | Android 17 (user-reported); API level not independently recorded | Confirm API level from device/software diagnostics when setting up the benchmark |
+| Build number / security patch | Not requested yet | Optional for initial planning; record when running reproducible device benchmarks because firmware/driver revisions can affect results |
 | Runtime / driver versions | Not yet selected | Record exact runtime, GPU driver and NPU/AI runtime versions for each test |
 
-Do not infer Android API level, regional chipset SKU, available accelerator APIs, or vendor runtime support from the One UI label alone. The exact runtime path is an experiment: CPU is the baseline; Adreno GPU and Hexagon/NPU paths are tested only where a supported runtime, model format, driver and device API are verified.
+Android 17 and One UI 9.0 are recorded as user-reported software details. The Android API level, regional chipset SKU, available accelerator APIs, and vendor runtime support still need technical verification before selecting a runtime. The exact runtime path is an experiment: CPU is the baseline; Adreno GPU and Hexagon/NPU paths are tested only where a supported runtime, model format, driver and device API are verified.
 
 ## 3. Model candidate matrix
 
@@ -77,7 +77,7 @@ Memory counters are not interchangeable: process PSS, native heap, graphics allo
 
 ## 7. Test protocol
 
-1. Record device model/SKU, Android version/API level, One UI version, build number, security patch, storage free space, battery health/status, power mode, and runtime/driver versions.
+1. Record device model, Android version/API level, One UI version, storage free space, battery health/status, power mode, and runtime/driver versions. Record build number and security patch as reproducibility metadata when collecting formal benchmark results; they are not prerequisites for planning.
 2. Reboot or document uptime; allow the device to settle. Record background apps and available memory immediately before the run.
 3. Verify package and tokenizer hashes before loading; disable network access during inference after package installation to prove no hosted fallback.
 4. Run at least 5 cold-load trials and 20 warm single-turn trials per candidate/context configuration.
@@ -117,4 +117,4 @@ A pass on this one handset does not establish support for all Snapdragon 8 Gen 3
 
 **Not yet performed:** no candidate model has been selected or installed; no inference runtime/accelerator path has been verified; no S24 Ultra benchmark, thermal run, battery test, model quality test or fallback end-to-end test has been run. The reported 6.6 GB free-memory value is a point-in-time user observation, not benchmark evidence.
 
-**Immediate next evidence:** capture Android version/API level, exact device/build identifiers and current free-memory baseline; then select rights-compatible candidate artifacts and a verified local runtime for controlled comparison.
+**Immediate next evidence:** verify the Android API level and current free-memory baseline when preparing the test run; then select rights-compatible candidate artifacts and a verified local runtime for controlled comparison. Capture build number/security patch in the benchmark report for reproducibility, not to re-identify the handset.
