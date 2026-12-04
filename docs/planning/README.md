@@ -43,3 +43,7 @@ The current remediation record is [Stages 1–37 integrity remediation](STAGES_1
 - [Stage 38 completion gate](STAGE38_COMPLETION_GATE.md): **NOT PASSED** — architecture, privacy boundary, provenance validation and the runtime-agnostic adapter foundation are in progress; an approved dataset, tokenizer, training run, owned checkpoint, concrete local inference runtime, physical-device benchmarks and model-backed safety/quality evidence are still required.
 
 The Stage 38 gate record is intentionally conservative. Passing ordinary application CI does not substitute for model ownership, training, inference, safety, or hardware evidence.
+
+## Stage 38 Android proof-of-concept harnesses
+
+- [Disposable Android inference POCs](../../poc/android/README.md): two isolated Android apps, one using LiteRT-LM with Gemma 3 1B / Gemma 3n E2B and one using llama.cpp with Qwen3 1.7B, CPU baseline and explicit Adreno OpenCL selection. Includes shared benchmark prompts, import/hash logging, cold/warm/soak controls and a dedicated Android build workflow. Source-only; no handset run or model/runtime release is claimed.

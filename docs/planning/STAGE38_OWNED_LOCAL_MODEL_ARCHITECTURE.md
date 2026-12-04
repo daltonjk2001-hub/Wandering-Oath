@@ -267,3 +267,15 @@ The profile defines a 1B/2B/3B/4B 4-bit candidate matrix, 2K/4K context experime
 The current external research shortlist is recorded in [Stage 38 Runtime and Model Candidate Feasibility Review](STAGE38_RUNTIME_MODEL_FEASIBILITY_REVIEW.md). It identifies LiteRT-LM Kotlin and llama.cpp/OpenCL as the two first Android proof-of-concept paths, with ExecuTorch/QNN retained as an exploratory NPU path. Qwen3 1.7B is the first rights-friendly fine-tuning candidate to test; Gemma 3n E2B and Gemma3-1B are device-specific LiteRT-LM comparators subject to Gemma terms review.
 
 These are experiment priorities only. No runtime, base model, tokenizer, quantization, package or hardware minimum is approved. Google-published S24 Ultra benchmark numbers are external reference values, not results from the user's handset/software build. The review does not claim that any runtime/model has been installed or benchmarked locally. The PWA/native integration strategy remains open and must preserve the deterministic no-model path.
+
+
+## 18. Disposable Android runtime harnesses
+
+Two isolated source harnesses have been added under `poc/android/` to answer the first mobile runtime feasibility questions without changing the browser-first production application:
+
+- LiteRT-LM Kotlin app: Gemma 3 1B IT and Gemma 3n E2B IT, selectable CPU/GPU backend, model import, engine lifecycle, streaming inference and benchmark logging.
+- llama.cpp JNI app: Qwen3 1.7B Q4_0 GGUF, CPU baseline and explicit OpenCL device selection, with a pinned upstream llama.cpp source revision and a reproducible native build script.
+- Shared eight-prompt RPG evaluation suite, five cold-load trials, twenty warm trials and optional 30-minute soak controls.
+- Both apps are isolated from the Director, campaign reducer, command service, RNG, save storage and production PWA. They expose no tools and request no Internet permission.
+
+These apps are proof-of-concept source only. The Gradle/NDK/OpenCL build, model conversion, runtime load and physical S24 Ultra measurements are still pending. The harnesses do not select a production runtime or model, do not certify an Android hardware profile, and do not change the no-model deterministic gameplay requirement. See [POC build and test instructions](../../poc/android/README.md).

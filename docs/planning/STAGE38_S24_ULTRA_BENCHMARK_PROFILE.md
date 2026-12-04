@@ -130,3 +130,10 @@ The separate [Stage 38 Runtime and Model Candidate Feasibility Review](STAGE38_R
 - Qwen3 1.7B (Apache-2.0) is the first rights-friendly fine-tuning candidate to test through a controlled GGUF conversion; Gemma 3n E2B and Gemma3-1B are useful S24-specific comparators but carry Gemma terms that require separate review.
 
 These rankings only define experiment order. No model/runtime has been selected, installed or benchmarked on this device. Published vendor benchmarks do not replace the repeatable test protocol in this profile.
+
+
+## 12. Android harness implementation
+
+The two throwaway Android apps and their shared RPG prompt suite are now under `poc/android/`. The LiteRT-LM app tests Gemma 3 1B IT and Gemma 3n E2B IT; the llama.cpp app tests Qwen3 1.7B Q4_0 GGUF with CPU and explicit Adreno OpenCL selection. Both record model hashes, load times, inference timings, process PSS snapshots, battery and thermal status. llama.cpp also records exact prompt/generated token counts and tokens/second.
+
+This adds test instrumentation and reproducible app source, not benchmark results. Neither app has been built or run on this handset yet. The Android build workflow must pass before installing APKs; physical-device evidence is still required for any compatibility or performance claim.

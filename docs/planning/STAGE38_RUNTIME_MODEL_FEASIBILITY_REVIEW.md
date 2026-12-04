@@ -134,3 +134,15 @@ All links below were reviewed on 2026-12-04. Device/model benchmarks are reporte
 8. Qwen, [Qwen3-4B model card](https://huggingface.co/Qwen/Qwen3-4B) — Apache-2.0 license and larger comparison candidate.
 9. Microsoft, [Phi-4-mini-instruct model card](https://huggingface.co/microsoft/Phi-4-mini-instruct) and [MIT license file](https://huggingface.co/microsoft/Phi-4-mini-instruct/blob/main/LICENSE).
 10. Samsung, [Galaxy S24 Ultra specifications](https://news.samsung.com/us/enter-new-era-of-mobile-ai-samsung-galaxy-s24-series/) — Snapdragon 8 Gen 3 platform and 12 GB memory variants.
+
+
+## 9. POC implementation status
+
+Source harnesses have now been added at `poc/android/`:
+
+- LiteRT-LM 0.18.1 Kotlin app for Gemma 3 1B IT and Gemma 3n E2B IT.
+- llama.cpp JNI app pinned to upstream commit `59b716523f1ba73be12a9f0f51eb4c072b7fa523`, with Qwen3 1.7B Q4_0 preparation and CPU/OpenCL backend selection.
+- Shared RPG prompt suite, cold-load/warm/soak controls, SHA-256 model import records and PSS/battery/thermal snapshots.
+- Dedicated Android build workflow is configured to compile both debug APKs when the POC paths change.
+
+This is a code milestone, not device evidence. The apps have not yet been compiled, installed or run on the S24 Ultra. OpenCL device registration, model load, actual Adreno layer offload, memory/thermal behavior, quality and offline operation remain to be demonstrated. No production model/runtime choice is approved.
