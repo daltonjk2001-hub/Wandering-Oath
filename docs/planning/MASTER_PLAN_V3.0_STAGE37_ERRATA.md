@@ -45,4 +45,4 @@ A fresh audit against the Master Plan identified additional defects not covered 
 - a published 21-entry Attribute Feature catalogue (seven Attributes × Ranks 3–5) and command-level selection validation;
 - current status-document corrections and an explicit unresolved I-17 save portability gap.
 
-These changes are proposed separately and must not be treated as merged or verified until their PR checks complete. Portable save export/import, backup/restore and recovery remain planned Stage 47 work; invariant I-17 is **not yet satisfied**. IndexedDB local persistence must not be described as exportable or cross-device synchronized.
+The follow-up is tracked in [PR #17](https://github.com/daltonjk2001-hub/Wandering-Oath/pull/17). These changes are proposed separately and must not be treated as merged or verified until their PR checks complete. Portable save export/import, backup/restore and recovery remain planned Stage 47 work; invariant I-17 is **not yet satisfied**. IndexedDB local persistence must not be described as exportable or cross-device synchronized.
