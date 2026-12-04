@@ -567,9 +567,11 @@ async function main() {
     const evolvedFaction=records[0].state.factions.find(x=>x.id===socialFaction.id);
     assert(evolvedFaction?.reach==='national'&&evolvedFaction.internalGroups.length===2&&evolvedFaction.knownRelationships.length===1&&evolvedFaction.assets.length===2&&evolvedFaction.memberNpcIds.includes(combatNpcId), "Stage 32 event-grounded faction editor evolves reach, assets, contacts, groups and NPC membership");
 
+    const previousDiscoveryId=records[0].state.domainEvents?.filter(ev=>ev.type==='WorldDiscoveryGenerated').at(-1)?.id??null;
     await devtools.evaluate(`(()=>{const f=document.querySelector('#world-discovery-form');f.elements.type.value='location';f.requestSubmit()})()`);
-    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);if(records[0].state.domainEvents?.some(ev=>ev.type==='WorldDiscoveryGenerated'))break;await delay(50);}
+    for(let attempt=0;attempt<80;attempt++){records=await readCampaignRecords(devtools);const latest=records[0].state.domainEvents?.filter(ev=>ev.type==='WorldDiscoveryGenerated').at(-1);if(latest&&latest.id!==previousDiscoveryId)break;await delay(50);}
     const socialTurnEvidence=records[0].state.domainEvents.findLast(ev=>ev.type==='WorldDiscoveryGenerated');
+    assert(socialTurnEvidence&&socialTurnEvidence.id!==previousDiscoveryId,"Browser smoke must create a fresh WorldDiscoveryGenerated source event");
     const turnInterval='day:'+records[0].state.worldTime.day+':watch:'+records[0].state.worldTime.watch;
     await devtools.waitFor(`Array.from(document.querySelector('#social-relationship-event-form [name="sourceEventId"]')?.options??[]).some(option=>option.value==='${socialTurnEvidence.id}')`, "eligible NPC relationship source event option");
     await devtools.evaluate(`(()=>{const f=document.querySelector('#social-relationship-event-form');f.elements.relationshipId.value='${socialRelationship.id}';f.elements.event.value='Mara fulfilled her promise and introduced the PC to the watch captain.';f.elements.reason.value='Mara followed through on the recorded obligation.';f.elements.sourceEventId.value='${socialTurnEvidence.id}';f.elements.attitudeDelta.value='0';f.elements.trustDelta.value='1';f.elements.resolveObligation.value='${socialRelationship.id}__obligation__${socialRelationship.obligations[0].id}';f.elements.knowledgeFact.value='The watch captain meets at dawn';f.elements.knowledgeSource.value='Mara personally arranged the meeting';f.elements.knowledgeVisibility.value='private';f.requestSubmit()})()`);
