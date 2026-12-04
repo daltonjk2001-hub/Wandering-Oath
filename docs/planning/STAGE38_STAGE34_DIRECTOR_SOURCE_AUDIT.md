@@ -205,14 +205,35 @@ This diagram describes the target boundary, not an implementation already presen
 
 A future model adapter must not call `RpgCommandService`, reducer functions, persistence, RNG, browser storage, or subsystem engines. It receives only a minimized, player-visible, task-scoped payload and returns a typed narrative proposal. The existing Director and host validate/compose the final response.
 
-## 8. Audit disposition
+## 8. Guardrail implementation update
 
-- **Stage 34 Director located and source contracts mapped:** complete.
-- **Existing Director or command/reducer authority changed:** no.
-- **Model interface introduced:** no.
-- **Model, tokenizer, dataset, runtime, quantization, or hardware tier selected:** no.
-- **Ready to pass the full current campaign context to a model:** no; F-01 and F-03 must be resolved first.
-- **Ready to allow a model to recommend checks without additional canonical validation:** no; F-02 must be resolved first.
-- **I-17:** remains a separate Stage 47 continuity/save-integrity obligation; this audit does not close or replace it.
+Implemented on the Stage 38 branch after the source audit:
 
-The next Stage 38 design step is to define the narrow model-visible projection and canonical check-pair validation contract against these existing sources, with tests, before selecting a model runtime or training path.
+- Added `packages/core/src/skill-attributes.mjs` as the single canonical Skill-to-Attribute mapping and validation helper.
+- Updated the native Director to consume that shared mapping rather than maintaining its own copy.
+- Added `createModelVisibleDirectorContext(state)` in `packages/ai-director/src/director-contract.mjs`. This is a separate, explicit allowlist projection; it does not expose the full native Director context.
+- The model-visible projection omits campaign/save identity, event sequence, RNG, settings, hidden scene pressure, raw journal/event text, relationship obligations without explicit visibility, faction goals/methods/constraints/vulnerabilities, and clocks without an explicit public/discovered marker.
+- It retains only explicitly disclosed NPC motives/limits/knowledge, discovered world leads, present NPC names, public faction reputation, and explicitly visible clocks, alongside the bounded player/scene/resource context needed for narrative work.
+- Explicit `private`, `secret`, `hidden`, and `undiscovered` visibility labels override contradictory player-known/public flags.
+- The Director output validator and canonical campaign reducer now reject Attribute/Skill pairs that do not match the shared mapping.
+- The reducer enforces the same pair rule both when accepting a Director suggestion and when resolving a player-confirmed check.
+
+### Regression coverage added
+
+- Model-visible projection tests inject private scene pressure, obligations, faction plans/weaknesses, hidden clocks, and private journal/event text and assert that none enters the model-facing object.
+- Mapping tests cover all 19 Skills in the canonical mapping and reject mismatched/unknown pairs.
+- Director output validation rejects a pair where both traits exist but the Attribute does not govern the Skill.
+- Campaign integration tests verify that the reducer rejects a mismatched Director suggestion and a mismatched player-confirmed roll, while accepting a valid pair.
+
+### Current disposition
+
+- **F-01 — player-visible field filtering:** implementation and focused regression coverage added.
+- **F-02 — canonical Attribute/Skill pairing:** shared rules mapping, Director validation, reducer enforcement, and focused regression coverage added.
+- **F-03 — separate model-visible schema:** versioned `model-visible-director.v1` allowlist projection added.
+- **Stage 34 Director or campaign authority replaced:** no.
+- **Model adapter or inference runtime introduced:** no.
+- **Model, tokenizer, dataset, quantization, or hardware tier selected:** no.
+- **CI status:** pending verification for the current Stage 38 branch head; no test pass is claimed in this document until the workflow reports it.
+- **I-17:** remains a separate Stage 47 continuity/save-integrity obligation; this work does not close or replace it.
+
+The next step is to run the complete repository verification and review any failures before designing the adapter. The model-facing projection remains an unused contract until a separately reviewed adapter is implemented.
