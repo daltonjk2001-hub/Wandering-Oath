@@ -19,7 +19,7 @@ This file is the Stage 38 exit-gate record. Passing repository CI is necessary b
 | S38-05 | Local inference runtime and signed/versioned packages | Offline local inference, compatibility checks, integrity/signature verification, bounded resources, cancellation, quantization and error handling | Not implemented; runtime feasibility remains open |
 | S38-06 | Narrow Director/model protocol and authority enforcement | Versioned typed proposals, allowlisted context, double validation, stale/invalid/hallucinated ID rejection and no model mutation/tool execution | Model-visible context projection and a runtime-agnostic, bounded adapter are implemented; focused unit tests have been added, but the updated branch CI is still pending. Browser/runtime integration and stale-sequence end-to-end tests remain |
 | S38-07 | Prompt-injection, grounding, privacy and safety evaluation | Adversarial corpus and passing automated tests against direct/indirect injection, hidden-state extraction, fabricated IDs, invalid tools and false outcome claims | Partial projection tests exist; full model-backed adversarial evaluation is blocked until a candidate exists |
-| S38-08 | Basic / Recommended / High performance tiers | Reproducible physical-device latency, memory, thermal, battery and quality measurements per profile | Not implemented; no hardware minimums or profile promises may be published |
+| S38-08 | Basic / Recommended / High performance tiers | Reproducible physical-device latency, memory, thermal, battery and quality measurements per profile | S24 Ultra benchmark specification added at `STAGE38_S24_ULTRA_BENCHMARK_PROFILE.md`; device is planned only. No runtime/candidate benchmark results or profile certification yet |
 | S38-09 | Deterministic fallback and no-model playability | Full core solo game works without model; missing/unsupported/corrupt/timeout/cancelled/invalid model paths preserve state and use native Director | Existing Stage 34 fallback remains; model failure-path integration tests remain |
 | S38-10 | Release policy | No hosted dependency; signed package; quality/safety/speed/memory gates pass on declared supported profiles | Blocked by S38-03 through S38-09 |
 
@@ -33,6 +33,7 @@ This file is the Stage 38 exit-gate record. Passing repository CI is necessary b
 - Dataset provenance validator tests covering source metadata, license/usage references, permission gates, transformation hashes, duplicate IDs, exclusions, attribution and release eligibility.
 - Versioned dataset provenance ledger validator with explicit training, evaluation and derivative-weight permission checks, stable record IDs, source metadata, transformation hashes, and exclusion handling.
 - Stage 37 completion gate record confirming merged integration and historical verification evidence.
+- S24 Ultra mobile AI benchmark profile defining the first user-reported Android reference device, candidate matrix, test protocol, provisional resource guardrails and required evidence. This is a plan only; no handset benchmark has been performed.
 
 ## CI gate for this branch
 
@@ -51,7 +52,7 @@ This is baseline evidence for an earlier head only. The provenance validator, mo
 1. Do not substitute the Stage 34 deterministic Director for the Stage 38 trained language model.
 2. Do not create a fake, random, placeholder, or untrained checkpoint and call it owned model training.
 3. Do not ingest D&D/reference documents, public web text, third-party weights, or datasets without explicit rights review for training and derivative-weight distribution.
-4. Do not select a tokenizer, runtime, base model, quantization or minimum hardware tier by assumption.
+4. Do not select a tokenizer, runtime, base model, quantization or minimum hardware tier by assumption. The S24 Ultra profile is an experiment plan, not evidence of compatibility or a device-support promise.
 5. Do not expose campaign commands, reducer methods, RNG, storage, network, filesystem or privileged tools to the model.
 6. Do not release a model until quality, safety, grounding, latency, memory and supported-device evidence is reproducible.
 7. Keep the Stage 34 native Director and core solo game playable when no model is installed or inference fails.
